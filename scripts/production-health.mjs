@@ -8,6 +8,7 @@ export const PRODUCTION_ENDPOINTS = [
   { name: 'login', url: 'https://fit-coach.coachfit.workers.dev/login?mode=signin', expectedText: 'Coach Fit Pro' },
   { name: 'privacidade', url: 'https://fit-coach.coachfit.workers.dev/politica-de-privacidade', expectedText: 'Coach Fit Pro' },
   { name: 'supabase-auth', url: 'https://zrlcisuuekudczkbapil.supabase.co/auth/v1/health', requiresAnonKey: true },
+  { name: 'supabase-database', url: 'https://zrlcisuuekudczkbapil.supabase.co/rest/v1/exercise_library?select=id&limit=1', requiresAnonKey: true },
 ]
 
 async function loadSupabaseAnonKey() {

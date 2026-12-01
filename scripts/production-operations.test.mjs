@@ -52,6 +52,14 @@ test('health check autentica a leitura de saude do Supabase sem expor a chave', 
   assert.equal(requestHeaders.apikey, 'public-test-key')
 })
 
+test('health check also probes the database and receives its key in CI', async () => {
+  const database = PRODUCTION_ENDPOINTS.find(endpoint => endpoint.name === 'supabase-database')
+  assert.ok(database?.url.includes('/rest/v1/'))
+  assert.equal(database.requiresAnonKey, true)
+  const workflow = await readFile(new URL('../.github/workflows/production-health.yml', import.meta.url), 'utf8')
+  assert.match(workflow, /VITE_SUPABASE_ANON_KEY:\s*\$\{\{ secrets\.VITE_SUPABASE_ANON_KEY \|\| vars\.VITE_SUPABASE_ANON_KEY \}\}/)
+})
+
 test('health check distingue bloqueio do monitor na borda de indisponibilidade da aplicacao', async () => {
   const result = await checkEndpoint(
     {

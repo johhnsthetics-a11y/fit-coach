@@ -109,7 +109,13 @@ try {
             assert.equal(await studentSelect.inputValue(), student.id, 'O criador deve manter o aluno QA selecionado')
             await creator.locator('.mobile-workout-creator-head').getByRole('button', { name: 'Fechar', exact: true }).click()
           }
-          if (scenario.workouts.length) assert.ok(await page.getByText('Rotina Regressão', { exact: true }).count())
+          if (scenario.workouts.length) {
+            const tabName = scenario.name === 'rascunho-salvo' ? /Rascunhos/ : /Planos/
+            await page.locator('.mobile-workout-manager').getByRole('tab', { name: tabName }).click()
+            await page.getByText('Rotina Regressão', { exact: true }).first().waitFor({ state: 'visible', timeout: 5000 }).catch(async () => {
+              throw new Error(`${scenario.name} / ${action}: ${await page.locator('.mobile-workout-manager').innerText()}`)
+            })
+          }
           if (scenario.name === 'rascunho-salvo') assert.ok(await page.getByRole('button', { name: 'Continuar rascunho', exact: true }).count())
           results.push(`${viewport.width} / ${scenario.name} / ${action}: PASS`)
         }
