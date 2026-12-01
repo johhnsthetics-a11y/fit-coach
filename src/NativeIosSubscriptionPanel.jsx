@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { IOS_PRODUCT_IDS, getIosEntitlements, loadIosProducts, purchaseIosPlan, restoreIosPurchases } from './iosStoreKit'
+import { IOS_PRODUCT_IDS, getIosEntitlements, loadIosProducts, purchaseIosPlan, restoreIosPurchases, watchIosTransactions } from './iosStoreKit'
 import { buildIosSubscriptionCards, resolveIosPricingLocale } from './iosProductPresentation'
 import { formatSubscriptionDate, getVerifiedIosSubscription, getWebSubscriptionSummary, SUBSCRIPTION_CYCLES } from './subscriptionPresentation'
 import './nativeIosSubscription.css'
 import { canStartNativeSubscriptionPurchase } from './iosPurchaseVerification'
+import { isAppleSubscriptionProvider } from './iosAccessState'
 
 function readPendingPlan(accountId) {
   if (!accountId) return ''
@@ -11,6 +12,11 @@ function readPendingPlan(accountId) {
     const planId = window.sessionStorage.getItem(`coachfit-ios-pending-${accountId}`) || ''
     return SUBSCRIPTION_CYCLES[planId] ? planId : ''
   } catch { return '' }
+}
+
+function readPendingDelivery(accountId) {
+  try { return window.sessionStorage.getItem(`coachfit-ios-delivery-${accountId}`) === 'pending' }
+  catch { return false }
 }
 
 // Native iOS subscription screen. Access is granted only after a verified Apple transaction.
@@ -31,6 +37,7 @@ export default function NativeIosSubscriptionPanel({
   const [priceReviewPlanId, setPriceReviewPlanId] = useState('')
   const [selectedPlanId, setSelectedPlanId] = useState(() => readPendingPlan(accountId) || 'mensal')
   const [pendingPlanId, setPendingPlanId] = useState(() => readPendingPlan(accountId))
+  const [deliveryPending, setDeliveryPending] = useState(() => readPendingDelivery(accountId))
   const [snapshot, setSnapshot] = useState({ accountId: '', status: 'loading', entitlements: [], error: '' })
   const [clock, setClock] = useState(Date.now())
   const accountRef = useRef(accountId)
@@ -48,11 +55,21 @@ export default function NativeIosSubscriptionPanel({
     } catch { /* UI reminder only; never proof of payment. */ }
   }
 
+  function rememberDeliveryPending(value) {
+    setDeliveryPending(value)
+    try {
+      const key = `coachfit-ios-delivery-${accountId}`
+      if (value) window.sessionStorage.setItem(key, 'pending')
+      else window.sessionStorage.removeItem(key)
+    } catch { /* StoreKit.unfinished is the durable recovery source. */ }
+  }
+
   useEffect(() => {
     setMessage('')
     setPriceReviewPlanId('')
     setSelectedPlanId(readPendingPlan(accountId) || 'mensal')
     setPendingPlanId(readPendingPlan(accountId))
+    setDeliveryPending(readPendingDelivery(accountId))
   }, [accountId])
 
   useEffect(() => {
@@ -81,13 +98,21 @@ export default function NativeIosSubscriptionPanel({
     if (accountValid) {
       getIosEntitlements(accountId).then(result => {
         if (!alive || version !== verificationRef.current || accountRef.current !== accountId) return
-        setSnapshot({ accountId, status: 'ready', entitlements: result.entitlements || [], error: '' })
+        setSnapshot({ accountId, status: result.awaitingEntitlementSync ? 'error' : 'ready', entitlements: result.entitlements || [],
+          error: result.awaitingEntitlementSync ? 'Existe uma assinatura confirmada no servidor. Restaure suas compras com a conta Apple usada originalmente; não compre novamente.' : '' })
         setClock(Date.now())
         if (result.active) {
           rememberPendingPlan('')
+          rememberDeliveryPending(false)
           // Existing subscribers must be able to open Minha Assinatura
           // without being redirected away on every status refresh.
           if (!subscriptionActive) onNativeEntitlementChange?.(true)
+        } else if (result.reconciled && !result.serverActive) {
+          if (readPendingDelivery(accountId)) {
+            rememberPendingPlan('')
+            rememberDeliveryPending(false)
+          }
+          onNativeEntitlementChange?.(false)
         }
       }).catch(error => {
         if (!alive || version !== verificationRef.current || accountRef.current !== accountId) return
@@ -107,18 +132,24 @@ export default function NativeIosSubscriptionPanel({
     }
     document.addEventListener('visibilitychange', refreshOnReturn)
     window.addEventListener('focus', refreshOnReturn)
+    const stopWatching = accountValid ? watchIosTransactions(accountId, refreshOnReturn) : () => {}
+    const retryTimer = window.setInterval(() => {
+      if (readPendingPlan(accountId) || readPendingDelivery(accountId)) refreshOnReturn()
+    }, 30_000)
     return () => {
+      stopWatching()
+      window.clearInterval(retryTimer)
       document.removeEventListener('visibilitychange', refreshOnReturn)
       window.removeEventListener('focus', refreshOnReturn)
     }
-  }, [])
+  }, [accountId, accountValid])
 
   const pricingLocale = resolveIosPricingLocale(typeof document !== 'undefined' ? document.documentElement.lang : '')
   const cards = buildIosSubscriptionCards(products, { locale: pricingLocale })
   const selectedPlan = cards.find(plan => plan.planId === selectedPlanId) || cards[0]
   const accountSnapshot = snapshot.accountId === accountId ? snapshot : { status: 'loading', entitlements: [], error: '' }
   const currentPlan = getVerifiedIosSubscription(accountSnapshot.entitlements, accountId, IOS_PRODUCT_IDS, clock)
-  const externalSummary = getWebSubscriptionSummary(subscription, { affiliate: professionalAffiliate, now: clock })
+  const externalSummary = getWebSubscriptionSummary(isAppleSubscriptionProvider(subscription?.provider) ? null : subscription, { affiliate: professionalAffiliate, now: clock })
   const nativeConfirmed = Boolean(currentPlan || subscriptionActive)
   const hasAccess = nativeConfirmed || externalSummary.active
   const checking = accountSnapshot.status === 'loading'
@@ -164,11 +195,16 @@ export default function NativeIosSubscriptionPanel({
       } else if (result.pending) {
         rememberPendingPlan(plan.planId)
         setMessage('Compra pendente de aprovação pela Apple. O plano ainda não está ativo.')
+      } else if (result.awaitingServerSync) {
+        rememberPendingPlan(plan.planId)
+        rememberDeliveryPending(true)
+        setMessage('A Apple confirmou a compra, mas a liberação no servidor está pendente. Não compre novamente. Tentaremos sincronizar automaticamente; você também pode atualizar o status.')
       } else if (result.active) {
         ++verificationRef.current
         setSnapshot({ accountId: operationAccount, status: 'ready', entitlements: result.entitlements || [], error: '' })
         setClock(Date.now())
         rememberPendingPlan('')
+        rememberDeliveryPending(false)
         onNativeEntitlementChange?.(true)
         setMessage(result.alreadyActive
           ? 'A assinatura Apple já estava ativa para esta conta. O acesso foi sincronizado sem iniciar uma nova cobrança.'
@@ -194,14 +230,17 @@ export default function NativeIosSubscriptionPanel({
       const result = await restoreIosPurchases(accountId)
       if (accountRef.current !== operationAccount) return
       ++verificationRef.current
-      setSnapshot({ accountId: operationAccount, status: 'ready', entitlements: result.entitlements || [], error: '' })
+      setSnapshot({ accountId: operationAccount, status: result.awaitingEntitlementSync ? 'error' : 'ready', entitlements: result.entitlements || [],
+        error: result.awaitingEntitlementSync ? 'Existe uma assinatura confirmada no servidor. Restaure suas compras com a conta Apple usada originalmente; não compre novamente.' : '' })
       setClock(Date.now())
       if (result.active) {
         rememberPendingPlan('')
+        rememberDeliveryPending(false)
         onNativeEntitlementChange?.(true)
         setMessage('Assinatura restaurada. Seu painel está liberado.')
       } else {
-        setMessage('Nenhuma assinatura ativa vinculada a esta conta foi encontrada. Se já pagou, entre em contato com o suporte.')
+        if (result.reconciled && !result.serverActive) onNativeEntitlementChange?.(false)
+        setMessage(result.awaitingEntitlementSync ? 'A assinatura está confirmada no servidor, mas ainda não apareceu nesta conta Apple. Não compre novamente; confira a conta usada na compra ou fale com o suporte.' : 'Nenhuma assinatura ativa vinculada a esta conta foi encontrada. Se já pagou, entre em contato com o suporte.')
       }
     } catch (error) {
       if (accountRef.current === operationAccount) setMessage(error?.message || 'Não foi possível restaurar suas compras.')
@@ -212,7 +251,7 @@ export default function NativeIosSubscriptionPanel({
   }
 
   const title = currentPlan ? `Plano ${currentPlan.title}` : nativeConfirmed ? 'Assinatura ativa'
-    : externalSummary.active ? externalSummary.title : pendingPlanId ? 'Aguardando aprovação da Apple'
+    : externalSummary.active ? externalSummary.title : deliveryPending ? 'Sincronizando seu acesso' : pendingPlanId ? 'Aguardando aprovação da Apple'
       : 'Seu próximo passo começa aqui'
   const validity = currentPlan?.expiresAt || (externalSummary.active ? externalSummary.expiresAt : '')
 
@@ -224,17 +263,17 @@ export default function NativeIosSubscriptionPanel({
           const isCurrent = currentPlan?.planId === plan.planId
           const cycle = SUBSCRIPTION_CYCLES[plan.planId]
           const className = `subscription-cycle-option${selected ? ' is-selected' : ''}${isCurrent ? ' is-current' : ''}${plan.purchaseAvailable ? '' : ' is-unavailable'}`
-          const price = plan.available ? plan.displayPrice : 'Indisponível'
+          const price = plan.catalogPrice
           if (!interactive) return <article className={className} key={plan.planId}>
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small><small>{plan.catalogPriceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </article>
           return <label className={className} key={plan.planId}>
             <input type="radio" name="ios-subscription-plan" value={plan.planId} checked={selected}
               onChange={() => { setSelectedPlanId(plan.planId); setMessage(''); setPriceReviewPlanId('') }}
               disabled={Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable} />
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small><small>{plan.catalogPriceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </label>
         })}
       </div>
@@ -280,7 +319,8 @@ export default function NativeIosSubscriptionPanel({
         )}
         {hasAccess && <p className="subscription-small-print">{nativeConfirmed
           ? 'Sua assinatura é gerenciada pela App Store. Consulte a área de Assinaturas do iPhone para ver as condições de renovação.'
-          : 'Esta assinatura foi ativada por outro canal. Gerencie a cobrança pela plataforma onde foi contratada.'}</p>}
+          : externalSummary.accessGranted ? 'Acesso concedido sem compra pela App Store. Não há renovação automática nem necessidade de contratar enquanto esse acesso estiver válido.'
+            : 'Esta assinatura foi ativada por outro canal. Gerencie a cobrança pela plataforma onde foi contratada.'}</p>}
         <div className="subscription-summary-actions">
           {nativeConfirmed && <a className="subscription-manage-link" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener noreferrer">Gerenciar na Apple</a>}
           <button type="button" className="native-ios-restore" onClick={() => setReloadCount(count => count + 1)} disabled={checking || Boolean(processing)}>{checking ? 'Atualizando...' : 'Atualizar status'}</button>
@@ -291,10 +331,10 @@ export default function NativeIosSubscriptionPanel({
       {accountSnapshot.error && <p className="native-ios-feedback" role="alert">{accountSnapshot.error}</p>}
       {pendingPlanId && !hasAccess && (
         <div className="native-ios-feedback" role="status">
-          <strong>Plano {SUBSCRIPTION_CYCLES[pendingPlanId]?.title} aguardando aprovação</strong>
-          <p>A Apple ainda não aprovou esta tentativa. Não inicie outra compra enquanto ela estiver pendente.</p>
-          <button type="button" className="native-ios-restore" onClick={() => { rememberPendingPlan(''); setMessage('Nova tentativa liberada. Confira o resumo antes de abrir a Apple.') }} disabled={Boolean(processing)}>Confirmei que foi cancelada — tentar novamente</button>
-          <p className="subscription-pending-help">Use esta opção somente depois de confirmar que a solicitação anterior foi encerrada pela Apple.</p>
+          <strong>Plano {SUBSCRIPTION_CYCLES[pendingPlanId]?.title} {deliveryPending ? 'aguardando sincronização' : 'aguardando aprovação'}</strong>
+          <p>{deliveryPending ? 'Compra confirmada pela Apple. Estamos aguardando a liberação no servidor; não faça outra compra.' : 'A Apple ainda não aprovou esta tentativa. Não inicie outra compra enquanto ela estiver pendente.'}</p>
+          {!deliveryPending && <button type="button" className="native-ios-restore" onClick={() => { rememberPendingPlan(''); setMessage('Nova tentativa liberada. Confira o resumo antes de abrir a Apple.') }} disabled={Boolean(processing)}>Confirmei que foi cancelada — tentar novamente</button>}
+          {!deliveryPending && <p className="subscription-pending-help">Use esta opção somente depois de confirmar que a solicitação anterior foi encerrada pela Apple.</p>}
         </div>
       )}
       {!accountValid && <div className="native-ios-availability" role="alert"><strong>Entre novamente na sua conta.</strong><p>Precisamos identificar sua conta profissional para verificar uma assinatura.</p></div>}
@@ -312,7 +352,8 @@ export default function NativeIosSubscriptionPanel({
           <div className="subscription-section-title"><div><h3>Escolha seu ciclo</h3><p>Um único plano profissional, com a duração que preferir.</p></div><span className="subscription-apple-mark">App Store</span></div>
           {renderPlans()}
           <div className="subscription-selection-summary" aria-label="Resumo do plano selecionado">
-            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4></div><strong>{selectedPlan?.displayPrice || 'Preço indisponível'}</strong></div>
+            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4><small>{selectedPlan?.catalogPriceLabel}</small></div><strong>{selectedPlan?.catalogPrice}</strong></div>
+            {selectedPlan?.applePriceNotice && <p className="native-ios-feedback" role="status">{selectedPlan.applePriceNotice}</p>}
             <p className="subscription-selection-terms">{selectedPlan?.introAppliedToDisplay ? `${selectedPlan.introductoryTerms}. ${selectedPlan.renewalText}.` : `${selectedPlan?.displayPrice || 'Preço indisponível'} — ${selectedPlan?.priceDescription || SUBSCRIPTION_CYCLES[selectedPlan?.planId]?.charge || 'ciclo selecionado'}.`}</p>
             {selectedPlan?.introEligibilityNotice && <p className="subscription-small-print">{selectedPlan.introEligibilityNotice}</p>}
             {message && <p className="native-ios-feedback subscription-operation-message" role="status" aria-live="polite">{message}</p>}

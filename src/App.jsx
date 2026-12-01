@@ -192,8 +192,10 @@ import {
   loadIosProducts,
   purchaseIosPlan,
   restoreIosPurchases,
+  watchIosTransactions,
 } from './iosStoreKit'
 import NativeIosSubscriptionPanel from './NativeIosSubscriptionPanel'
+import { createIosAccessGuard, isAppleSubscriptionProvider } from './iosAccessState'
 import WebSubscriptionPanel from './WebSubscriptionPanel'
 import { getSafeSubscriptionCheckoutUrl } from './subscriptionPresentation'
 import {
@@ -1977,6 +1979,9 @@ function AppContent() {
   const [incomingMessageAlert, setIncomingMessageAlert] = useState(null)
   const [billingClock, setBillingClock] = useState(Date.now())
   const [nativeIosAccess, setNativeIosAccess] = useState({ accountId: '', active: false })
+  const nativeIosAccessGuard = useRef(null)
+  if (!nativeIosAccessGuard.current) nativeIosAccessGuard.current = createIosAccessGuard()
+  nativeIosAccessGuard.current.setAccount(data.session?.user?.id || '')
   const [professionalActivationLoading, setProfessionalActivationLoading] = useState(false)
   const [professionalActivationError, setProfessionalActivationError] = useState('')
   const [professionalActivationSource, setProfessionalActivationSource] = useState('web')
@@ -1986,6 +1991,7 @@ function AppContent() {
     data.session?.user?.id && nativeIosAccess.accountId === data.session.user.id && nativeIosAccess.active
   )
   const setNativeIosEntitlement = useCallback((active) => {
+    if (!nativeIosAccessGuard.current.acceptUpdate(data.session?.user?.id || '')) return
     setNativeIosAccess({ accountId: data.session?.user?.id || '', active: Boolean(active) })
   }, [data.session?.user?.id])
   const [uiTheme, setUiTheme] = useState(() => getStoredUiTheme())
@@ -2095,6 +2101,7 @@ function AppContent() {
   const totalAlertCount = unreadCount + smartAlerts.length
   const coachBillingCycle = getCoachBillingCycle(data.coachSubscription, data.user?.createdAt, billingClock)
   const coachSubscriptionActive = isCoachSubscriptionActive(data.coachSubscription)
+    && !(isNativeIosApp() && isAppleSubscriptionProvider(data.coachSubscription?.provider))
   const professionalAffiliate = Boolean(data.professionalAffiliate)
   const studentAuthSession = data.session?.user?.accountType === 'student'
   const professionalAccessActive = coachSubscriptionActive || professionalAffiliate || nativeIosEntitlement
@@ -2384,43 +2391,54 @@ function AppContent() {
   const selectedProfessionalWorkoutStudent = professionalWorkoutStudents.find((student) => sameId(student.id, selectedStudent?.id)) || professionalWorkoutStudents[0] || null
 
   const refreshNativeIosEntitlement = useCallback(async () => {
-    if (!isNativeIosApp() || !data.session?.access_token || !data.session?.user?.id) {
+    if (!isNativeIosApp() || studentAuthSession || !data.session?.access_token || !data.session?.user?.id) {
       setNativeIosEntitlement(false)
       return false
     }
+    const verification = nativeIosAccessGuard.current.begin(data.session.user.id)
+    if (!verification) return false
     try {
       const result = await getIosEntitlements(data.session.user.id)
+      if (!nativeIosAccessGuard.current.isCurrent(verification)) return false
       if (result.active) {
         recentVerifiedIosPurchaseUntil.current = 0
         setNativeIosEntitlement(true)
         return true
       }
+      if (result.serverActive) return false
+      if (result.reconciled) recentVerifiedIosPurchaseUntil.current = 0
       // After a signed purchase, StoreKit.currentEntitlements can lag for a
       // few seconds. Do not immediately re-lock the verified buyer on focus.
       if (Date.now() < recentVerifiedIosPurchaseUntil.current) return true
       setNativeIosEntitlement(false)
       return false
     } catch (error) {
+      if (!nativeIosAccessGuard.current.isCurrent(verification)) return false
       if (Date.now() < recentVerifiedIosPurchaseUntil.current) return true
-      setNativeIosEntitlement(false)
       console.warn('Não foi possível validar a assinatura da App Store.', error)
       return false
     }
-  }, [data.session?.user?.id, data.session?.access_token, setNativeIosEntitlement])
+  }, [data.session?.user?.id, data.session?.access_token, studentAuthSession, setNativeIosEntitlement])
 
   useEffect(() => {
-    if (!isNativeIosApp()) return undefined
+    if (!isNativeIosApp() || studentAuthSession) return undefined
     refreshNativeIosEntitlement()
     const refreshOnResume = () => {
       if (document.visibilityState !== 'hidden') refreshNativeIosEntitlement()
     }
     window.addEventListener('focus', refreshOnResume)
     document.addEventListener('visibilitychange', refreshOnResume)
+    const stopWatching = data.session?.user?.id
+      ? watchIosTransactions(data.session.user.id, refreshOnResume) : () => {}
+    // Server access proofs expire after one minute; refresh only while visible.
+    const refreshTimer = window.setInterval(refreshOnResume, 30_000)
     return () => {
+      stopWatching()
+      window.clearInterval(refreshTimer)
       window.removeEventListener('focus', refreshOnResume)
       document.removeEventListener('visibilitychange', refreshOnResume)
     }
-  }, [refreshNativeIosEntitlement])
+  }, [refreshNativeIosEntitlement, studentAuthSession])
   // On app restart, open the workspace when an existing verified App Store
   // entitlement is restored. Do not redirect an already active user who
   // deliberately opens "Assinatura" later to manage purchases.
@@ -2849,9 +2867,13 @@ function AppContent() {
   // Only called after native StoreKit has verified an active subscription.
   // A newly unlocked professional workspace waits for account and team sync.
   const handleVerifiedIosSubscription = useCallback(async (active) => {
+    if (professionalSessionUserIdRef.current !== data.session?.user?.id) return { active: false, refreshed: false }
     const wasAlreadyActive = professionalAccessActive || nativeIosEntitlement
     setNativeIosEntitlement(active)
-    if (!active) return { active: false, refreshed: false }
+    if (!active) {
+      recentVerifiedIosPurchaseUntil.current = 0
+      return { active: false, refreshed: false }
+    }
     recentVerifiedIosPurchaseUntil.current = Date.now() + 25_000
     if (wasAlreadyActive) {
       setActiveView('visao')
@@ -2859,7 +2881,7 @@ function AppContent() {
       return { active: true, refreshed: true }
     }
     return runProfessionalActivation({ source: 'apple' })
-  }, [nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
+  }, [data.session?.user?.id, nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
 
   useEffect(() => {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined

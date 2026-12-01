@@ -98,7 +98,8 @@ test('Verified purchases navigate to workspace and protect short entitlement pro
   assert.match(app, /return runProfessionalActivation\(\{ source: 'apple' \}\)/)
   assert.match(app, /onNativeEntitlementChange=\{handleVerifiedIosSubscription\}/)
   assert.match(app, /previousNativeIosEntitlement\.current/)
-  assert.match(ios, /entitlement\.active \|\| verifiedPurchase/)
+  assert.match(ios, /active: delivered/)
+  assert.match(ios, /await syncDelivery\(id, originalTransactionId\)/)
   assert.match(ios, /isVerifiedIosSubscriptionPurchase\(purchase, id, productId\)/)
 })
 

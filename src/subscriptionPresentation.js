@@ -76,7 +76,7 @@ export function getConfirmedWebCycle(subscription) {
 export function getWebSubscriptionSummary(subscription, { affiliate = false, now = Date.now() } = {}) {
   const active = isSubscriptionCurrent(subscription, now)
   if (affiliate && !active) return {
-    active: true, status: 'Acesso profissional', title: 'Conta com acesso liberado',
+    active: true, accessGranted: true, status: 'Acesso profissional', title: 'Conta com acesso liberado',
     cycle: 'Sem ciclo de cobrança informado', provider: 'Programa profissional', expiresAt: '', planId: '',
     note: 'Este acesso não representa uma assinatura paga pela App Store.',
   }
@@ -85,21 +85,25 @@ export function getWebSubscriptionSummary(subscription, { affiliate = false, now
   const expiresAt = validSubscriptionDate(subscription?.currentPeriodEndsAt)
   const status = String(subscription?.status || '').toLowerCase()
   const expired = expiresAt && Date.parse(expiresAt) <= now
-  const provider = subscription?.provider === 'cartpanda' ? 'Checkout web'
+  // Only explicit grant providers qualify; unknown and manual payments may be paid.
+  const accessGranted = ['apple_review', 'qa_fixture', 'manual_grant', 'courtesy', 'courtesy_grant'].includes(subscription?.provider)
+  const provider = accessGranted ? 'Coach Fit Pro' : subscription?.provider === 'cartpanda' ? 'Checkout web'
     : ['apple','appstore','app_store','storekit'].includes(subscription?.provider) ? 'App Store' : 'Conta Coach Fit Pro'
   return {
-    active,
+    active, accessGranted,
     status: active ? 'Ativa' : expired ? 'Período encerrado'
       : ['cancelled', 'canceled', 'cancelado'].includes(status) ? 'Cancelada'
         : ['pending', 'trial', 'waiting_payment', 'pendente'].includes(status) ? 'Aguardando pagamento'
           : 'Sem assinatura ativa',
-    title: active ? (plan ? `Plano ${plan.title}` : 'Assinatura profissional ativa') : 'Escolha seu plano',
+    title: accessGranted ? 'Conta com acesso concedido'
+      : active ? (plan ? `Plano ${plan.title}` : 'Assinatura profissional ativa') : 'Escolha seu plano',
     planId: active ? planId : '',
-    cycle: plan?.cycle || 'Ciclo não informado',
+    cycle: accessGranted ? 'Sem renovação automática' : plan?.cycle || 'Ciclo não informado',
     provider, expiresAt,
     startedAt: validSubscriptionDate(subscription?.currentPeriodStartedAt),
     paidAt: validSubscriptionDate(subscription?.paidAt),
-    note: plan ? 'Ciclo identificado pelo período de acesso confirmado no pagamento.'
+    note: accessGranted ? 'Este acesso foi concedido anteriormente, não representa uma compra pela App Store e não exige compra durante sua validade.'
+      : plan ? 'Ciclo identificado pelo período de acesso confirmado no pagamento.'
       : active ? 'O acesso está confirmado, mas o provedor não informou o ciclo contratado.'
         : 'Escolher um plano não ativa a assinatura. O acesso depende da confirmação do pagamento.',
   }

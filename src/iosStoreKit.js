@@ -16,6 +16,22 @@ const planByProductId = Object.fromEntries(
 
 const CoachFitStoreKit = registerPlugin('CoachFitStoreKit')
 const appleEntitlementSyncsInFlight = new Map()
+const appleAcknowledgementsInFlight = new Map()
+const entitlementRefreshesInFlight = new Map()
+const purchasesInFlight = new Map()
+const accountRevisions = new Map()
+
+function advanceAccountRevision(id) {
+  const revision = (accountRevisions.get(id) || 0) + 1
+  accountRevisions.set(id, revision)
+  return revision
+}
+
+function requireCurrentRevision(id, revision) {
+  if (accountRevisions.get(id) !== revision) {
+    throw new Error('O estado da assinatura mudou durante a consulta. Atualize o status para obter a confirmação mais recente.')
+  }
+}
 
 export function isNativeIosApp() {
   return Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios'
@@ -48,42 +64,130 @@ export function requireCoachAccountId(accountId) {
   return id
 }
 
+function originalId(transaction) {
+  const value = String(transaction?.originalId || transaction?.originalTransactionId || '').trim()
+  return /^[0-9]{1,32}$/.test(value) ? value : ''
+}
+
+function belongsToAccount(transaction, accountId) {
+  return transaction && String(transaction.accountId || '').toLowerCase() === accountId
+    && Boolean(planByProductId[transaction.productId]) && Boolean(originalId(transaction))
+}
+
+async function syncDelivery(accountId, transactionId) {
+  const key = `${accountId}:${transactionId || 'reconcile'}`
+  let pending = appleEntitlementSyncsInFlight.get(key)
+  if (!pending) {
+    pending = syncRemoteAppleSubscriptionEntitlement(transactionId).then(result => {
+      if (result?.ok !== true || !Array.isArray(result.reconciledOriginalTransactionIds)
+        || !Array.isArray(result.activeOriginalTransactionIds)
+        || (transactionId && !result.reconciledOriginalTransactionIds.includes(transactionId))) {
+        throw new Error('A confirmação no servidor está pendente. Não compre novamente; atualize o status ou restaure suas compras.')
+      }
+      return result
+    }).finally(() => appleEntitlementSyncsInFlight.delete(key))
+    appleEntitlementSyncsInFlight.set(key, pending)
+  }
+  return pending
+}
+
+async function acknowledgeDelivery(accountId, transaction) {
+  const transactionId = String(transaction.id || '')
+  if (!/^[0-9]{1,32}$/.test(transactionId)) return
+  const key = `${accountId}:${transactionId}`
+  let pending = appleAcknowledgementsInFlight.get(key)
+  if (!pending) {
+    pending = CoachFitStoreKit.finishTransaction({ accountId, transactionId })
+      .catch(() => { /* StoreKit.unfinished retries acknowledgement after restart. */ })
+      .finally(() => appleAcknowledgementsInFlight.delete(key))
+    appleAcknowledgementsInFlight.set(key, pending)
+  }
+  await pending
+}
+
 export async function getIosEntitlements(accountId) {
   if (!isNativeIosApp()) return { active: false, entitlements: [] }
   const id = requireCoachAccountId(accountId)
+  const purchase = purchasesInFlight.get(id)
+  if (purchase) await purchase.catch(() => {})
+  const existing = entitlementRefreshesInFlight.get(id)
+  if (existing) return existing
+  const revision = advanceAccountRevision(id)
+  const pending = refreshIosEntitlements(id, revision).then(result => {
+    requireCurrentRevision(id, revision)
+    return result
+  }).finally(() => {
+    if (entitlementRefreshesInFlight.get(id) === pending) entitlementRefreshesInFlight.delete(id)
+  })
+  entitlementRefreshesInFlight.set(id, pending)
+  return pending
+}
+
+async function refreshIosEntitlements(id, revision) {
   const result = await CoachFitStoreKit.getEntitlements({ productIds: Object.values(IOS_PRODUCT_IDS), accountId: id })
-  const entitlements = result.entitlements ?? []
-  const activeEntitlements = entitlements.filter((item) => (
-    item.active
-    && String(item.accountId || '').toLowerCase() === id
-    && planByProductId[item.productId]
-  ))
-  const originalTransactionIds = [...new Set(activeEntitlements
-    .map((item) => String(item.originalId || item.originalTransactionId || '').trim())
-    .filter((transactionId) => /^[0-9]{1,32}$/.test(transactionId)))]
-
-  for (const originalTransactionId of originalTransactionIds) {
-    const syncKey = `${id}:${originalTransactionId}`
-    let pendingSync = appleEntitlementSyncsInFlight.get(syncKey)
-    if (!pendingSync) {
-      pendingSync = syncRemoteAppleSubscriptionEntitlement(originalTransactionId)
-        .finally(() => appleEntitlementSyncsInFlight.delete(syncKey))
-      appleEntitlementSyncsInFlight.set(syncKey, pendingSync)
-    }
-    try {
-      await pendingSync
-    } catch (error) {
-      console.warn('A verificação local da App Store foi mantida; a sincronização server-side será repetida.', error?.message)
+  requireCurrentRevision(id, revision)
+  const pending = await CoachFitStoreKit.getPendingTransactions({ accountId: id })
+  const unfinished = (pending.transactions || []).filter(item => belongsToAccount(item, id))
+  let current = (result.entitlements || []).filter(item => belongsToAccount(item, id) && item.active === true && !item.revoked)
+  // Query previously owned records even when currentEntitlements is empty after a refund.
+  const reconciliation = await syncDelivery(id)
+  const reconciled = new Set(reconciliation.reconciledOriginalTransactionIds)
+  const active = new Set(reconciliation.activeOriginalTransactionIds)
+  if (!current.length && active.size) {
+    const refreshed = await CoachFitStoreKit.getEntitlements({ productIds: Object.values(IOS_PRODUCT_IDS), accountId: id })
+    current = (refreshed.entitlements || []).filter(item => belongsToAccount(item, id) && item.active === true && !item.revoked)
+  }
+  for (const transactionId of new Set([...current, ...unfinished].map(originalId))) {
+    if (reconciled.has(transactionId)) continue
+    const delivery = await syncDelivery(id, transactionId)
+    for (const value of delivery.reconciledOriginalTransactionIds) reconciled.add(value)
+    for (const value of delivery.activeOriginalTransactionIds) active.add(value)
+  }
+  for (const transaction of unfinished) {
+    if (reconciled.has(originalId(transaction))) await acknowledgeDelivery(id, transaction)
+  }
+  const items = new Map(current.map(item => [item.id, item]))
+  for (const transaction of unfinished) {
+    if (isVerifiedIosSubscriptionPurchase({ purchased: true, verified: true, transaction }, id, transaction.productId)) {
+      if (!items.has(transaction.id)) items.set(transaction.id, { ...transaction, active: true })
     }
   }
+  const entitlements = [...items.values()].filter(item => active.has(originalId(item)))
+  return { active: entitlements.length > 0, entitlements, reconciled: true,
+    serverActive: active.size > 0, awaitingEntitlementSync: active.size > 0 && !entitlements.length }
+}
 
-  return {
-    active: activeEntitlements.length > 0,
-    entitlements,
-  }
+export function watchIosTransactions(accountId, onChange) {
+  if (!isNativeIosApp()) return () => {}
+  const id = requireCoachAccountId(accountId)
+  let stopped = false
+  let listener
+  CoachFitStoreKit.addListener('entitlementsChanged', event => {
+    if (!stopped && String(event.accountId || '').toLowerCase() === id) onChange()
+  }).then(handle => {
+    listener = handle
+    if (stopped) handle.remove()
+  }).catch(() => { /* Focus/startup and timed reconciliation remain available. */ })
+  return () => { stopped = true; listener?.remove() }
 }
 
 export async function purchaseIosPlan(planId, accountId, displayedProduct) {
+  requireNativeIos()
+  const id = requireCoachAccountId(accountId)
+  if (purchasesInFlight.has(id)) throw new Error('Já existe uma compra em andamento. Aguarde a confirmação da Apple.')
+  const priorRefresh = entitlementRefreshesInFlight.get(id)
+  advanceAccountRevision(id)
+  entitlementRefreshesInFlight.delete(id)
+  // Let older server writes settle before starting a new paid transaction.
+  const pending = Promise.resolve(priorRefresh).catch(() => {}).then(() => performIosPurchase(planId, id, displayedProduct)).finally(() => {
+    advanceAccountRevision(id)
+    purchasesInFlight.delete(id)
+  })
+  purchasesInFlight.set(id, pending)
+  return pending
+}
+
+async function performIosPurchase(planId, accountId, displayedProduct) {
   requireNativeIos()
   const id = requireCoachAccountId(accountId)
   const productId = IOS_PRODUCT_IDS[planId]
@@ -100,30 +204,22 @@ export async function purchaseIosPlan(planId, accountId, displayedProduct) {
   const purchase = nativePurchase
   if (purchase.cancelled || purchase.pending) return purchase
   const verifiedPurchase = isVerifiedIosSubscriptionPurchase(purchase, id, productId)
-  const originalTransactionId = String(purchase.transaction?.originalId || purchase.transaction?.originalTransactionId || '').trim()
-  if (verifiedPurchase && /^[0-9]{1,32}$/.test(originalTransactionId)) {
-    try {
-      await syncRemoteAppleSubscriptionEntitlement(originalTransactionId)
-    } catch (error) {
-      console.warn('A compra foi verificada no dispositivo; a validação server-side será repetida.', error?.message)
-    }
+  const originalTransactionId = originalId(purchase.transaction)
+  if (!verifiedPurchase || !originalTransactionId) {
+    throw new Error('Não foi possível confirmar a assinatura desta conta. Não compre novamente; restaure suas compras ou contate o suporte.')
   }
-
-  // Current entitlements may lag behind a just-verified StoreKit purchase,
-  // particularly on TestFlight. Never lose an already verified transaction
-  // solely because the second Apple lookup has not refreshed yet.
   try {
-    const entitlement = await getIosEntitlements(id)
+    const delivery = await syncDelivery(id, originalTransactionId)
+    await acknowledgeDelivery(id, purchase.transaction)
+    const delivered = delivery.activeOriginalTransactionIds.includes(originalTransactionId)
     return {
       ...purchase,
-      active: entitlement.active || verifiedPurchase,
-      entitlements: mergeVerifiedPurchaseEntitlement(entitlement.entitlements, purchase, verifiedPurchase),
-      awaitingEntitlementSync: verifiedPurchase && !entitlement.active,
+      active: delivered,
+      entitlements: delivered ? mergeVerifiedPurchaseEntitlement([], purchase, verifiedPurchase) : [],
     }
   } catch (error) {
-    if (!verifiedPurchase) throw error
-    return { ...purchase, active: true,
-      entitlements: mergeVerifiedPurchaseEntitlement([], purchase, verifiedPurchase), awaitingEntitlementSync: true }
+    // Never finish or request another payment before the backend delivers access.
+    return { ...purchase, active: false, entitlements: [], awaitingServerSync: true }
   }
 }
 
@@ -141,6 +237,8 @@ export function mergeVerifiedPurchaseEntitlement(entitlements, purchase, verifie
 export async function restoreIosPurchases(accountId) {
   requireNativeIos()
   const id = requireCoachAccountId(accountId)
+  const purchase = purchasesInFlight.get(id)
+  if (purchase) await purchase.catch(() => {})
   await CoachFitStoreKit.restorePurchases({ accountId: id })
   return getIosEntitlements(id)
 }

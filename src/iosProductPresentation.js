@@ -1,5 +1,5 @@
-// Reference catalog values are diagnostic only. StoreKit supplies every
-// displayed purchase amount and currency, including introductory offers.
+// The Brazilian catalog is separate from the StoreKit purchase quote.
+// Never relabel Apple's amounts/currency or modify the checkout snapshot.
 import { IOS_BRAZIL_PLAN_PRICE_REFERENCE } from './iosBrazilPlanPriceReference.js'
 import { getIosIntroOffer } from './iosIntroOffer.js'
 import { formatStoreKitPrice, normalizeStoreKitAmount } from './iosStoreKitPrice.js'
@@ -61,6 +61,10 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
         || (offer.eligibility === 'eligible' && !showIntro))
     const standardPrice = priceConfirmed ? formatStoreKitPrice(amount, currencyCode, locale) : 'Preço indisponível'
     const displayPrice = showIntro ? offer.price : standardPrice
+    const catalogPrice = IOS_BRAZIL_PLAN_PRICE_REFERENCE[detail.planId].recurringPrice
+    const applePriceNotice = priceConfirmed && (currencyCode !== 'BRL' || amount !== normalizeStoreKitAmount(expectedAmount))
+      ? `Preço informado pela sua App Store: ${displayPrice}. Confira o valor e a moeda no painel da Apple antes de confirmar.`
+      : ''
     const purchaseBlockReason = !priceConfirmed
       ? 'Este ciclo não foi carregado pela App Store. Atualize os planos antes de assinar.'
       : offerNeedsConfirmation
@@ -73,6 +77,7 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       ...detail, available: priceConfirmed, purchaseAvailable: !purchaseBlockReason,
       purchaseBlockReason, currencyCode, storefrontCountryCode, currencyMismatch: regionCurrencyMismatch,
       recurringPriceMismatch, introductoryPriceMismatch,
+      catalogPrice, catalogPriceLabel: 'Preço de referência no Brasil', applePriceNotice,
       introEligibility: offer.eligibility,
       introStatus: offer.status,
       introductoryOfferAvailable: offer.available,

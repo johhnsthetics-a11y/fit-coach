@@ -16,6 +16,28 @@ const monthly = {
 }
 const card = (overrides = {}, options = locale) => buildIosSubscriptionCards([{ ...monthly, ...overrides }], options)[0]
 
+test('Brazil catalog remains in reais while foreign Apple purchase terms stay separate', () => {
+  const products = ['mensal', 'semestral', 'anual'].map(planId => ({
+    planId, displayPrice: '$99.99', priceAmount: '99.99', currencyCode: 'USD', storefrontCountryCode: 'USA',
+  }))
+  const cards = buildIosSubscriptionCards(products, locale)
+  assert.deepEqual(cards.map(plan => plan.catalogPrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
+  assert.ok(cards.every(plan => plan.catalogPriceLabel === 'Preço de referência no Brasil'))
+  assert.ok(cards.every(plan => plan.currencyCode === 'USD' && priceText(plan.displayPrice) === 'US$ 99,99'))
+  assert.ok(cards.every(plan => plan.applePriceNotice.includes('US$')))
+})
+
+test('Brazil catalog does not fabricate an Apple product or remove introductory terms', () => {
+  const unavailable = buildIosSubscriptionCards([], locale)
+  assert.equal(unavailable[0].catalogPrice, 'R$ 49,90')
+  assert.equal(unavailable[0].purchaseAvailable, false)
+  const eligible = card()
+  assert.equal(eligible.catalogPrice, 'R$ 49,90')
+  assert.equal(priceText(eligible.displayPrice), 'R$ 9,90')
+  assert.equal(eligible.introAppliedToDisplay, true)
+  assert.equal(eligible.applePriceNotice, '')
+})
+
 test('Brazil StoreKit decimal/currency formats a raw dollar displayPrice as R$ without changing charge', () => {
   const plan = card()
   assert.equal(priceText(plan.displayPrice), 'R$ 9,90')

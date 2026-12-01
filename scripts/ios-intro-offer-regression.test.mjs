@@ -84,7 +84,7 @@ test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed qu
 })
 test('Pending results cannot grant access in the bridge and the pending state is visible', () => {
   const ios = read('src/iosStoreKit.js')
-  assert.match(ios, /mergeVerifiedPurchaseEntitlement\(entitlement\.entitlements, purchase, verifiedPurchase\)/)
+  assert.match(ios, /delivered \? mergeVerifiedPurchaseEntitlement\(\[\], purchase, verifiedPurchase\) : \[\]/)
   assert.match(ios, /if \(!verifiedPurchase\) return items/)
   assert.match(read('src/NativeIosSubscriptionPanel.jsx'), /A Apple ainda não aprovou esta tentativa/)
 })
