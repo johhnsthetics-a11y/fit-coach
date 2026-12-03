@@ -151,7 +151,7 @@ try {
   const guideRows = await page.locator('.feature-guide article').count()
   check(guideRows >= 14, `guia lista ${guideRows} funções do app`)
   mkdirSync('__qa-output', { recursive: true })
-  await page.screenshot({ path: '__qa-output/build54-demo-mobile.png', fullPage: false })
+  await page.screenshot({ path: '__qa-output/build55-demo-mobile.png', fullPage: false })
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'guia sem overflow horizontal em mobile')
   await page.getByRole('button', { name: 'Ocultar funções de parceiro' }).click()
   const partnerButton = page.getByRole('button', { name: 'Somente parceiros' })
