@@ -103,5 +103,9 @@ guideline 5.6 so we can provide precise reproduction steps and access details.
 - iOS-target browser smoke covers login, the legacy preview URL, 15 demo screens,
   student preview, reload and exit; no console errors or demo backend requests.
 - Complete typecheck output and its limited scope: TYPECHECK-BUILD54.md.
-- No native archive or physical-device verification was performed in this update.
-  No production accounts or subscriptions were created or modified.
+- Historical delivery: commit 596a3c6 was archived and uploaded as 1.0 (54) in
+  run 47138777247. Physical-device verification was not performed.
+- Subsequent privacy audit found a missing app-owned manifest and photo-library
+  usage description. See IOS-PRIVACY-AUDIT.md. Those source changes are not in the
+  already uploaded binary. Do not reuse build 54 for another upload.
+- No production accounts or subscriptions were created or modified.

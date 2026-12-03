@@ -30,6 +30,8 @@
 		<string>O Coach Fit Pro usa o microfone para gravar áudios enviados na conversa com seu treinador ou aluno.</string>
 		<key>NSCameraUsageDescription</key>
 		<string>O Coach Fit Pro usa a câmera quando você escolhe tirar uma foto de perfil, refeição ou check-in no aplicativo.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>O Coach Fit Pro acessa as fotos que você escolhe para seu perfil, refeições, check-ins ou para enviar nas conversas do aplicativo.</string>
 		<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
