@@ -660,7 +660,7 @@
   color: var(--ios-muted);
   font-size: .68rem;
   font-weight: 850;
-  letter-spacing: .08em;
+  letter-spacing: 0;
   line-height: 1.2;
   text-transform: uppercase;
 }
@@ -942,7 +942,7 @@
   .native-ios-subscription-screen .subscription-cycle-option small { font-size: .59rem; }
   .native-ios-subscription-screen .subscription-cycle-option.is-unavailable > strong { font-size: .62rem; white-space: nowrap; overflow-wrap: normal; }
   .native-ios-subscription-screen .subscription-selection-heading { align-items: flex-start; }
-  .native-ios-subscription-screen .subscription-selection-heading > strong { max-width: 45%; }
+  .native-ios-subscription-screen .subscription-selection-heading > strong { max-width: 100%; }
 }
 @media (max-width: 767px) {
   .coach-auth-shell .native-ios-subscription-panel.native-ios-subscription-screen {

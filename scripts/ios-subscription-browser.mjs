@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { build } = createRequire(require.resolve('vite'))('esbuild')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright-core')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const output = path.resolve(root, '__qa-output/build54-subscription')
+const output = path.resolve(root, '__qa-output/brl-cycle-subscription')
 fs.mkdirSync(output, {recursive:true})
 const bridge = `
 export const IOS_PRODUCT_IDS={mensal:'br.com.coachfitpro.ios.profissional.mensal',semestral:'br.com.coachfitpro.ios.profissional.semestral',anual:'br.com.coachfitpro.ios.profissional.anual'};
@@ -16,6 +16,7 @@ export const loadIosProducts=async()=>{
   window.nativeCalls.push('products');
   if(window.scenario==='demo-unavailable') throw Error('StoreKit indisponivel no teste');
   const demo=window.scenario==='demo';
+  if(window.scenario==='usd') return Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({id,planId,displayPrice:['$9.99','$49.99','$79.99'][i],priceAmount:['9.99','49.99','79.99'][i],currencyCode:'USD',storefrontCountryCode:'USA',introductoryOfferAvailable:false}));
   return Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({id,planId,displayPrice:demo?['R$ 59,90','R$ 249,90','R$ 369,00'][i]:['R$ 49,90','R$ 239,90','R$ 359,00'][i],priceAmount:demo?['59.90','249.90','369.00'][i]:['49.90','239.90','359.00'][i],currencyCode:'BRL',storefrontCountryCode:'BRA',introductoryOfferAvailable:false}));
 };
 export async function getIosEntitlements(accountId){
@@ -59,7 +60,7 @@ let browser
 const results=[]
 try{
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)})
-  for(const theme of ['light','dark'])for(const width of [390,820]){
+  for(const theme of ['light','dark'])for(const width of [320,390,820]){
     const context=await browser.newContext({viewport:{width,height:1000},locale:'pt-BR'})
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
     const page=await context.newPage()
@@ -70,8 +71,32 @@ try{
       await page.waitForFunction(()=>document.querySelector('[aria-label="Resumo da assinatura atual"]')?.getAttribute('aria-busy')==='false')
     }
     const button=()=>page.getByRole('button',{name:'Assinar plano Mensal pela App Store'})
+    const catalogPrices=['R$ 49,90','R$ 239,90','R$ 359,00']
+    const assertCatalog=async()=>assert.deepEqual(await page.locator('.subscription-cycle-option strong').allTextContents(),catalogPrices)
+    await open('usd')
+    await assertCatalog()
+    assert.equal(await page.locator('.subscription-cycle-option').filter({hasText:'Preço de referência no Brasil'}).count(),3)
+    for(const [index,price] of ['US$ 9,99','US$ 49,99','US$ 79,99'].entries()){
+      await page.locator('label.subscription-cycle-option').nth(index).click()
+      assert.equal(await page.getByRole('radio').nth(index).isChecked(),true)
+      const summary=await page.locator('.subscription-selection-heading strong').innerText()
+      assert.equal(summary.replace(/[\u00a0\u202f]/g,' '),price)
+      assert.equal(await page.locator('.subscription-cycle-option').nth(index).locator('small').filter({hasText:'App Store:'}).count(),1)
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
+    assert.equal(await page.locator('.subscription-cycle-title').evaluateAll(nodes=>nodes.every(node=>{
+      const range=document.createRange();range.selectNodeContents(node)
+      return range.getBoundingClientRect().right<=node.closest('.subscription-cycle-option').getBoundingClientRect().right-2
+    })),true,'Cycle titles must fit their cards')
+    assert.equal(await page.locator('.subscription-selection-heading > strong').evaluate(node=>{
+      const range=document.createRange();range.selectNodeContents(node)
+      return range.getClientRects().length
+    }),1,'The purchase price must not split across lines')
+    assert.equal(await page.evaluate(()=>window.purchaseCount),0)
+    await page.screenshot({path:path.join(output,`brl-cycles-usd-${width}-${theme}-SIMULATION.png`),fullPage:true})
     await open('demo')
     await page.getByText('R$ 59,90', {exact:true}).first().waitFor()
+    await assertCatalog()
     assert.equal(await page.getByRole('radio').count(),3)
     assert.equal(await button().isDisabled(),true)
     await page.getByText('Já assinou ou precisa de ajuda?',{exact:true}).click()
@@ -89,7 +114,8 @@ try{
     await page.getByRole('alert').filter({hasText:'StoreKit indisponivel'}).waitFor()
     assert.equal(await page.getByRole('radio').count(),3)
     assert.equal(await button().isDisabled(),true)
-    assert.equal(await page.getByText('R$ 49,90',{exact:true}).count(),0)
+    await assertCatalog()
+    assert.equal(await page.locator('.subscription-selection-heading strong').innerText(),'Preço indisponível')
     assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
     await open('grant')
     await page.getByRole('heading',{name:'Conta com acesso concedido'}).waitFor()

@@ -148,7 +148,7 @@ export default function NativeIosSubscriptionPanel({
 
   const pricingLocale = resolveIosPricingLocale(typeof document !== 'undefined' ? document.documentElement.lang : '')
   const cards = buildIosSubscriptionCards(products, { locale: pricingLocale }).map(card => demoMode
-    ? { ...card, catalogPrice: card.standardPrice, catalogPriceLabel: 'Preço consultado na App Store', headlinePrice: card.standardPrice, headlineLabel: 'Preço consultado na App Store', applePriceNotice: '' }
+    ? { ...card, headlinePrice: card.standardPrice, headlineLabel: 'Preço consultado na App Store', applePriceNotice: '' }
     : card)
   const selectedPlan = cards.find(plan => plan.planId === selectedPlanId) || cards[0]
   const accountSnapshot = snapshot.accountId === accountId ? snapshot : { status: 'loading', entitlements: [], error: '' }
@@ -269,18 +269,20 @@ export default function NativeIosSubscriptionPanel({
           const isCurrent = currentPlan?.planId === plan.planId
           const cycle = SUBSCRIPTION_CYCLES[plan.planId]
           const className = `subscription-cycle-option${selected ? ' is-selected' : ''}${isCurrent ? ' is-current' : ''}${plan.purchaseAvailable ? '' : ' is-unavailable'}`
-          const price = plan.headlinePrice || plan.catalogPrice
-          const priceLabel = plan.headlineLabel || plan.catalogPriceLabel
+          const price = plan.catalogPrice
+          const priceLabel = plan.catalogPriceLabel
+          const appleQuote = !plan.available || plan.currencyCode !== 'BRL' || plan.recurringPriceMismatch
+            ? <small>App Store: {plan.standardPrice}</small> : null
           if (!interactive) return <article className={className} key={plan.planId}>
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small><small>{priceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small><small>{priceLabel}</small>{appleQuote}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </article>
           return <label className={className} key={plan.planId}>
             <input type="radio" name="ios-subscription-plan" value={plan.planId} checked={selected}
               onChange={() => { setSelectedPlanId(plan.planId); setMessage(''); setPriceReviewPlanId('') }}
               disabled={!demoMode && (Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable)} />
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small><small>{priceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small><small>{priceLabel}</small>{appleQuote}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </label>
         })}
       </div>

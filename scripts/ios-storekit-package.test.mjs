@@ -10,15 +10,15 @@ const productIds = [
   'br.com.coachfitpro.ios.profissional.anual',
 ]
 
-test('iOS workflow and native project use build 57 or newer', () => {
+test('iOS workflow and native project use build 58 or newer', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   const project = read('ios/App/App.xcodeproj/project.pbxproj')
-  assert.match(workflow, /build_number:[\s\S]*?default: "57"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '57' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 57/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "58"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '58' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 58/)
   const buildNumbers = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => Number(match[1]))
   assert.equal(buildNumbers.length, 4)
-  assert.ok(buildNumbers.every((number) => number === 57))
+  assert.ok(buildNumbers.every((number) => number === 58))
 })
 
 test('Capacitor uses the App Store bundle identifier and local StoreKit plugin', () => {
