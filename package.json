@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:ios": "node scripts/build-ios.mjs",
     "ios:add": "cap add ios --packagemanager SPM",
-    "ios:sync": "pnpm run build && cap sync ios",
+    "ios:sync": "pnpm run build:ios --outDir dist && cap sync ios",
     "ios:open": "cap open ios",
     "preview": "pnpm run build && pnpm dlx wrangler@4 dev",
     "deploy": "pnpm run build && pnpm dlx wrangler@4 deploy",

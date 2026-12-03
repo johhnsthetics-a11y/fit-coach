@@ -19,6 +19,9 @@ on:
       - 'pnpm-lock.yaml'
       - 'plugins/**'
       - 'src/**'
+      - 'vite.config.js'
+      - 'scripts/build-ios.mjs'
+      - 'scripts/admin-build-*.mjs'
       - 'chatEnhancements.js'
   workflow_dispatch:
     inputs:
@@ -132,13 +135,17 @@ jobs:
           node --test scripts/ios-access-state.test.mjs
           node --test scripts/review-compliance.test.mjs
 
-      - name: Build web assets
-        run: pnpm run build
+      - name: Verify production admin build separation
+        run: node --test scripts/admin-build-separation.test.mjs
+
+      - name: Build iOS assets without web admin
+        run: pnpm run build:ios --outDir dist
 
       - name: Sync compiled web assets to existing native project
         run: |
           set -euo pipefail
           pnpm exec cap sync ios
+          node scripts/admin-build-artifact-check.mjs ios/App/App/public ios
           test -f ios/App/App.xcodeproj/project.pbxproj
           test -f ios/App/CapApp-SPM/Package.swift
 

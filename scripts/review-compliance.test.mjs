@@ -141,4 +141,5 @@ test('demonstracao isola armazenamento, encerra listeners e bloqueia transporte 
   assert.equal((transitions.match(/window\.location\.reload\(\)/g) || []).length, 2)
   assert.match(supabaseSource, /async function fetchWithTimeout\(url, options = \{\}\) \{\s+if \(!supabaseEnabled\) throw/)
   assert.match(appSource, /activeView === 'assinatura' && !demoMode/)
+  assert.match(appSource, /<NativeIosSubscriptionPanel demoMode accountId=""/)
 })

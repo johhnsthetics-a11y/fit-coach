@@ -132,7 +132,7 @@ const REVIEW_STEPS = [
   },
   {
     title: 'Conferir a assinatura',
-    text: 'Para comprar ou restaurar uma assinatura, saia da demonstração e entre em uma conta real. No iOS, o pagamento é confirmado pela App Store.',
+    text: 'Abra “Minha assinatura” para consultar os ciclos, preços e termos da App Store no iOS. Na demonstração, compra e restauração ficam desativadas; entre em uma conta real para realizá-las.',
   },
 ]
 
@@ -196,7 +196,7 @@ export default function FeatureGuide({ demoMode = false, partnerAccess = false, 
           <div className="mt-5 flex flex-col gap-3 rounded-xl border border-amber-300/25 bg-amber-300/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm leading-6 text-amber-50">
               Você está explorando com dados de exemplo. Pode editar, criar e concluir à vontade:
-              nada é enviado para servidores e o workspace pode ser restaurado a qualquer momento.
+              esses dados não são enviados ao Coach Fit Pro. No iOS, os preços são consultados na App Store.
             </p>
             <button
               type="button"
@@ -209,7 +209,7 @@ export default function FeatureGuide({ demoMode = false, partnerAccess = false, 
         ) : (
           <div className="mt-5 flex flex-col gap-3 rounded-xl border border-emerald-300/25 bg-emerald-300/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm leading-6 text-emerald-50">
-              Quer conhecer o app sem criar conta? Abra o modo demonstração e percorra o produto completo.
+              Quer conhecer as ferramentas sem criar conta? Abra o modo demonstração com dados fictícios.
             </p>
             <button
               type="button"

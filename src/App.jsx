@@ -702,7 +702,7 @@ const navItems = [
   { id: 'guia', label: 'Guia do app', icon: 'lightbulb', tone: 'teal' },
 ]
 
-const masterAdminViewIds = new Set(['admin-master', 'admin-affiliate-finance'])
+const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
 const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
@@ -2378,7 +2378,7 @@ function AppContent() {
     delegatedEntries: nutritionistUser ? delegatedNutritionEntries : delegatedWorkoutEntries,
   }), [activeTeamMember, delegatedNutritionEntries, delegatedWorkoutEntries, nutritionistUser, pendingTeamInvite, shouldLockCoachTools])
   const isProfessionalViewLocked = useCallback((view) => (
-    !['assinatura', 'admin-master', 'configuracoes', 'guia'].includes(view) && !canOpenProfessionalView(view)
+    !['assinatura', 'configuracoes', 'guia'].includes(view) && !(__WEB_ADMIN__ && view === 'admin-master') && !canOpenProfessionalView(view)
   ), [canOpenProfessionalView])
   const delegatedNutritionStudentIds = new Set(delegatedNutritionEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
   const delegatedWorkoutStudentIds = new Set(delegatedWorkoutEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
@@ -2508,7 +2508,7 @@ function AppContent() {
       .map((item) => ({ ...item, label: ({ alunos: 'Pacientes', 'aluno-app': 'Área do paciente' })[item.id] || item.label })) : professionalItems
     // Áreas administrativas internas existem apenas na operação web da equipe.
     // O aplicativo distribuído ao cliente não contém rotas de administração.
-    return masterAdmin && !isNativeIosApp()
+    return __WEB_ADMIN__ && masterAdmin && !isNativeIosApp()
       ? [
           ...scopedItems,
           { id: 'admin-affiliate-finance', label: 'Financeiro de afiliados', icon: 'wallet', tone: 'blue' },
@@ -2589,7 +2589,7 @@ function AppContent() {
       return
     }
     if (activeView === 'nutricao' && resolvedView !== activeView && nutritionDraftDirty && !window.confirm('Existem alterações não salvas. Deseja sair e descartá-las?')) return
-    if (nutritionistUser && !nutritionistAvailableViewIds.has(resolvedView) && resolvedView !== 'admin-master') {
+    if (nutritionistUser && !nutritionistAvailableViewIds.has(resolvedView) && !(__WEB_ADMIN__ && resolvedView === 'admin-master')) {
       setActiveView('nutricao')
       return
     }
@@ -2729,7 +2729,7 @@ function AppContent() {
   }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, shouldLockCoachTools])
 
   useEffect(() => {
-    if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && activeView !== 'admin-master') {
+    if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && !(__WEB_ADMIN__ && activeView === 'admin-master')) {
       setActiveView('nutricao')
     }
   }, [activeView, nutritionistAvailableViewIds, nutritionistUser])
@@ -4643,6 +4643,7 @@ function AppContent() {
   }
 
   async function saveAppAdminSettings(settings) {
+    if (!__WEB_ADMIN__) return
     const normalized = normalizeAdminSettings({ ...settings, publishedAt: new Date().toISOString() })
     saveLocalAdminSettings(normalized)
     setData((current) => ({ ...current, appAdminSettings: normalized }))
@@ -5430,7 +5431,7 @@ function AppContent() {
               <div className="flex min-w-0 items-start gap-2.5">
                 <span className="mt-0.5 shrink-0 rounded-md bg-amber-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-zinc-950">Demo</span>
                 <p className="text-xs leading-5">
-                  <strong className="font-black">Modo demonstração.</strong> Dados fictícios, sem cobrança e sem envio para servidores.
+                  <strong className="font-black">Modo demonstração.</strong> Dados fictícios, sem cobrança e sem sincronização com o Coach Fit Pro.
                   Compras e comunicação real exigem uma conta fora da demonstração.
                 </p>
               </div>
@@ -5502,7 +5503,7 @@ function AppContent() {
                 className="coach-page-notification-shortcut"
                 theme={uiTheme}
               />
-              {masterAdmin ? (
+              {__WEB_ADMIN__ && masterAdmin ? (
                 <button
                   type="button"
                   onClick={() => setActiveViewSafely('admin-master')}
@@ -5820,9 +5821,8 @@ function AppContent() {
               />
             )}
             {activeView === 'assinatura' && demoMode && (
-              <section className="space-y-4 p-4">
-                <h2 className="text-xl font-bold">Assinatura na demonstração</h2>
-                <p>Os dados são fictícios. Nenhuma compra ou restauração é realizada neste modo. Saia da demonstração e entre em uma conta para consultar os preços e assinar pela App Store no iOS.</p>
+              <section className="space-y-4">
+                <NativeIosSubscriptionPanel demoMode accountId="" professionalType={nutritionistUser ? 'nutritionist' : 'trainer'} />
                 <button type="button" onClick={exitDemoMode} className="rounded-lg bg-emerald-400 px-4 py-3 font-bold text-zinc-950">Sair da demonstração</button>
               </section>
             )}
@@ -5842,10 +5842,10 @@ function AppContent() {
                 accountId={data.session?.user?.id || ''}
               />
             )}
-            {activeView === 'admin-affiliate-finance' && masterAdmin && !isNativeIosApp() && (
+            {__WEB_ADMIN__ && activeView === 'admin-affiliate-finance' && masterAdmin && !isNativeIosApp() && (
               <AffiliateAdminPage />
             )}
-            {activeView === 'admin-master' && masterAdmin && !isNativeIosApp() && (
+            {__WEB_ADMIN__ && activeView === 'admin-master' && masterAdmin && !isNativeIosApp() && (
               <AdminMaster
                 settings={appAdminSettings}
                 onSave={saveAppAdminSettings}
@@ -5923,7 +5923,7 @@ function AppContent() {
                 demoMode={demoMode}
                 masterAdmin={masterAdmin}
                 nutritionist={nutritionistUser}
-                onOpenAdminMaster={() => setActiveView('admin-master')}
+                onOpenAdminMaster={__WEB_ADMIN__ ? () => setActiveView('admin-master') : undefined}
               />
             )}
           </div>
@@ -6701,8 +6701,8 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
               <div className="mt-4 rounded-xl border border-emerald-300/25 bg-emerald-300/[0.07] p-4">
                 <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-200">Conhecer sem criar conta</p>
                 <p className="mt-2 text-sm leading-6 text-zinc-300">
-                  Abra o aplicativo completo em modo demonstração, com dados fictícios e todas as funções liberadas.
-                  Nenhum pagamento é realizado e nada é enviado para servidores.
+                  Explore as ferramentas com dados fictícios. Compras, comunicação e sincronização reais exigem uma conta.
+                  Nenhum pagamento é realizado na demonstração. No iOS, os preços são consultados na App Store.
                 </p>
                 <button
                   type="button"
@@ -22677,7 +22677,7 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
       {freeAccessGranted ? (
         <div className="mb-4 rounded-lg border border-emerald-300/30 bg-emerald-300/10 p-4">
           <p className="text-xs font-black uppercase tracking-[0.1em] text-emerald-200">Acesso gratuito para testes</p>
-          <h3 className="mt-2 text-xl font-black text-white">Isento pelo Admin Master</h3>
+          <h3 className="mt-2 text-xl font-black text-white">{__WEB_ADMIN__ ? 'Isento pelo Admin Master' : 'Acesso gratuito autorizado'}</h3>
           <p className="mt-2 text-sm leading-6 text-zinc-300">Nenhuma cobrança do Coach Fit Pro ou do profissional é exigida enquanto esta liberação estiver ativa. Registros anteriores permanecem visíveis apenas como histórico.</p>
         </div>
       ) : null}
@@ -23166,7 +23166,7 @@ function CoachSubscription({ students = [], invoices = [], subscription, userCre
       const result = await onRefreshSubscription({ status: 'Verificando pagamento', silent: true, goToOverviewOnActive: false })
       if (stopped) return
       if (result?.active) {
-        setPaymentMessage('Pagamento confirmado pelo Admin Master. O painel foi liberado com segurança.')
+        setPaymentMessage('Pagamento confirmado. O painel foi liberado com segurança.')
         recordLeadEvent('payment_confirmed', { planId: selectedCheckoutPlanId })
         stopped = true
       } else if (attempts >= 120) {
@@ -23227,7 +23227,7 @@ function CoachSubscription({ students = [], invoices = [], subscription, userCre
     if (!silent) setPaymentMessage('Verificando pagamento...')
     const result = await onRefreshSubscription({ status: 'Verificando pagamento', silent: true, goToOverviewOnActive: false })
     if (result?.active) {
-      setPaymentMessage('Pagamento confirmado pelo Admin Master. O painel foi liberado com segurança.')
+      setPaymentMessage('Pagamento confirmado. O painel foi liberado com segurança.')
       recordLeadEvent('payment_confirmed', { planId: selectedCheckoutPlanId })
     } else if (!silent) {
       setPaymentMessage('Pagamento ainda não confirmado. Use o mesmo e-mail da conta no checkout e aguarde alguns instantes.')
@@ -24664,7 +24664,7 @@ export function ProfessionalCommissionsPage({
                 Resgatar
               </a>
             ) : (
-              <button type="button" disabled title="Configure o WhatsApp no Admin Master" className="professional-commissions-rescue-button min-h-11 px-5 text-sm font-black opacity-55">
+              <button type="button" disabled title={__WEB_ADMIN__ ? 'Configure o WhatsApp no Admin Master' : 'Contato de suporte indisponível'} className="professional-commissions-rescue-button min-h-11 px-5 text-sm font-black opacity-55">
                 Resgatar
               </button>
             )}
@@ -26787,7 +26787,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
 
   async function handleAccountDeletion() {
     if (masterAdmin) {
-      setError('A conta Admin Master não pode ser excluída por este painel.')
+      setError(__WEB_ADMIN__ ? 'A conta Admin Master não pode ser excluída por este painel.' : 'Esta conta protegida não pode ser excluída por este painel.')
       return
     }
 
@@ -26863,7 +26863,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
 
   return (
     <div className="grid gap-4 lg:gap-6 xl:grid-cols-[1fr_0.8fr]">
-      {masterAdmin ? (
+      {__WEB_ADMIN__ && masterAdmin && !isNativeIosApp() ? (
         <section className="xl:col-span-2 rounded-2xl border border-emerald-300/30 bg-emerald-300/[0.08] p-4 shadow-2xl shadow-emerald-950/10">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -27088,7 +27088,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
             </p>
           ) : masterAdmin ? (
             <p className="mt-4 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-sm font-bold leading-6 text-amber-100">
-              Por segurança, a conta Admin Master não pode ser excluída por este painel.
+              {__WEB_ADMIN__ ? 'Por segurança, a conta Admin Master não pode ser excluída por este painel.' : 'Por segurança, esta conta protegida não pode ser excluída por este painel.'}
             </p>
           ) : (
             <div className="mt-4 grid gap-3">

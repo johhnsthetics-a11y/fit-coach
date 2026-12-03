@@ -6,14 +6,20 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 const require = createRequire(import.meta.url)
 const { build } = createRequire(require.resolve('vite'))('esbuild')
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright')
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright-core')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const output = path.resolve(root, '../APPLE-REVIEW-CORRECOES-20261201')
+const output = path.resolve(root, '__qa-output/build54-subscription')
 fs.mkdirSync(output, {recursive:true})
 const bridge = `
 export const IOS_PRODUCT_IDS={mensal:'br.com.coachfitpro.ios.profissional.mensal',semestral:'br.com.coachfitpro.ios.profissional.semestral',anual:'br.com.coachfitpro.ios.profissional.anual'};
-export const loadIosProducts=async()=>Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({id,planId,displayPrice:['R$ 49,90','R$ 239,90','R$ 359,00'][i],priceAmount:['49.90','239.90','359.00'][i],currencyCode:'BRL',storefrontCountryCode:'BRA',introductoryOfferAvailable:false}));
+export const loadIosProducts=async()=>{
+  window.nativeCalls.push('products');
+  if(window.scenario==='demo-unavailable') throw Error('StoreKit indisponivel no teste');
+  const demo=window.scenario==='demo';
+  return Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({id,planId,displayPrice:demo?['R$ 59,90','R$ 249,90','R$ 369,00'][i]:['R$ 49,90','R$ 239,90','R$ 359,00'][i],priceAmount:demo?['59.90','249.90','369.00'][i]:['49.90','239.90','359.00'][i],currencyCode:'BRL',storefrontCountryCode:'BRA',introductoryOfferAvailable:false}));
+};
 export async function getIosEntitlements(accountId){
+  window.nativeCalls.push('entitlements');
   if(sessionStorage.deliveryOutstanding && !window.retryDelivered) throw new Error('Falha de rede simulada. Atualize o status.');
   const active=window.retryDelivered===true;
   return {reconciled:true,active,entitlements:active?[{id:'123',originalId:'100',accountId,productId:IOS_PRODUCT_IDS.mensal,active:true,currentEntitlement:true,expirationDate:'2036-01-01T00:00:00Z'}]:[]};
@@ -24,13 +30,13 @@ export async function purchaseIosPlan(){
   if(window.scenario==='pending')return {pending:true};
   sessionStorage.deliveryOutstanding='yes';return {active:false,awaitingServerSync:true};
 }
-export const restoreIosPurchases=getIosEntitlements;
-export function watchIosTransactions(id,callback){window.nativeChanged=callback;return ()=>{window.nativeChanged=()=>{}};}
+export const restoreIosPurchases=(id)=>{window.nativeCalls.push('restore');return getIosEntitlements(id)};
+export function watchIosTransactions(id,callback){window.nativeCalls.push('watch');window.nativeChanged=callback;return ()=>{window.nativeChanged=()=>{}};}
 `
 const result = await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import Panel from './src/NativeIosSubscriptionPanel.jsx';
-  window.unlocks=[];window.purchaseCount=0;window.scenario=new URLSearchParams(location.search).get('scenario');
+  window.unlocks=[];window.nativeCalls=[];window.purchaseCount=0;window.scenario=new URLSearchParams(location.search).get('scenario');
   const subscription=['grant','stale-apple'].includes(window.scenario)?{status:'active',provider:window.scenario==='grant'?'apple_review':'apple',currentPeriodEndsAt:'2036-01-01T00:00:00Z'}:undefined;
-  createRoot(document.getElementById('root')).render(<Panel accountId="11111111-1111-4111-8111-111111111111" subscription={subscription} onNativeEntitlementChange={v=>window.unlocks.push(v)}/>);`,loader:'jsx',resolveDir:root},
+  createRoot(document.getElementById('root')).render(<Panel accountId="11111111-1111-4111-8111-111111111111" demoMode={window.scenario.startsWith('demo')} subscription={subscription} onNativeEntitlementChange={v=>window.unlocks.push(v)}/>);`,loader:'jsx',resolveDir:root},
   bundle:true,write:false,jsx:'automatic',format:'iife',logLevel:'silent',define:{'process.env.NODE_ENV':'"production"'},
   plugins:[{name:'simulated-native',setup(api){
     api.onResolve({filter:/\/iosStoreKit$/},()=>({path:'bridge',namespace:'mock'}))
@@ -52,7 +58,7 @@ const origin=`http://127.0.0.1:${server.address().port}`
 let browser
 const results=[]
 try{
-  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH})
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined)})
   for(const theme of ['light','dark'])for(const width of [390,820]){
     const context=await browser.newContext({viewport:{width,height:1000},locale:'pt-BR'})
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
@@ -64,6 +70,27 @@ try{
       await page.waitForFunction(()=>document.querySelector('[aria-label="Resumo da assinatura atual"]')?.getAttribute('aria-busy')==='false')
     }
     const button=()=>page.getByRole('button',{name:'Assinar plano Mensal pela App Store'})
+    await open('demo')
+    await page.getByText('R$ 59,90', {exact:true}).first().waitFor()
+    assert.equal(await page.getByRole('radio').count(),3)
+    assert.equal(await button().isDisabled(),true)
+    await page.getByText('Já assinou ou precisa de ajuda?',{exact:true}).click()
+    assert.equal(await page.getByRole('button',{name:'Restaurar compras',exact:true}).isDisabled(),true)
+    await page.locator('label.subscription-cycle-option').nth(2).click()
+    assert.equal(await page.getByRole('radio').nth(2).isChecked(),true)
+    assert.equal(await page.getByRole('button',{name:'Assinar plano Anual pela App Store'}).isDisabled(),true)
+    assert.ok((await page.locator('#root').innerText()).includes('Renovação anual'))
+    assert.equal(await page.locator('.native-ios-legal a').count(),2)
+    assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
+    assert.equal(await page.evaluate(()=>window.purchaseCount),0)
+    assert.deepEqual(await page.evaluate(()=>window.unlocks),[])
+    await page.screenshot({path:path.join(output,`demo-${width}-${theme}-SIMULATION.png`),fullPage:true})
+    await open('demo-unavailable')
+    await page.getByRole('alert').filter({hasText:'StoreKit indisponivel'}).waitFor()
+    assert.equal(await page.getByRole('radio').count(),3)
+    assert.equal(await button().isDisabled(),true)
+    assert.equal(await page.getByText('R$ 49,90',{exact:true}).count(),0)
+    assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
     await open('grant')
     await page.getByRole('heading',{name:'Conta com acesso concedido'}).waitFor()
     assert.equal(await button().count(),0)

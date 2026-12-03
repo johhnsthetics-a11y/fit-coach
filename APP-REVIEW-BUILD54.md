@@ -8,13 +8,22 @@ binding, camera permissions and security corrections. The supplied full ZIP was
 not used to replace this repository.
 
 The demo uses synthetic data in separate session storage. Switching modes reloads
-the app to end existing listeners. Backend requests and the real subscription
-component are disabled inside the demo. Real-account data is not deleted when
+the app to end existing listeners. Requests to the Coach Fit backend are disabled
+inside the demo. The subscription screen remains visible and queries StoreKit
+products, but purchase, restore, entitlement synchronization and transaction
+watchers are disabled in this mode. Real-account data is not deleted when
 entering or leaving it. The custom exercise library is also isolated.
 
-The admin and marketing routes are blocked at runtime on iOS, not stripped from
-the JavaScript bundle. No conclusion about Apple's specific reason for guideline
-5.6 is asserted here. A public demo does not replace valid review credentials.
+The web admin entry points are guarded by the compile-time __WEB_ADMIN__ constant.
+The iOS build sets it to false and removes unreachable admin components and their
+API dependencies through tree shaking. The normal web build retains them.
+An artifact gate checks all generated JavaScript/HTML/source maps for 18 admin
+markers, including routes and administrative RPCs. Tests also verify that the
+student-access admin and chat-report admin components emit zero code on iOS.
+The workflow checks again after Capacitor copies assets into the native project.
+The marketing preview remains blocked at runtime; it is not claimed to be stripped.
+No conclusion about Apple's specific reason for guideline 5.6 is asserted here.
+A public demo does not replace valid review credentials.
 
 ## Review notes (English)
 
@@ -24,13 +33,17 @@ demonstração". The professional workspace includes sample students, workouts,
 nutrition plans, check-ins, appointments and assessments. "Área do aluno" opens
 a preview of the student experience.
 
-The demo is available to all users. It is local-only and cannot perform real
-purchases, restore subscriptions, synchronize records or communicate with other
-accounts. Select "Sair" to leave it. Please use the real test credentials supplied
+The demo is available to all users. Its fictional workspace is local and cannot
+perform real purchases, restore subscriptions, synchronize records or communicate
+with other accounts. "Minha assinatura" shows the three subscription cycles,
+prices queried from StoreKit on iOS, renewal terms and legal links. Purchase and
+restore controls are visibly disabled and explained. When StoreKit is unavailable,
+prices are marked unavailable; the demo does not invent an Apple price.
+Select "Sair" to leave it. Please use the real test credentials supplied
 in App Review Information to review authenticated workflows and server features.
 The guide describes the role-based partner area; an approved partner account is
-needed to access that area. Internal admin and marketing routes cannot be opened
-in the iOS app.
+needed to access that area. Internal administrative tooling is excluded from the
+iOS production bundle; the marketing preview cannot be opened in the iOS app.
 
 To test subscriptions, leave the demo and sign in with a test professional account
 without an active subscription. Open "Assinatura" and select a plan. iOS purchases
@@ -52,6 +65,9 @@ guideline 5.6 so we can provide precise reproduction steps and access details.
 - Run the manual iOS workflow on release/ios54-review-compliance-20261203 with
   version 1.0 and build 54. Use verify first; testflight performs the upload.
 - Confirm that 54 is still an unused build number in App Store Connect.
+- For local iOS assets use `pnpm build:ios` (writes dist-ios) or `pnpm ios:sync`
+  (builds the iOS target into dist and copies it to Capacitor). A normal `pnpm build`
+  creates the web target, which intentionally contains the admin tools.
 - Test the actual archive on iPhone and iPad, including photo capture/cancel/denied
   permission, demo entry/exit, account switching, purchase, cancellation, restore,
   subscription-to-account binding and loss of connectivity.
@@ -60,8 +76,26 @@ guideline 5.6 so we can provide precise reproduction steps and access details.
   Do not put passwords in the repository.
 - Include a non-subscribed account for the purchase flow. Explain separately any
   ordinary pre-entitled account supplied to test the tools.
+- An active professional account is for testing the tools, not a substitute for
+  the non-subscribed account required to test a new purchase. Provide a linked
+  student and a partner account when those role-specific workflows need review.
 - Attach all subscription products, their screenshots/localizations and the
   intended app version in the same submission as required by App Store Connect.
 - The web build and automated checks do not prove native device behavior or
   guarantee App Review approval. This branch alone neither submits nor releases
   the app, and does not change main or the production database.
+
+## Follow-up verification
+
+- Browser simulation: demo subscription in light/dark at widths 390 and 820.
+  All three cycles remain selectable, prices come from the mocked StoreKit
+  response rather than the fixed catalog, renewal/legal content is visible,
+  purchase/restore are disabled, and no entitlement or transaction watcher is
+  invoked in demo. Unavailable StoreKit prices are not replaced with invented ones.
+- Existing purchase cancellation, pending purchase, access-grant presentation and
+  restart/server-delivery recovery simulations also passed in those viewports.
+- iOS production artifact scan: 7 files, zero of the 18 admin markers. Web
+  production test: all 18 retained. Four build-separation tests passed.
+- Complete typecheck output and its limited scope: TYPECHECK-BUILD54.md.
+- No native archive or physical-device verification was performed in this update.
+  No production accounts or subscriptions were created or modified.
