@@ -24,7 +24,17 @@ test('Brazil catalog remains in reais while foreign Apple purchase terms stay se
   assert.deepEqual(cards.map(plan => plan.catalogPrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
   assert.ok(cards.every(plan => plan.catalogPriceLabel === 'Preço de referência no Brasil'))
   assert.ok(cards.every(plan => plan.currencyCode === 'USD' && priceText(plan.displayPrice) === 'US$ 99,99'))
-  assert.ok(cards.every(plan => plan.applePriceNotice.includes('US$')))
+  assert.ok(cards.every(plan => plan.applePriceNotice === ''))
+  assert.ok(cards.every(plan => priceText(plan.headlinePrice) === 'US$ 99,99'))
+  assert.ok(cards.every(plan => plan.headlineLabel === 'Preço consultado na App Store'))
+})
+
+test('Brazilian storefront headline follows a different Apple BRL amount', () => {
+  const plan = card({ displayPrice: '$43.90', priceAmount: '43.90', introductoryOfferAvailable: false, introductoryOfferEligible: false })
+  assert.equal(plan.recurringPriceMismatch, true)
+  assert.equal(priceText(plan.headlinePrice), 'R$ 43,90')
+  assert.equal(plan.headlineLabel, 'Preço consultado na App Store')
+  assert.equal(plan.catalogPrice, 'R$ 49,90')
 })
 
 test('Brazil catalog does not fabricate an Apple product or remove introductory terms', () => {
@@ -33,6 +43,8 @@ test('Brazil catalog does not fabricate an Apple product or remove introductory 
   assert.equal(unavailable[0].purchaseAvailable, false)
   const eligible = card()
   assert.equal(eligible.catalogPrice, 'R$ 49,90')
+  assert.equal(eligible.headlinePrice, 'R$ 49,90')
+  assert.equal(eligible.headlineLabel, 'Preço de referência no Brasil')
   assert.equal(priceText(eligible.displayPrice), 'R$ 9,90')
   assert.equal(eligible.introAppliedToDisplay, true)
   assert.equal(eligible.applePriceNotice, '')
