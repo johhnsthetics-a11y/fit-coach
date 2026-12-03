@@ -12,6 +12,15 @@ def read_plist(path):
         return plistlib.load(stream)
 
 
+def validate_target_resources(project):
+    target = project['504EC3031FED79650016851F']
+    resources = [project[phase] for phase in target['buildPhases'] if project[phase]['isa'] == 'PBXResourcesBuildPhase']
+    # Localized storyboards are PBXVariantGroup objects and have no path.
+    files = [project[project[file]['fileRef']] for phase in resources for file in phase['files']]
+    assert any(file.get('isa') == 'PBXFileReference' and file.get('path') == 'PrivacyInfo.xcprivacy'
+               for file in files), 'Manifest missing from App target resources'
+
+
 def audit(bundle=None):
     root = Path(__file__).resolve().parent.parent
     source = root / 'ios/App/App'
@@ -41,10 +50,7 @@ def audit(bundle=None):
             'plutil', '-convert', 'json', '-o', '-',
             str(root / 'ios/App/App.xcodeproj/project.pbxproj'),
         ]))['objects']
-        target = project['504EC3031FED79650016851F']
-        resources = [project[phase] for phase in target['buildPhases'] if project[phase]['isa'] == 'PBXResourcesBuildPhase']
-        files = [project[project[file]['fileRef']]['path'] for phase in resources for file in phase['files']]
-        assert 'PrivacyInfo.xcprivacy' in files, 'Manifest missing from App target resources'
+        validate_target_resources(project)
         result['targetResources'] = 'passed'
     if bundle is not None:
         bundle = Path(bundle)

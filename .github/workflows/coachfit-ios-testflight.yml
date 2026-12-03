@@ -140,6 +140,7 @@ jobs:
           node --test scripts/review-compliance.test.mjs
           node --test scripts/ios-privacy-regression.test.mjs
           node --test scripts/ios-dist-audit.test.mjs
+          python3 scripts/test_ios_privacy_audit.py
           python3 scripts/ios-privacy-audit.py
 
       - name: Verify production admin build separation
