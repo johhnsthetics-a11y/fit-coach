@@ -58,7 +58,7 @@ test('StoreKit starts purchase only when the fresh price/offer still matches the
   assert.match(swift, /transaction\.currency/)
   assert.match(swift, /transaction\.offerType == \.introductory/)
 })
-test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed quote before purchase', () => {
+test('UI separates Brazilian display terms and reviews a changed Apple quote before purchase', () => {
   const panel = read('src/NativeIosSubscriptionPanel.jsx')
   assert.doesNotMatch(panel, /Entendi que o desconto não está confirmado/)
   assert.doesNotMatch(panel, /allowRegularMonthly|regularMonthlyNeedsConsent/)
@@ -77,7 +77,9 @@ test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed qu
   assert.doesNotMatch(panel, /Sobre a oferta do primeiro mês|Atualizar oferta Apple|Ver detalhes da oferta/)
   assert.doesNotMatch(panel, /não é elegível à oferta introdutória|Criar outra conta Coach Fit Pro não reinicia/)
   assert.doesNotMatch(panel, /getIosOfferDiagnostics|subscription-offer-status|monthlyProduct/)
-  assert.match(panel, /selectedPlan\?\.introAppliedToDisplay \?/)
+  assert.match(panel, /selectedPlan\?\.summaryTerms/)
+  assert.match(panel, /selectedPlan\?\.applePriceNotice/)
+  assert.doesNotMatch(panel, /selectedPlan\?\.(?:displayPrice|standardPrice)|plan\.standardPrice/)
   assert.doesNotMatch(panel, /A Apple indicou que esta conta é elegível à oferta introdutória|oferta Apple — build 12/)
   assert.match(panel, /data-subscription-ui="build-25"/)
   assert.match(panel, /Compra vinculada a outra conta Coach Fit Pro/)

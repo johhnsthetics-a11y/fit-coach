@@ -24,22 +24,31 @@ test('Brazil catalog remains in reais while foreign Apple purchase terms stay se
   assert.deepEqual(cards.map(plan => plan.catalogPrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
   assert.ok(cards.every(plan => plan.catalogPriceLabel === 'Preço de referência no Brasil'))
   assert.ok(cards.every(plan => plan.currencyCode === 'USD' && priceText(plan.displayPrice) === 'US$ 99,99'))
-  assert.ok(cards.every(plan => plan.applePriceNotice === ''))
-  assert.ok(cards.every(plan => priceText(plan.headlinePrice) === 'US$ 99,99'))
-  assert.ok(cards.every(plan => plan.headlineLabel === 'Preço consultado na App Store'))
+  assert.deepEqual(cards.map(plan => plan.headlinePrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
+  assert.ok(cards.every(plan => plan.headlineLabel === 'Preço de referência no Brasil'))
+  assert.deepEqual(cards.map(plan => plan.summaryTerms), ['R$ 49,90 — Renovação mensal.', 'R$ 239,90 — Renovação semestral.', 'R$ 359,00 — Renovação anual.'])
+  assert.ok(cards.every(plan => /painel da App Store antes de confirmar/.test(plan.applePriceNotice)))
+  assert.ok(cards.every(plan => !/US\$|USD|99,99/.test(`${plan.headlinePrice} ${plan.summaryTerms} ${plan.applePriceNotice}`)))
 })
 
-test('Brazilian storefront headline follows a different Apple BRL amount', () => {
+test('Brazil catalog headline stays stable while a different Apple BRL quote is disclosed', () => {
   const plan = card({ displayPrice: '$43.90', priceAmount: '43.90', introductoryOfferAvailable: false, introductoryOfferEligible: false })
   assert.equal(plan.recurringPriceMismatch, true)
-  assert.equal(priceText(plan.headlinePrice), 'R$ 43,90')
-  assert.equal(plan.headlineLabel, 'Preço consultado na App Store')
+  assert.equal(plan.headlinePrice, 'R$ 49,90')
+  assert.equal(plan.headlineLabel, 'Preço de referência no Brasil')
   assert.equal(plan.catalogPrice, 'R$ 49,90')
+  assert.equal(priceText(plan.standardPrice), 'R$ 43,90')
+  assert.equal(priceText(plan.displayPrice), 'R$ 43,90')
+  assert.equal(priceText(plan.summaryTerms), 'R$ 43,90 — Renovação mensal.')
+  assert.equal(plan.purchaseAvailable, true)
 })
 
 test('Brazil catalog does not fabricate an Apple product or remove introductory terms', () => {
   const unavailable = buildIosSubscriptionCards([], locale)
   assert.equal(unavailable[0].catalogPrice, 'R$ 49,90')
+  assert.equal(unavailable[0].headlinePrice, 'R$ 49,90')
+  assert.equal(unavailable[0].displayPrice, 'Preço indisponível')
+  assert.equal(unavailable[0].summaryTerms, 'R$ 49,90 — Renovação mensal.')
   assert.equal(unavailable[0].purchaseAvailable, false)
   const eligible = card()
   assert.equal(eligible.catalogPrice, 'R$ 49,90')
@@ -47,7 +56,7 @@ test('Brazil catalog does not fabricate an Apple product or remove introductory 
   assert.equal(eligible.headlineLabel, 'Preço de referência no Brasil')
   assert.equal(priceText(eligible.displayPrice), 'R$ 9,90')
   assert.equal(eligible.introAppliedToDisplay, true)
-  assert.equal(eligible.applePriceNotice, '')
+  assert.equal(priceText(eligible.summaryTerms), 'R$ 9,90 pelo período inicial de 1 mês. Depois, R$ 49,90/mês.')
 })
 
 test('Brazil StoreKit decimal/currency formats a raw dollar displayPrice as R$ without changing charge', () => {
@@ -85,12 +94,13 @@ test('If no introductory offer exists, the current Apple price remains purchasab
   assert.equal(plan.purchaseAvailable, true)
 })
 
-test('Current Apple amount overrides the reference catalog in the purchase summary', () => {
+test('Current Apple quote remains purchasable without overwriting the reference catalog', () => {
   const plan = card({ displayPrice: 'R$ 12,90', priceAmount: '12.90', introductoryOfferAvailable: false })
   assert.equal(priceText(plan.displayPrice), 'R$ 12,90')
   assert.equal(plan.recurringPriceMismatch, true)
   assert.equal(plan.purchaseAvailable, true)
   assert.equal(plan.purchaseBlockReason, '')
+  assert.equal(plan.headlinePrice, 'R$ 49,90')
 })
 
 test('Portuguese interface never relabels a USD Apple charge as BRL', () => {
@@ -99,6 +109,22 @@ test('Portuguese interface never relabels a USD Apple charge as BRL', () => {
   assert.equal(plan.currencyMismatch, true)
   assert.equal(plan.purchaseAvailable, true)
   assert.equal(priceText(plan.standardPrice), 'US$ 49,90')
+  assert.equal(plan.headlinePrice, 'R$ 49,90')
+  assert.equal(priceText(plan.renewalText), 'Depois, US$ 49,90/mês')
+  assert.equal(plan.summaryTerms, 'R$ 49,90 — Renovação mensal.')
+  assert.doesNotMatch(plan.applePriceNotice, /US\$|USD/)
+})
+
+test('Interface locale never replaces Brazilian summary prices with a foreign Apple quote', () => {
+  for (const language of ['pt-BR', 'en-US', 'pt-PT']) {
+    const plan = card({ currencyCode: 'EUR', storefrontCountryCode: 'PRT', introductoryOfferAvailable: false }, { locale: language })
+    assert.equal(plan.headlinePrice, 'R$ 49,90')
+    assert.equal(plan.headlineLabel, 'Preço de referência no Brasil')
+    assert.equal(plan.summaryTerms, 'R$ 49,90 — Renovação mensal.')
+    assert.doesNotMatch(plan.applePriceNotice, /EUR|€/)
+    assert.equal(plan.currencyCode, 'EUR')
+    assert.equal(plan.purchaseAvailable, true)
+  }
 })
 
 test('A confirmed introductory offer uses the actual Apple amount', () => {

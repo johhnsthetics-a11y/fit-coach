@@ -62,14 +62,15 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const standardPrice = priceConfirmed ? formatStoreKitPrice(amount, currencyCode, locale) : 'Preço indisponível'
     const displayPrice = showIntro ? offer.price : standardPrice
     const catalogPrice = IOS_BRAZIL_PLAN_PRICE_REFERENCE[detail.planId].recurringPrice
-    // Headline must match what Apple charges in the shopper's storefront,
-    // including a Brazilian storefront whose BRL amount differs from the catalog.
-    const appleHeadline = priceConfirmed && (currencyCode !== 'BRL' || amount !== normalizeStoreKitAmount(expectedAmount))
-    const headlinePrice = appleHeadline ? standardPrice : catalogPrice
-    const headlineLabel = appleHeadline ? 'Preço consultado na App Store' : 'Preço de referência no Brasil'
-    // The Apple amount is already the headline whenever it differs from the
-    // catalog, so a second notice would only repeat the same price.
-    const applePriceNotice = ''
+    const headlinePrice = catalogPrice
+    const headlineLabel = 'Preço de referência no Brasil'
+    const renewalText = showIntro ? `Depois, ${standardPrice}/${({ mensal: 'mês', semestral: '6 meses', anual: 'ano' })[detail.planId]}` : ''
+    // The Brazilian catalog is visual only. Do not convert foreign StoreKit
+    // quotes or invent a BRL introductory offer from their amounts.
+    const summaryTerms = priceConfirmed && currencyCode === 'BRL'
+      ? showIntro ? `${offer.terms}. ${renewalText}.` : `${standardPrice} — ${detail.cycleLabel}.`
+      : `${catalogPrice} — ${detail.cycleLabel}.`
+    const applePriceNotice = 'Confira o valor final e eventuais ofertas no painel da App Store antes de confirmar.'
     const purchaseBlockReason = !priceConfirmed
       ? 'Este ciclo não foi carregado pela App Store. Atualize os planos antes de assinar.'
       : offerNeedsConfirmation
@@ -83,12 +84,12 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       purchaseBlockReason, currencyCode, storefrontCountryCode, currencyMismatch: regionCurrencyMismatch,
       recurringPriceMismatch, introductoryPriceMismatch,
       catalogPrice, catalogPriceLabel: 'Preço de referência no Brasil',
-      headlinePrice, headlineLabel, applePriceNotice,
+      headlinePrice, headlineLabel, summaryTerms, applePriceNotice,
       introEligibility: offer.eligibility,
       introStatus: offer.status,
       introductoryOfferAvailable: offer.available,
       displayPrice, standardPrice, pricePeriod: '', priceDescription,
-      renewalText: showIntro ? `Depois, ${standardPrice}/${({ mensal: 'mês', semestral: '6 meses', anual: 'ano' })[detail.planId]}` : '',
+      renewalText,
       introductoryDisplayPrice: showIntro ? offer.price : null,
       introductoryTerms: showIntro ? offer.terms : '',
       introEligibilityNotice: offer.available && !showIntro ? offer.eligibilityNotice : '',
