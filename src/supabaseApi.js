@@ -28,7 +28,20 @@ const REQUEST_TIMEOUT_MS = 25000
 let realtimeClient = null
 let realtimeClientPromise = null
 
-export const supabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY)
+const configuredSupabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY)
+
+// O modo demonstração é um produto público e roda 100% no dispositivo. Para
+// isso, a conexão remota pode ser desligada em tempo de execução; todos os
+// fluxos locais já existentes passam a ser usados, sem criar sessão de usuário.
+export let supabaseEnabled = configuredSupabaseEnabled
+
+export function setSupabaseRuntimeEnabled(enabled) {
+  supabaseEnabled = Boolean(enabled) && configuredSupabaseEnabled
+}
+
+export function isSupabaseConfigured() {
+  return configuredSupabaseEnabled
+}
 
 function shouldLoadStudentPremiumData(portalPayload) {
   return portalPayload?.financial_access_open === true
@@ -105,6 +118,7 @@ function assertCurrentSession(revision) {
 }
 
 async function fetchWithTimeout(url, options = {}) {
+  if (!supabaseEnabled) throw new Error('Conexão remota indisponível neste modo.')
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {

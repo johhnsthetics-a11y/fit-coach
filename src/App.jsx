@@ -13,6 +13,13 @@ import ProfessionalDelegatedWorkoutReadOnly from './ProfessionalDelegatedWorkout
 import StudentProfessionalCollaborationRequests from './StudentProfessionalCollaborationRequests'
 import { canOpenProfessionalCollaborationView } from './professionalTeamAccess'
 import StudentImportDialog from './StudentImportDialog'
+import FeatureGuide from './FeatureGuide'
+import {
+  DEMO_COACH_USER,
+  createDemoWorkspace,
+  isDemoModeEnabled,
+  setDemoModeEnabled,
+} from './demoWorkspace'
 import { filterStudents } from './studentDirectory'
 import { findStudentImportDuplicate } from './studentImport'
 import { getCheckinScheduleStatus, normalizeCheckinScheduleDate, shouldNotifyCheckinSchedule } from './checkinSchedule'
@@ -126,6 +133,8 @@ import {
   submitRemoteStudentAnamnesis,
   subscribeRemoteChat,
   supabaseEnabled,
+  setSupabaseRuntimeEnabled,
+  isSupabaseConfigured,
   updateRemoteAppointmentStatus,
   updateRemoteInvoiceStatus,
   updateRemoteCheckinState,
@@ -210,7 +219,8 @@ import {
 const AssessmentChart = lazy(() => import('./CoachCharts').then((module) => ({ default: module.AssessmentChart })))
 const RevenueChart = lazy(() => import('./CoachCharts').then((module) => ({ default: module.RevenueChart })))
 
-const STORAGE_KEY = 'fitcoach-ai-pro-v2'
+const DEMO_STORAGE_KEY = 'coachfitpro-demo-workspace-v1'
+const STORAGE_KEY = isDemoModeEnabled() ? DEMO_STORAGE_KEY : 'fitcoach-ai-pro-v2'
 const STUDENT_ACCESS_KEY = 'fitcoach-student-access-code'
 const AFFILIATE_ACCESS_REFRESH_MS = 10 * 1000
 const terminalProfessionalReferralErrors = new Set(['invalid_token', 'referral_unavailable', 'already_subscribed'])
@@ -230,10 +240,16 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build47-20261113'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build54-20261203'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
-const productionWithoutSupabase = import.meta.env.PROD && !supabaseEnabled
+
+// A demonstração é pública e nunca conversa com o backend. A decisão é tomada
+// antes do primeiro carregamento para que todos os fluxos locais existentes
+// sejam usados desde a primeira renderização, inclusive após um recarregamento.
+if (isDemoModeEnabled()) setSupabaseRuntimeEnabled(false)
+
+const productionWithoutSupabase = import.meta.env.PROD && !isSupabaseConfigured()
 const cartpandaCheckoutPlans = [
   {
     id: 'mensal',
@@ -683,13 +699,14 @@ const navItems = [
   { id: 'equipe', label: 'Equipe', icon: 'users', tone: 'teal' },
   { id: 'configuracoes', label: 'Gerenciamento', icon: 'settings', tone: 'slate' },
   { id: 'assinatura', label: 'Minha assinatura', icon: 'credit', tone: 'indigo' },
+  { id: 'guia', label: 'Guia do app', icon: 'lightbulb', tone: 'teal' },
 ]
 
 const masterAdminViewIds = new Set(['admin-master', 'admin-affiliate-finance'])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
 const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura'])
+const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia'])
 
 function resolveStudentPortalTab(professionalType, tab) {
   const allowedTabs = professionalType === 'nutritionist' ? patientPortalTabIds : studentPortalTabIds
@@ -1646,7 +1663,13 @@ function prepareDataForStorage(data) {
 function useStoredData() {
   const [data, setData] = useState(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY)
+      const storage = isDemoModeEnabled() ? window.sessionStorage : window.localStorage
+      const saved = storage.getItem(STORAGE_KEY)
+      if (isDemoModeEnabled()) {
+        return saved ? normalizeStoredData(JSON.parse(saved)) : {
+          ...createInitialData(), ...createDemoWorkspace(), user: { ...DEMO_COACH_USER }, session: null,
+        }
+      }
       return saved ? normalizeStoredData(prepareDataForStorage(JSON.parse(saved))) : createInitialData()
     } catch {
       return createInitialData()
@@ -1848,7 +1871,8 @@ function useStoredData() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prepareDataForStorage(data)))
+      const storage = isDemoModeEnabled() ? window.sessionStorage : window.localStorage
+      storage.setItem(STORAGE_KEY, JSON.stringify(prepareDataForStorage(data)))
     } catch {
       setRemoteStatus('Armazenamento do navegador cheio')
       setRemoteError('Alguns dados temporários não puderam ser mantidos neste navegador. Seus registros salvos no Supabase continuam seguros.')
@@ -1965,6 +1989,7 @@ export function getWorkoutPublicationStatus(workout = {}, workoutLogs = []) {
 function AppContent() {
   const [data, setData, remoteStatus, remoteError, setRemoteStatus, setRemoteError, chatSyncError, setChatSyncError, sessionRestoring, professionalWorkspaceLoading] = useStoredData()
   const [activeView, setActiveView] = useState(() => getInitialCoachView())
+  const [demoMode] = useState(() => isDemoModeEnabled())
   const [selectedStudentId, setSelectedStudentId] = useState(() => getInitialCoachStudentId() || data.students[0]?.id || 1)
   const [teamWorkspaceFocus, setTeamWorkspaceFocus] = useState(null)
   const [nutritionDraftDirty, setNutritionDraftDirty] = useState(false)
@@ -2037,7 +2062,22 @@ function AppContent() {
     ownerWorkoutWorkspace: [],
   })
   const inviteAutoOpenUserRef = useRef('')
-  const salesPreview = new URLSearchParams(window.location.search).get('preview') === 'vendas'
+  // A apresentação comercial é uma página de marketing web. Ela não é exposta
+  // no aplicativo iOS, onde toda a experiência fica dentro do produto nativo.
+  const salesPreview = !isNativeIosApp() && new URLSearchParams(window.location.search).get('preview') === 'vendas'
+
+  function startDemoMode() {
+    setDemoModeEnabled(true)
+    // Reload tears down real-account requests/listeners before loading synthetic data.
+    window.history.replaceState({}, '', window.location.pathname)
+    window.location.reload()
+  }
+
+  function exitDemoMode() {
+    setDemoModeEnabled(false)
+    window.history.replaceState({}, '', window.location.pathname)
+    window.location.reload()
+  }
 
   const selectedStudent = useMemo(
     () => data.students.find((student) => student.id === selectedStudentId) ?? data.students[0],
@@ -2236,6 +2276,15 @@ function AppContent() {
   }, [data.session?.access_token, professionalAccessActive, refreshProfessionalCollaboration, studentAuthSession])
 
   const runProfessionalTeamAction = useCallback(async (operation, successMessage) => {
+    if (demoMode) {
+      setProfessionalCollaboration((current) => ({
+        ...current,
+        busy: false,
+        error: '',
+        notice: 'Modo demonstração: a ação de equipe foi simulada e nenhum convite foi enviado.',
+      }))
+      return true
+    }
     setProfessionalCollaboration((current) => ({ ...current, busy: true, error: '', notice: '' }))
     try {
       if (professionalAccessActive) await syncAppleServerEntitlement()
@@ -2252,7 +2301,7 @@ function AppContent() {
     } finally {
       setProfessionalCollaboration((current) => ({ ...current, busy: false }))
     }
-  }, [professionalAccessActive, refreshProfessionalCollaboration, syncAppleServerEntitlement])
+  }, [demoMode, professionalAccessActive, refreshProfessionalCollaboration, syncAppleServerEntitlement])
 
   const professionalTeamHandlers = useMemo(() => ({
     onRefresh: () => refreshProfessionalCollaboration(),
@@ -2329,7 +2378,7 @@ function AppContent() {
     delegatedEntries: nutritionistUser ? delegatedNutritionEntries : delegatedWorkoutEntries,
   }), [activeTeamMember, delegatedNutritionEntries, delegatedWorkoutEntries, nutritionistUser, pendingTeamInvite, shouldLockCoachTools])
   const isProfessionalViewLocked = useCallback((view) => (
-    !['assinatura', 'admin-master', 'configuracoes'].includes(view) && !canOpenProfessionalView(view)
+    !['assinatura', 'admin-master', 'configuracoes', 'guia'].includes(view) && !canOpenProfessionalView(view)
   ), [canOpenProfessionalView])
   const delegatedNutritionStudentIds = new Set(delegatedNutritionEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
   const delegatedWorkoutStudentIds = new Set(delegatedWorkoutEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
@@ -2457,7 +2506,9 @@ function AppContent() {
     const scopedItems = nutritionistUser ? professionalItems
       .filter((item) => nutritionistAvailableViewIds.has(item.id))
       .map((item) => ({ ...item, label: ({ alunos: 'Pacientes', 'aluno-app': 'Área do paciente' })[item.id] || item.label })) : professionalItems
-    return masterAdmin
+    // Áreas administrativas internas existem apenas na operação web da equipe.
+    // O aplicativo distribuído ao cliente não contém rotas de administração.
+    return masterAdmin && !isNativeIosApp()
       ? [
           ...scopedItems,
           { id: 'admin-affiliate-finance', label: 'Financeiro de afiliados', icon: 'wallet', tone: 'blue' },
@@ -2657,7 +2708,7 @@ function AppContent() {
   }, [activeView])
 
   useEffect(() => {
-    if (data.user && !masterAdmin && masterAdminViewIds.has(activeView)) {
+    if (data.user && (!masterAdmin || isNativeIosApp()) && masterAdminViewIds.has(activeView)) {
       setActiveView('visao')
     }
   }, [data.user, masterAdmin, activeView])
@@ -3518,6 +3569,10 @@ function AppContent() {
   }
 
   function logout() {
+    if (demoMode) {
+      exitDemoMode()
+      return
+    }
     portalRequestRef.current += 1
     const accessToken = data.session?.access_token
     if (accessToken) {
@@ -5118,6 +5173,7 @@ function AppContent() {
       <LoginScreen
         onLogin={login}
         onStudentAccess={enterStudentByInvite}
+        onDemo={startDemoMode}
         remoteStatus={remoteStatus}
         remoteError={remoteError}
         appAdminSettings={appAdminSettings}
@@ -5198,6 +5254,7 @@ function AppContent() {
       <LoginScreen
         onLogin={login}
         onStudentAccess={enterStudentByInvite}
+        onDemo={startDemoMode}
         remoteStatus={remoteStatus}
         remoteError={remoteError}
         appAdminSettings={appAdminSettings}
@@ -5252,6 +5309,7 @@ function AppContent() {
       ) : null}
       <div className="coach-mobile-header sticky top-0 z-40 flex items-center justify-between border-b border-white/10 bg-zinc-950/90 px-3 py-2 backdrop-blur-xl lg:hidden">
         <BrandLockup compact subtitle="Coach Fit Pro" />
+        {demoMode ? <span className="ml-1 shrink-0 rounded-md border border-amber-300/35 bg-amber-300/15 px-2 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-amber-100">Demo</span> : null}
         <ThemeToggle theme={uiTheme} onToggle={toggleUiTheme} className="ml-auto mr-2" />
         <NotificationShortcut
           count={totalAlertCount}
@@ -5367,6 +5425,21 @@ function AppContent() {
 
         <main className="coach-auth-main min-w-0 max-w-full overflow-x-hidden px-3 py-4 sm:px-5 sm:py-6 lg:ml-[292px] lg:w-[calc(100%-292px)] lg:px-5 xl:ml-[304px] xl:w-[calc(100%-304px)] xl:px-7">
           <div className="min-w-0 w-full">
+          {demoMode ? (
+            <div className="demo-mode-banner mb-3 flex flex-col gap-2 rounded-xl border border-amber-300/30 bg-amber-300/[0.09] p-3 text-amber-50 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between" role="status">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span className="mt-0.5 shrink-0 rounded-md bg-amber-300 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-zinc-950">Demo</span>
+                <p className="text-xs leading-5">
+                  <strong className="font-black">Modo demonstração.</strong> Dados fictícios, sem cobrança e sem envio para servidores.
+                  Compras e comunicação real exigem uma conta fora da demonstração.
+                </p>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <button type="button" onClick={() => setActiveViewSafely('guia')} className="rounded-lg border border-amber-200/35 px-3 py-1.5 text-xs font-black text-amber-50 transition hover:bg-amber-200/10">Ver guia</button>
+                <button type="button" onClick={exitDemoMode} className="rounded-lg bg-amber-200 px-3 py-1.5 text-xs font-black text-zinc-950 transition hover:bg-amber-100">Sair</button>
+              </div>
+            </div>
+          ) : null}
           {activeView !== 'mensagens' ? (
             <div className="sticky top-2 z-30">
               <WelcomeHeader
@@ -5439,7 +5512,7 @@ function AppContent() {
                   <span className="mt-0.5 block">Admin Master</span>
                 </button>
               ) : null}
-              {!professionalAffiliate ? (
+              {!professionalAffiliate && !demoMode ? (
                 <button
                   type="button"
                   onClick={() => setActiveViewSafely('assinatura')}
@@ -5746,7 +5819,14 @@ function AppContent() {
                 appAdminSettings={appAdminSettings}
               />
             )}
-            {activeView === 'assinatura' && (
+            {activeView === 'assinatura' && demoMode && (
+              <section className="space-y-4 p-4">
+                <h2 className="text-xl font-bold">Assinatura na demonstração</h2>
+                <p>Os dados são fictícios. Nenhuma compra ou restauração é realizada neste modo. Saia da demonstração e entre em uma conta para consultar os preços e assinar pela App Store no iOS.</p>
+                <button type="button" onClick={exitDemoMode} className="rounded-lg bg-emerald-400 px-4 py-3 font-bold text-zinc-950">Sair da demonstração</button>
+              </section>
+            )}
+            {activeView === 'assinatura' && !demoMode && (
               <CoachSubscription
                 students={data.students}
                 invoices={data.invoices ?? []}
@@ -5762,10 +5842,10 @@ function AppContent() {
                 accountId={data.session?.user?.id || ''}
               />
             )}
-            {activeView === 'admin-affiliate-finance' && masterAdmin && (
+            {activeView === 'admin-affiliate-finance' && masterAdmin && !isNativeIosApp() && (
               <AffiliateAdminPage />
             )}
-            {activeView === 'admin-master' && masterAdmin && (
+            {activeView === 'admin-master' && masterAdmin && !isNativeIosApp() && (
               <AdminMaster
                 settings={appAdminSettings}
                 onSave={saveAppAdminSettings}
@@ -5816,6 +5896,21 @@ function AppContent() {
                 professionalType={nutritionistUser ? 'nutritionist' : 'trainer'}
                 onRemoteStatus={setRemoteStatus}
                 onRemoteError={setRemoteError}
+                canGenerateInvite={!demoMode}
+              />
+            )}
+            {activeView === 'guia' && (
+              <FeatureGuide
+                demoMode={demoMode}
+                partnerAccess={professionalAffiliate}
+                onOpenView={(view) => setActiveViewSafely(view)}
+                onExitDemo={exitDemoMode}
+                onStartDemo={startDemoMode}
+                onOpenLegal={(type) => {
+                  const path = type === 'privacy' ? '/privacidade' : '/termos'
+                  const opened = window.open(path, '_blank', 'noopener,noreferrer')
+                  if (!opened) window.location.assign(path)
+                }}
               />
             )}
             {activeView === 'configuracoes' && (
@@ -5825,6 +5920,7 @@ function AppContent() {
                 onSave={saveCoachSettings}
                 onExport={exportAccountData}
                 onDeleteAccount={requestAccountDeletion}
+                demoMode={demoMode}
                 masterAdmin={masterAdmin}
                 nutritionist={nutritionistUser}
                 onOpenAdminMaster={() => setActiveView('admin-master')}
@@ -6005,7 +6101,7 @@ function StudentFirstPasswordScreen({ email, professionalType = 'trainer', onSav
   )
 }
 
-function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appAdminSettings = defaultAppAdminSettings, uiTheme = DEFAULT_UI_THEME, toggleUiTheme = () => {} }) {
+function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, remoteError, appAdminSettings = defaultAppAdminSettings, uiTheme = DEFAULT_UI_THEME, toggleUiTheme = () => {} }) {
   const nativeIosApp = isNativeIosApp()
   const isLoginRoute = nativeIosApp || window.location.pathname.toLowerCase() === '/login'
   const accessParams = new URLSearchParams(window.location.search)
@@ -6601,6 +6697,25 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             <button disabled={loading || Boolean(inviteSignupId && inviteSignupContextLoading)} className="mt-6 w-full rounded-md bg-emerald-400 px-4 py-3 text-sm font-black text-zinc-950 disabled:cursor-wait disabled:opacity-60">
               {inviteSignupId && inviteSignupContextLoading ? 'Verificando convite...' : loading ? 'Processando...' : mode === 'student' ? 'Acessar meu acompanhamento' : mode === 'signup' ? 'Criar conta' : mode === 'forgot' ? 'Enviar link de recuperação' : 'Entrar'}
             </button>
+            {onDemo ? (
+              <div className="mt-4 rounded-xl border border-emerald-300/25 bg-emerald-300/[0.07] p-4">
+                <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-200">Conhecer sem criar conta</p>
+                <p className="mt-2 text-sm leading-6 text-zinc-300">
+                  Abra o aplicativo completo em modo demonstração, com dados fictícios e todas as funções liberadas.
+                  Nenhum pagamento é realizado e nada é enviado para servidores.
+                </p>
+                <button
+                  type="button"
+                  onClick={onDemo}
+                  className="mt-3 min-h-11 w-full rounded-md border border-emerald-300/45 bg-emerald-300/12 px-4 py-3 text-sm font-black text-emerald-100 transition hover:bg-emerald-300/18"
+                >
+                  Explorar demonstração
+                </button>
+                <p className="mt-2 text-[11px] leading-5 text-zinc-500">
+                  O guia completo de funções fica disponível dentro do app, em “Guia do app”.
+                </p>
+              </div>
+            ) : null}
             {mode === 'signin' ? (
               <button type="button" onClick={() => setMode('forgot')} className="mt-3 w-full px-3 py-2 text-xs font-bold text-emerald-200">
                 Esqueci minha senha
@@ -10365,7 +10480,8 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
   const baseExerciseLibrary = useMemo(() => getExerciseLibrary(exerciseLibraryItems), [exerciseLibraryItems])
   const [customExerciseLibrary, setCustomExerciseLibrary] = useState(() => {
     try {
-      const stored = JSON.parse(window.localStorage.getItem('coachfitpro-custom-exercise-library') || '[]')
+      const storage = isDemoModeEnabled() ? window.sessionStorage : window.localStorage
+      const stored = JSON.parse(storage.getItem('coachfitpro-custom-exercise-library') || '[]')
       return Array.isArray(stored) ? stored.map((exercise) => {
         const durableExercise = { ...exercise }
         delete durableExercise.videoFile
@@ -10446,7 +10562,8 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
         delete durableExercise.videoPreviewUrl
         return durableExercise
       })
-      window.localStorage.setItem('coachfitpro-custom-exercise-library', JSON.stringify(durableLibrary))
+      const storage = isDemoModeEnabled() ? window.sessionStorage : window.localStorage
+      storage.setItem('coachfitpro-custom-exercise-library', JSON.stringify(durableLibrary))
     } catch {
       // A biblioteca personalizada continua funcionando na sessão mesmo sem localStorage.
     }
@@ -26530,7 +26647,7 @@ function AdminTextArea({ label, value, onChange, hint = '' }) {
   )
 }
 
-function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, masterAdmin = false, nutritionist = false, onOpenAdminMaster }) {
+function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, masterAdmin = false, nutritionist = false, onOpenAdminMaster, demoMode = false }) {
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -26965,7 +27082,11 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
               Registros financeiros ou de segurança podem ser retidos pelo prazo legal necessário para auditoria, prevenção a fraude e obrigações fiscais.
             </p>
           </div>
-          {masterAdmin ? (
+          {demoMode ? (
+            <p className="mt-4 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-sm font-bold leading-6 text-amber-100">
+              No modo demonstração não existe conta real para excluir. Saia da demonstração pelo botão “Sair” ou pelo menu lateral; o workspace de exemplo é apagado deste dispositivo.
+            </p>
+          ) : masterAdmin ? (
             <p className="mt-4 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-sm font-bold leading-6 text-amber-100">
               Por segurança, a conta Admin Master não pode ser excluída por este painel.
             </p>
