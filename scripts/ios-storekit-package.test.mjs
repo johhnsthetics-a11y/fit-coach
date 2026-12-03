@@ -90,7 +90,7 @@ test('native student payment screen blocks external checkout and keeps web check
   const styles = read('src/nativeIosSubscription.css')
 
   assert.match(source, /lockState\?\.canOpenCheckout && !nativeIosApp/)
-  assert.match(source, /if \(isNativeIosApp\(\)\) \{\s*throw new Error\('O pagamento externo/)
+  assert.match(source, /if \(!__WEB_ADMIN__ \|\| isNativeIosApp\(\)\) \{\s*throw new Error\('O pagamento externo/)
   assert.match(source, /const isLoginRoute = nativeIosApp \|\|/)
   assert.match(styles, /\.native-ios-entry main > :not\(#acesso\)/)
   assert.match(native, /pol[ií]tica-de-privacidade/i)

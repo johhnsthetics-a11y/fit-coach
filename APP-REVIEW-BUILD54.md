@@ -43,7 +43,8 @@ Select "Sair" to leave it. Please use the real test credentials supplied
 in App Review Information to review authenticated workflows and server features.
 The guide describes the role-based partner area; an approved partner account is
 needed to access that area. Internal administrative tooling is excluded from the
-iOS production bundle; the marketing preview cannot be opened in the iOS app.
+iOS production bundle, together with the commercial marketing preview and web
+checkout code/URLs. The iOS subscription screen uses StoreKit, not web checkout.
 
 To test subscriptions, leave the demo and sign in with a test professional account
 without an active subscription. Open "Assinatura" and select a plan. iOS purchases
@@ -94,8 +95,13 @@ guideline 5.6 so we can provide precise reproduction steps and access details.
   invoked in demo. Unavailable StoreKit prices are not replaced with invented ones.
 - Existing purchase cancellation, pending purchase, access-grant presentation and
   restart/server-delivery recovery simulations also passed in those viewports.
-- iOS production artifact scan: 7 files, zero of the 18 admin markers. Web
-  production test: all 18 retained. Four build-separation tests passed.
+- iOS production artifact scan: 7 files, zero of the 25 admin/commercial markers,
+  checked case-insensitively. Web production retains all 25. The gate also checks
+  that web subscription and admin components have zero rendered code on iOS.
+- The five requested terms are absent from dist-ios/assets/*.js:
+  pagamento.coachfitpro.com.br, cartpanda, lastlink, preview=vendas, Admin Master.
+- iOS-target browser smoke covers login, the legacy preview URL, 15 demo screens,
+  student preview, reload and exit; no console errors or demo backend requests.
 - Complete typecheck output and its limited scope: TYPECHECK-BUILD54.md.
 - No native archive or physical-device verification was performed in this update.
   No production accounts or subscriptions were created or modified.

@@ -52,9 +52,10 @@ const run = (command) =>
     child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`${command} falhou (${code})`))))
   })
 
-await run('pnpm build')
+const iosBuild = process.env.COACHFIT_BUILD_TARGET === 'ios'
+await run(iosBuild ? 'node scripts/build-ios.mjs' : 'pnpm build')
 
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'inherit' })
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', iosBuild ? 'dist-ios' : 'dist', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { stdio: 'inherit' })
 const stopPreview = () => {
   preview.kill('SIGTERM')
 }
@@ -99,6 +100,11 @@ const check = (condition, label) => {
 
 try {
   await page.goto(base, { waitUntil: 'networkidle' })
+  if (iosBuild) {
+    check(await page.locator('.sales-hero, .sales-plan-side, .sales-journey-console').count() === 0, 'bundle iOS não monta a prévia comercial')
+    await page.goto(`${base}/?preview=vendas`, { waitUntil: 'networkidle' })
+    check(await page.locator('.sales-hero, .sales-plan-side').count() === 0, 'URL legada não abre a prévia comercial no iOS')
+  }
   await page.getByRole('button', { name: 'Entrar', exact: true }).first().click()
   // A second tab's real-account storage must not be overwritten by a demo.
   const sentinel = JSON.stringify({ protected: 'real-account-sentinel' })

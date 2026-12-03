@@ -1,4 +1,5 @@
 import { isSubscriptionCurrent } from './studentAccess.js'
+import { WEB_COMMERCE_ENABLED } from './buildTarget.js'
 
 export const SUBSCRIPTION_CYCLES = Object.freeze({
   mensal: { title: 'Mensal', cycle: '1 mês', charge: 'por mês' },
@@ -87,7 +88,7 @@ export function getWebSubscriptionSummary(subscription, { affiliate = false, now
   const expired = expiresAt && Date.parse(expiresAt) <= now
   // Only explicit grant providers qualify; unknown and manual payments may be paid.
   const accessGranted = ['apple_review', 'qa_fixture', 'manual_grant', 'courtesy', 'courtesy_grant'].includes(subscription?.provider)
-  const provider = accessGranted ? 'Coach Fit Pro' : subscription?.provider === 'cartpanda' ? 'Checkout web'
+  const provider = accessGranted ? 'Coach Fit Pro' : WEB_COMMERCE_ENABLED && subscription?.provider === 'cartpanda' ? 'Checkout web'
     : ['apple','appstore','app_store','storekit'].includes(subscription?.provider) ? 'App Store' : 'Conta Coach Fit Pro'
   return {
     active, accessGranted,

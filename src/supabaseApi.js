@@ -2483,7 +2483,7 @@ function fromCoachSubscriptionRow(row) {
     firstMonthPrice: Number(row.first_month_price_cents ?? 990) / 100,
     regularPrice: Number(row.regular_price_cents ?? 4990) / 100,
     maintenanceRate: Number(row.maintenance_rate ?? 0),
-    provider: row.provider ?? 'cartpanda',
+    provider: row.provider ?? ((typeof __WEB_ADMIN__ === 'undefined' || __WEB_ADMIN__) ? 'cartpanda' : 'external'),
     providerCustomerId: row.provider_customer_id ?? '',
     providerSubscriptionId: row.provider_subscription_id ?? '',
     providerOrderId: row.provider_order_id ?? '',

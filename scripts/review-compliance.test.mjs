@@ -64,7 +64,7 @@ test('a assinatura continua sendo tratada dentro do app', () => {
 
 test('rotas internas não vazam para a experiência do cliente no iOS', () => {
   assert.ok(
-    appSource.includes('const salesPreview = !isNativeIosApp()'),
+    appSource.includes('const salesPreview = __WEB_ADMIN__ && !isNativeIosApp()'),
     'a página de vendas não pode ser uma rota oculta do app iOS',
   )
   assert.ok(

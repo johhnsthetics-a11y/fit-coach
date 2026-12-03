@@ -6,6 +6,13 @@ import { pathToFileURL } from 'node:url'
 // Check capabilities and component markup as well as navigation labels. Renaming
 // a menu must not hide an accidentally shipped administrative implementation.
 export const adminArtifactMarkers = [
+  'pagamento.coachfitpro.com.br',
+  'cartpanda',
+  'lastlink',
+  'preview=vendas',
+  'sales-plan-side',
+  'sales-journey-console',
+  'sales-hero-phone-wrap',
   'Admin Master',
   'admin-master',
   'admin-affiliate-finance',
@@ -33,7 +40,7 @@ export function assertAdminSeparation(artifacts, target) {
   const leaks = []
   for (const { name, code } of artifacts) {
     for (const marker of adminArtifactMarkers) {
-      if (!code.includes(marker)) continue
+      if (!code.toLowerCase().includes(marker.toLowerCase())) continue
       found.add(marker)
       leaks.push(`${name}: ${marker}`)
     }

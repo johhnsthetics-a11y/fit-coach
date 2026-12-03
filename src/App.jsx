@@ -250,7 +250,7 @@ const OFFICIAL_BRAND_LOGO = fitCoachLogo
 if (isDemoModeEnabled()) setSupabaseRuntimeEnabled(false)
 
 const productionWithoutSupabase = import.meta.env.PROD && !isSupabaseConfigured()
-const cartpandaCheckoutPlans = [
+const cartpandaCheckoutPlans = __WEB_ADMIN__ ? [
   {
     id: 'mensal',
     name: 'Mensal',
@@ -308,8 +308,8 @@ const cartpandaCheckoutPlans = [
     activationPlan: ['Ativar o ano com maior economia', 'Migrar a carteira em ondas semanais', 'Usar financeiro, ranking e indicadores para gestão contínua'],
     decisionPoints: ['maior economia', 'menor custo mensal', 'estrutura para longo prazo'],
   },
-]
-const primaryCartpandaCheckoutUrl = cartpandaCheckoutPlans[0].checkoutUrl
+] : []
+const primaryCartpandaCheckoutUrl = __WEB_ADMIN__ ? cartpandaCheckoutPlans[0].checkoutUrl : ''
 const defaultLandingTextOverrides = [
   { id: 'hero-kicker', label: 'Hero: texto superior', source: 'Para personal, coach, consultoria online e aulas presenciais', replacement: 'Para personal, coach, consultoria online e aulas presenciais', color: '#00D2B2', enabled: true },
   { id: 'hero-lead', label: 'Hero: primeira linha do título', source: 'Menos tarefas repetitivas.', replacement: 'Menos tarefas repetitivas.', color: '#ffffff', enabled: true },
@@ -369,7 +369,7 @@ const defaultAppAdminSettings = {
   salesCta: 'Começar por R$ 9,90',
   announcement: 'Sem planilha solta. Sem cobrança perdida. Sem aluno perguntando onde está o treino.',
   logoUrl: '',
-  salesTrustText: 'Pagamento pela Cartpanda, acesso liberado automaticamente e sem taxa por aluno cadastrado.',
+  salesTrustText: __WEB_ADMIN__ ? 'Pagamento pela Cartpanda, acesso liberado automaticamente e sem taxa por aluno cadastrado.' : '',
   primaryColor: '#00c7a8',
   accentColor: '#3b82f6',
   appBackgroundColor: '#000000',
@@ -453,7 +453,7 @@ function normalizeAdminSettings(settings = {}) {
     })),
   ]
 
-  const checkoutPlans = Array.isArray(safeSettings.checkoutPlans) && safeSettings.checkoutPlans.length
+  const checkoutPlans = __WEB_ADMIN__ && Array.isArray(safeSettings.checkoutPlans) && safeSettings.checkoutPlans.length
     ? safeSettings.checkoutPlans.map((plan, index) => ({
       ...cartpandaCheckoutPlans[index],
       ...plan,
@@ -2064,7 +2064,7 @@ function AppContent() {
   const inviteAutoOpenUserRef = useRef('')
   // A apresentação comercial é uma página de marketing web. Ela não é exposta
   // no aplicativo iOS, onde toda a experiência fica dentro do produto nativo.
-  const salesPreview = !isNativeIosApp() && new URLSearchParams(window.location.search).get('preview') === 'vendas'
+  const salesPreview = __WEB_ADMIN__ && !isNativeIosApp() && new URLSearchParams(window.location.search).get('preview') === 'vendas'
 
   function startDemoMode() {
     setDemoModeEnabled(true)
@@ -3014,6 +3014,7 @@ function AppContent() {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
 
     const params = new URLSearchParams(window.location.search)
+    if (!__WEB_ADMIN__ || isNativeIosApp()) return undefined
     const paymentStatus = params.get('pagamento') || params.get('payment') || params.get('checkout')
     const returnedFromCheckout = ['confirmado', 'aprovado', 'sucesso', 'success', 'paid', 'ok'].includes(normalizeText(paymentStatus || ''))
 
@@ -5561,7 +5562,7 @@ function AppContent() {
             <div className="mb-5 rounded-md border border-amber-300/30 bg-amber-300/10 p-4 text-amber-50">
               <p className="text-xs font-black uppercase text-amber-200">Assinatura pendente</p>
               <p className="mt-2 text-sm leading-6 text-amber-50">
-                {isNativeIosApp()
+                {!__WEB_ADMIN__ || isNativeIosApp()
                   ? 'Para liberar o painel no iPhone, escolha um plano na seção Assinatura e confirme a compra pela App Store. A verificação da Apple determinará o acesso.'
                   : 'Conclua o pagamento usando o mesmo e-mail da conta. Ao voltar do checkout, o Coach Fit Pro verifica automaticamente a confirmação e libera o painel assim que a Cartpanda aprovar.'}
               </p>
@@ -5827,6 +5828,15 @@ function AppContent() {
               </section>
             )}
             {activeView === 'assinatura' && !demoMode && (
+              !__WEB_ADMIN__ ? <NativeIosSubscriptionPanel
+                key={data.session?.user?.id || ''}
+                accountId={data.session?.user?.id || ''}
+                subscriptionActive={nativeIosEntitlement}
+                subscription={data.coachSubscription}
+                professionalAffiliate={professionalAffiliate}
+                professionalType={nutritionistUser ? 'nutritionist' : 'trainer'}
+                onNativeEntitlementChange={handleVerifiedIosSubscription}
+              /> :
               <CoachSubscription
                 students={data.students}
                 invoices={data.invoices ?? []}
@@ -6102,7 +6112,7 @@ function StudentFirstPasswordScreen({ email, professionalType = 'trainer', onSav
 }
 
 function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, remoteError, appAdminSettings = defaultAppAdminSettings, uiTheme = DEFAULT_UI_THEME, toggleUiTheme = () => {} }) {
-  const nativeIosApp = isNativeIosApp()
+  const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const isLoginRoute = nativeIosApp || window.location.pathname.toLowerCase() === '/login'
   const accessParams = new URLSearchParams(window.location.search)
   const inviteSignupId = accessParams.get('team_invite') || ''
@@ -6315,6 +6325,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
   }, [])
 
   useEffect(() => {
+    if (!__WEB_ADMIN__) return undefined
     const timer = window.setInterval(() => {
       setHeroHeadlineIndex((current) => (current + 1) % salesHeroHeadlines.length)
     }, 4200)
@@ -6323,6 +6334,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
   }, [])
 
   useEffect(() => {
+    if (!__WEB_ADMIN__) return undefined
     if (journeyUserInteracted) return undefined
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
 
@@ -6335,6 +6347,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
 
   useEffect(() => {
     const page = document.getElementById('sales-page')
+    if (!__WEB_ADMIN__) return undefined
     if (!page) return undefined
 
     page.classList.add('sales-motion-ready')
@@ -6426,6 +6439,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
 
   useEffect(() => {
     const page = document.getElementById('sales-page')
+    if (!__WEB_ADMIN__) return undefined
     if (!page) return undefined
 
     const timer = window.setTimeout(() => {
@@ -6507,7 +6521,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
             <BrandLockup compact subtitle="Coach Fit Pro" />
           </button>
 
-          <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
+          {__WEB_ADMIN__ && <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
             {salesHeaderNavItems.map(([label, target]) => (
               <button
                 key={target}
@@ -6518,21 +6532,22 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
                 {label}
               </button>
             ))}
-          </nav>
+          </nav>}
 
           <div className="sales-header-actions flex items-center justify-end gap-2">
             <ThemeToggle theme={salesTheme} onToggle={toggleSalesTheme} className="sales-theme-toggle" />
             <button type="button" onClick={() => openAccess('signin')} className="sales-header-login-button rounded-xl px-3 py-2.5 text-sm font-black text-zinc-100 transition hover:bg-white/[0.07] hover:text-white sm:px-4 lg:inline-flex">
               Entrar
             </button>
-            <button type="button" onClick={() => scrollToSalesTarget('precos')} className="hidden rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/20 transition hover:-translate-y-0.5 lg:inline-flex">
+            {__WEB_ADMIN__ && <button type="button" onClick={() => scrollToSalesTarget('precos')} className="hidden rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/20 transition hover:-translate-y-0.5 lg:inline-flex">
               Começar por R$ 9,90
-            </button>
+            </button>}
           </div>
         </div>
       </header>
 
       <main>
+        {__WEB_ADMIN__ && <>
         <section className="sales-hero mx-auto grid max-w-[1500px] items-center gap-5 px-4 pb-7 pt-6 sm:px-6 lg:min-h-[calc(100vh-76px)] lg:grid-cols-[minmax(0,0.44fr)_minmax(560px,0.56fr)] lg:px-10 lg:pb-8 lg:pt-6 xl:gap-8">
           <div className="min-w-0" data-reveal>
             <p className="inline-flex rounded-full border border-emerald-300/25 bg-emerald-300/10 px-4 py-2 text-xs font-black uppercase text-emerald-100">Para personal trainers, treinadores e consultorias on-line</p>
@@ -6607,7 +6622,8 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
           </div>
         </section>
 
-        {isLoginRoute ? (
+        </>}
+        {!__WEB_ADMIN__ || isLoginRoute ? (
         <section id="acesso" className="mx-auto grid min-h-[calc(100vh-88px)] max-w-4xl place-items-center px-4 py-10 sm:px-6">
           <form data-reveal onSubmit={handleSubmit} className="sales-interactive w-full rounded-2xl border border-white/10 bg-zinc-950/90 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7">
             <p className="text-xs font-black uppercase text-emerald-300">Acesso seguro</p>
@@ -6745,6 +6761,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
         </section>
         ) : null}
 
+        {__WEB_ADMIN__ && <>
         <section className="sales-section border-y border-white/10 bg-[#030712]/82 py-10 backdrop-blur-xl sm:py-14">
           <div className="mx-auto grid max-w-6xl gap-5 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <div data-reveal>
@@ -7646,6 +7663,7 @@ function LoginScreen({ onLogin, onStudentAccess, onDemo = null, remoteStatus, re
             </button>
           </div>
         </section>
+        </>}
       </main>
 
       <footer className="border-t border-white/10 bg-[#05070d] px-4 py-6 text-center text-xs text-zinc-500">
@@ -7684,7 +7702,9 @@ function getLegalContent(type) {
       ? [
         'Dados tratados: cadastro e contato, credenciais de acesso, treinos, nutrição, anamnese, avaliações, check-ins, fotos, mensagens, áudios, agenda, pagamentos e registros técnicos de segurança.',
         'Finalidades e uso dos dados: autenticar contas, entregar o acompanhamento contratado, sincronizar informações entre profissional e aluno ou paciente, processar pagamentos, prestar suporte, prevenir fraude e manter a segurança do serviço.',
-        'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Cartpanda e seus provedores quando houver checkout. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.',
+        __WEB_ADMIN__
+          ? 'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Cartpanda e seus provedores quando houver checkout. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.'
+          : 'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Apple para compras pela App Store. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.',
         'Segurança e controle de acesso: dados privados são protegidos por autenticação, políticas de acesso por usuário e links temporários para arquivos. Cada profissional acessa somente os registros vinculados à sua própria conta.',
         'Retenção e exclusão: dados são mantidos enquanto a conta e o acompanhamento estiverem ativos. A exclusão pode ser iniciada dentro do aplicativo em Conta e privacidade e remove a conta e os dados operacionais vinculados; registros financeiros, antifraude ou de auditoria podem ser preservados somente pelo prazo exigido por lei.',
         'Direitos do titular: solicitações de acesso, correção, portabilidade, oposição ou esclarecimentos podem ser enviadas para sac@coachfitpro.com.br. A exclusão da conta também está disponível diretamente no aplicativo.',
@@ -20808,7 +20828,7 @@ function StudentAccessApp({ access, paymentReturnPending = false, checkins, work
   }
 
   async function createStudentActivationCheckout() {
-    if (isNativeIosApp()) {
+    if (!__WEB_ADMIN__ || isNativeIosApp()) {
       throw new Error('O pagamento externo não é disponibilizado dentro do aplicativo para iPhone. Entre em contato com seu profissional.')
     }
     const session = await createRemoteStudentCheckoutSessionByInvite(inviteCode)
@@ -22487,7 +22507,7 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
 }
 
 function StudentPaymentLock({ student, coachSettings, professionalType = 'trainer', paymentReturnPending = false, onActivateAccess, onOpenPayments, onOpenChat }) {
-  const nativeIosApp = isNativeIosApp()
+  const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const billingBrand = getBillingBrand(coachSettings)
   const professionalPaymentCurrent = student?.payment === 'Pago'
   const appPaymentCurrent = student?.appPaymentStatus === 'active'
@@ -22688,7 +22708,7 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
       <div className="grid gap-3 sm:grid-cols-3">
         <StudentStatusCard tone="paid" label="Já pago" value={formatCurrency(paidTotal)} detail="Confirmado pelo profissional" />
         <StudentStatusCard tone={pendingTotal > 0 ? 'warning' : 'neutral'} label="Em aberto" value={formatCurrency(pendingTotal)} detail={freeAccessGranted ? 'Nenhuma cobrança aplicável' : 'Pendentes e atrasados'} />
-        <StudentStatusCard tone="pix" label={freeAccessGranted ? 'Liberação' : 'Pix'} value={freeAccessGranted ? 'ADMIN MASTER' : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? 'Revogável a qualquer momento' : coachSettings?.publicName || professionalLabel} />
+        <StudentStatusCard tone="pix" label={freeAccessGranted ? 'Liberação' : 'Pix'} value={freeAccessGranted ? (__WEB_ADMIN__ ? 'ADMIN MASTER' : 'Acesso autorizado') : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? 'Revogável a qualquer momento' : coachSettings?.publicName || professionalLabel} />
       </div>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -29221,6 +29241,7 @@ function normalizeCheckoutUrl(value) {
 }
 
 function resolveCheckoutUrl(value, fallback = primaryCartpandaCheckoutUrl) {
+  if (!__WEB_ADMIN__) return ''
   const normalized = normalizeCheckoutUrl(value)
   if (!normalized || /lastlink\.com/i.test(normalized)) return fallback
   return normalized
