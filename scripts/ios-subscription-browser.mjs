@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { build } = createRequire(require.resolve('vite'))('esbuild')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright-core')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const output = path.resolve(root, '__qa-output/brl-subscription-summary')
+const output = path.resolve(root, '__qa-output/build60-subscription')
 fs.mkdirSync(output, {recursive:true})
 const bridge = `
 export const IOS_PRODUCT_IDS={mensal:'br.com.coachfitpro.ios.profissional.mensal',semestral:'br.com.coachfitpro.ios.profissional.semestral',anual:'br.com.coachfitpro.ios.profissional.anual'};
@@ -16,8 +16,7 @@ export const loadIosProducts=async()=>{
   window.nativeCalls.push('products');
   if(window.scenario.endsWith('unavailable')) throw Error('StoreKit indisponivel no teste');
   const usd=window.scenario.endsWith('usd');
-  const mismatch=window.scenario==='demo';
-  const amounts=usd?['7.99','49.99','99.99']:mismatch?['59.90','249.90','369.00']:['49.90','239.90','359.00'];
+  const amounts=usd?['7.99','49.99','99.99']:['49.90','239.90','359.00'];
   return Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({id,planId,displayPrice:'$'+amounts[i],priceAmount:amounts[i],currencyCode:usd?'USD':'BRL',storefrontCountryCode:usd?'USA':'BRA',introductoryOfferAvailable:window.scenario.startsWith('intro')&&planId==='mensal',introductoryOfferEligible:true,introductoryDisplayPrice:usd?'$1.99':'$9.90',introductoryPriceAmount:usd?'1.99':'9.90',introductoryPaymentMode:'payAsYouGo',introductoryPeriodValue:1,introductoryPeriodUnit:'month',introductoryPeriodCount:1}));
 };
 export async function getIosEntitlements(accountId){
@@ -40,7 +39,7 @@ export function watchIosTransactions(id,callback){window.nativeCalls.push('watch
 const result = await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import Panel from './src/NativeIosSubscriptionPanel.jsx';
   window.unlocks=[];window.nativeCalls=[];window.purchaseCount=0;window.purchaseQuotes=[];window.scenario=new URLSearchParams(location.search).get('scenario');
   const subscription=(window.scenario.startsWith('grant')||window.scenario==='stale-apple')?{status:'active',provider:window.scenario.startsWith('grant')?'apple_review':'apple',currentPeriodEndsAt:'2036-01-01T00:00:00Z'}:undefined;
-  createRoot(document.getElementById('root')).render(<Panel accountId="11111111-1111-4111-8111-111111111111" demoMode={window.scenario.startsWith('demo')} subscription={subscription} onNativeEntitlementChange={v=>window.unlocks.push(v)}/>);`,loader:'jsx',resolveDir:root},
+  createRoot(document.getElementById('root')).render(<Panel accountId="11111111-1111-4111-8111-111111111111" subscription={subscription} onNativeEntitlementChange={v=>window.unlocks.push(v)}/>);`,loader:'jsx',resolveDir:root},
   bundle:true,write:false,jsx:'automatic',format:'iife',logLevel:'silent',define:{'process.env.NODE_ENV':'"production"'},
   plugins:[{name:'simulated-native',setup(api){
     api.onResolve({filter:/\/iosStoreKit$/},()=>({path:'bridge',namespace:'mock'}))
@@ -130,40 +129,7 @@ try{
       await assertSummary(1)
       assert.ok(!(await summaryTerms()).includes('período inicial'))
     }
-    await open('demo')
-    await assertSummary(0,'R$ 59,90')
-    await assertCatalog()
-    assert.equal(await page.getByRole('radio').count(),3)
-    assert.equal(await button().isDisabled(),true)
-    await page.getByText('Já assinou ou precisa de ajuda?',{exact:true}).click()
-    assert.equal(await page.getByRole('button',{name:'Restaurar compras',exact:true}).isDisabled(),true)
-    await page.locator('label.subscription-cycle-option').nth(2).click()
-    assert.equal(await page.getByRole('radio').nth(2).isChecked(),true)
-    assert.equal(await page.getByRole('button',{name:'Assinar plano Anual pela App Store'}).isDisabled(),true)
-    await assertSummary(2,'R$ 369,00')
-    assert.ok((await page.locator('#root').innerText()).includes('Renovação anual'))
     assert.equal(await page.locator('.native-ios-legal a').count(),2)
-    assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
-    assert.equal(await page.evaluate(()=>window.purchaseCount),0)
-    assert.deepEqual(await page.evaluate(()=>window.unlocks),[])
-    await page.screenshot({path:path.join(output,`demo-${width}-${theme}-SIMULATION.png`),fullPage:true})
-    await open('demo-usd')
-    await assertCatalog()
-    for(const index of [0,1,2]){
-      await page.locator('label.subscription-cycle-option').nth(index).click()
-      await assertSummary(index)
-    }
-    assert.equal(await page.getByRole('button',{name:'Assinar plano Anual pela App Store'}).isDisabled(),true)
-    assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
-    assert.equal(await page.evaluate(()=>window.purchaseCount),0)
-    await open('demo-unavailable')
-    await page.getByRole('alert').filter({hasText:'StoreKit indisponivel'}).waitFor()
-    assert.equal(await page.getByRole('radio').count(),3)
-    assert.equal(await button().isDisabled(),true)
-    await assertCatalog()
-    await assertSummary(0)
-    assert.equal(await page.getByText('Este ciclo não foi carregado pela App Store. Atualize os planos antes de tentar assinar.',{exact:true}).count(),1)
-    assert.deepEqual(await page.evaluate(()=>window.nativeCalls),['products'])
     await open('unavailable')
     await page.getByRole('alert').filter({hasText:'StoreKit indisponivel'}).waitFor()
     await assertSummary(0)
@@ -221,7 +187,7 @@ try{
     assert.equal(await page.evaluate(()=>window.purchaseCount),0,'Recovery must not buy again')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     assert.deepEqual(errors,[])
-    results.push({theme,width,brlCatalogAndSummary:true,noDollarPricesOnScreen:true,unchangedPurchaseQuote:true,storefrontRefresh:true,introductoryTerms:true,demoPricingParity:true,unavailablePurchaseBlocked:true,priceChangeReconfirmation:true,granted:true,cancelled:true,pendingEventRecovery:true,restartDeliveryRecovery:true,noDuplicatePurchase:true})
+    results.push({theme,width,brlCatalogAndSummary:true,noDollarPricesOnScreen:true,unchangedPurchaseQuote:true,storefrontRefresh:true,introductoryTerms:true,unavailablePurchaseBlocked:true,priceChangeReconfirmation:true,granted:true,cancelled:true,pendingEventRecovery:true,restartDeliveryRecovery:true,noDuplicatePurchase:true})
     await context.close()
   }
   fs.writeFileSync(path.join(output,'browser-results.json'),JSON.stringify({simulationOnly:true,results},null,2))

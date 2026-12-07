@@ -30,14 +30,9 @@ let realtimeClientPromise = null
 
 const configuredSupabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY)
 
-// O modo demonstração é um produto público e roda 100% no dispositivo. Para
-// isso, a conexão remota pode ser desligada em tempo de execução; todos os
-// fluxos locais já existentes passam a ser usados, sem criar sessão de usuário.
-export let supabaseEnabled = configuredSupabaseEnabled
-
-export function setSupabaseRuntimeEnabled(enabled) {
-  supabaseEnabled = Boolean(enabled) && configuredSupabaseEnabled
-}
+// A conexão remota é definida apenas pela configuração de ambiente. Não existe
+// caminho alternativo que desligue o backend em tempo de execução.
+export const supabaseEnabled = configuredSupabaseEnabled
 
 export function isSupabaseConfigured() {
   return configuredSupabaseEnabled

@@ -27,7 +27,6 @@ export default function NativeIosSubscriptionPanel({
   professionalAffiliate = false,
   professionalType = 'trainer',
   onNativeEntitlementChange,
-  demoMode = false,
 }) {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
@@ -36,16 +35,16 @@ export default function NativeIosSubscriptionPanel({
   const [processing, setProcessing] = useState('')
   const [message, setMessage] = useState('')
   const [priceReviewPlanId, setPriceReviewPlanId] = useState('')
-  const [selectedPlanId, setSelectedPlanId] = useState(() => (demoMode ? '' : readPendingPlan(accountId)) || 'mensal')
-  const [pendingPlanId, setPendingPlanId] = useState(() => demoMode ? '' : readPendingPlan(accountId))
-  const [deliveryPending, setDeliveryPending] = useState(() => !demoMode && readPendingDelivery(accountId))
+  const [selectedPlanId, setSelectedPlanId] = useState(() => readPendingPlan(accountId) || 'mensal')
+  const [pendingPlanId, setPendingPlanId] = useState(() => readPendingPlan(accountId))
+  const [deliveryPending, setDeliveryPending] = useState(() => readPendingDelivery(accountId))
   const [snapshot, setSnapshot] = useState({ accountId: '', status: 'loading', entitlements: [], error: '' })
   const [clock, setClock] = useState(Date.now())
   const accountRef = useRef(accountId)
   const operationRef = useRef(false)
   const verificationRef = useRef(0)
   accountRef.current = accountId
-  const accountValid = !demoMode && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(accountId || ''))
+  const accountValid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(accountId || ''))
 
   function rememberPendingPlan(planId) {
     setPendingPlanId(planId)
@@ -68,10 +67,10 @@ export default function NativeIosSubscriptionPanel({
   useEffect(() => {
     setMessage('')
     setPriceReviewPlanId('')
-    setSelectedPlanId((demoMode ? '' : readPendingPlan(accountId)) || 'mensal')
-    setPendingPlanId(demoMode ? '' : readPendingPlan(accountId))
-    setDeliveryPending(!demoMode && readPendingDelivery(accountId))
-  }, [accountId, demoMode])
+    setSelectedPlanId(readPendingPlan(accountId) || 'mensal')
+    setPendingPlanId(readPendingPlan(accountId))
+    setDeliveryPending(readPendingDelivery(accountId))
+  }, [accountId])
 
   useEffect(() => {
     const timer = window.setInterval(() => setClock(Date.now()), 60_000)
@@ -84,7 +83,7 @@ export default function NativeIosSubscriptionPanel({
     setLoading(true)
     setLoadError('')
     setSnapshot(previous => ({
-      accountId, status: demoMode ? 'demo' : accountValid ? 'loading' : 'invalid', error: '',
+      accountId, status: accountValid ? 'loading' : 'invalid', error: '',
       entitlements: previous.accountId === accountId ? previous.entitlements : [],
     }))
     loadIosProducts().then(result => {
@@ -125,10 +124,9 @@ export default function NativeIosSubscriptionPanel({
       })
     }
     return () => { alive = false }
-  }, [accountId, accountValid, reloadCount, demoMode])
+  }, [accountId, accountValid, reloadCount])
 
   useEffect(() => {
-    if (demoMode) return undefined
     const refreshOnReturn = () => {
       if (!document.hidden && !operationRef.current) setReloadCount(count => count + 1)
     }
@@ -144,15 +142,15 @@ export default function NativeIosSubscriptionPanel({
       document.removeEventListener('visibilitychange', refreshOnReturn)
       window.removeEventListener('focus', refreshOnReturn)
     }
-  }, [accountId, accountValid, demoMode])
+  }, [accountId, accountValid])
 
   const pricingLocale = resolveIosPricingLocale(typeof document !== 'undefined' ? document.documentElement.lang : '')
   const cards = buildIosSubscriptionCards(products, { locale: pricingLocale })
   const selectedPlan = cards.find(plan => plan.planId === selectedPlanId) || cards[0]
   const accountSnapshot = snapshot.accountId === accountId ? snapshot : { status: 'loading', entitlements: [], error: '' }
-  const currentPlan = demoMode ? null : getVerifiedIosSubscription(accountSnapshot.entitlements, accountId, IOS_PRODUCT_IDS, clock)
-  const externalSummary = getWebSubscriptionSummary(demoMode || isAppleSubscriptionProvider(subscription?.provider) ? null : subscription, { affiliate: !demoMode && professionalAffiliate, now: clock })
-  const nativeConfirmed = !demoMode && Boolean(currentPlan || subscriptionActive)
+  const currentPlan = getVerifiedIosSubscription(accountSnapshot.entitlements, accountId, IOS_PRODUCT_IDS, clock)
+  const externalSummary = getWebSubscriptionSummary(isAppleSubscriptionProvider(subscription?.provider) ? null : subscription, { affiliate: professionalAffiliate, now: clock })
+  const nativeConfirmed = Boolean(currentPlan || subscriptionActive)
   const hasAccess = nativeConfirmed || externalSummary.active
   const checking = accountSnapshot.status === 'loading'
   const displayedProduct = products.find(product => product.planId === selectedPlan?.planId)
@@ -170,7 +168,6 @@ export default function NativeIosSubscriptionPanel({
 
 
   async function purchase(plan) {
-    if (demoMode) return
     if (!accountValid || !plan || !canPurchase || operationRef.current) return
     operationRef.current = true
     const operationAccount = accountId
@@ -224,7 +221,6 @@ export default function NativeIosSubscriptionPanel({
   }
 
   async function restore() {
-    if (demoMode) return
     if (!accountValid || operationRef.current) return
     operationRef.current = true
     const operationAccount = accountId
@@ -254,7 +250,7 @@ export default function NativeIosSubscriptionPanel({
     }
   }
 
-  const title = demoMode ? 'Conheça os planos' : currentPlan ? `Plano ${currentPlan.title}` : nativeConfirmed ? 'Assinatura ativa'
+  const title = currentPlan ? `Plano ${currentPlan.title}` : nativeConfirmed ? 'Assinatura ativa'
     : externalSummary.active ? externalSummary.title : deliveryPending ? 'Sincronizando seu acesso' : pendingPlanId ? 'Aguardando aprovação da Apple'
       : 'Seu próximo passo começa aqui'
   const validity = currentPlan?.expiresAt || (externalSummary.active ? externalSummary.expiresAt : '')
@@ -267,8 +263,8 @@ export default function NativeIosSubscriptionPanel({
           const isCurrent = currentPlan?.planId === plan.planId
           const cycle = SUBSCRIPTION_CYCLES[plan.planId]
           const className = `subscription-cycle-option${selected ? ' is-selected' : ''}${isCurrent ? ' is-current' : ''}${plan.purchaseAvailable ? '' : ' is-unavailable'}`
-          const price = plan.catalogPrice
-          const priceLabel = plan.catalogPriceLabel
+          const price = plan.headlinePrice || plan.catalogPrice
+          const priceLabel = plan.headlineLabel || plan.catalogPriceLabel
           if (!interactive) return <article className={className} key={plan.planId}>
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
             <small>{cycle.cycle}</small><small>{priceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
@@ -276,7 +272,7 @@ export default function NativeIosSubscriptionPanel({
           return <label className={className} key={plan.planId}>
             <input type="radio" name="ios-subscription-plan" value={plan.planId} checked={selected}
               onChange={() => { setSelectedPlanId(plan.planId); setMessage(''); setPriceReviewPlanId('') }}
-              disabled={!demoMode && (Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable)} />
+              disabled={Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable} />
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
             <small>{cycle.cycle}</small><small>{priceLabel}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </label>
@@ -302,12 +298,11 @@ export default function NativeIosSubscriptionPanel({
       <section className={`subscription-current-card${hasAccess ? ' is-active' : ''}`} aria-label="Resumo da assinatura atual" aria-busy={checking}>
         <div className="subscription-current-topline">
           <span className="native-ios-eyebrow">{hasAccess ? 'Seu plano atual' : 'Status da conta'}</span>
-          <span className={`subscription-status-badge${hasAccess ? ' is-active' : ''}`}><span aria-hidden="true" />{demoMode ? 'Demonstração' : checking ? 'Verificando' : accountSnapshot.status === 'error' ? 'Atualização necessária' : hasAccess ? 'Acesso ativo' : pendingPlanId ? 'Compra pendente' : 'Sem assinatura ativa'}</span>
+          <span className={`subscription-status-badge${hasAccess ? ' is-active' : ''}`}><span aria-hidden="true" />{checking ? 'Verificando' : accountSnapshot.status === 'error' ? 'Atualização necessária' : hasAccess ? 'Acesso ativo' : pendingPlanId ? 'Compra pendente' : 'Sem assinatura ativa'}</span>
         </div>
         <h3>{checking && !hasAccess ? 'Consultando sua assinatura' : title}</h3>
         <p className="subscription-summary-note">
-          {demoMode ? 'Demonstração: compra e restauração estão desativadas. Para assinar ou restaurar, saia da demonstração e entre na sua conta. Os valores exibidos são a referência do catálogo brasileiro; o preço final é confirmado pela App Store.'
-            : currentPlan ? 'Assinatura verificada pela Apple e vinculada a esta conta Coach Fit Pro.'
+          {currentPlan ? 'Assinatura verificada pela Apple e vinculada a esta conta Coach Fit Pro.'
             : nativeConfirmed ? 'O acesso está ativo. Atualize o status para consultar os detalhes do plano.'
               : externalSummary.active ? externalSummary.note
                 : checking ? 'Consultando a Apple para verificar assinaturas existentes.'
@@ -329,7 +324,7 @@ export default function NativeIosSubscriptionPanel({
             : 'Esta assinatura foi ativada por outro canal. Gerencie a cobrança pela plataforma onde foi contratada.'}</p>}
         <div className="subscription-summary-actions">
           {nativeConfirmed && <a className="subscription-manage-link" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener noreferrer">Gerenciar na Apple</a>}
-          <button type="button" className="native-ios-restore" onClick={() => setReloadCount(count => count + 1)} disabled={checking || Boolean(processing)}>{checking ? 'Atualizando...' : demoMode ? 'Atualizar preços' : 'Atualizar status'}</button>
+          <button type="button" className="native-ios-restore" onClick={() => setReloadCount(count => count + 1)} disabled={checking || Boolean(processing)}>{checking ? 'Atualizando...' : 'Atualizar status'}</button>
         </div>
       </section>
 
@@ -343,11 +338,11 @@ export default function NativeIosSubscriptionPanel({
           {!deliveryPending && <p className="subscription-pending-help">Use esta opção somente depois de confirmar que a solicitação anterior foi encerrada pela Apple.</p>}
         </div>
       )}
-      {!accountValid && !demoMode && <div className="native-ios-availability" role="alert"><strong>Entre novamente na sua conta.</strong><p>Precisamos identificar sua conta profissional para verificar uma assinatura.</p></div>}
+      {!accountValid && <div className="native-ios-availability" role="alert"><strong>Entre novamente na sua conta.</strong><p>Precisamos identificar sua conta profissional para verificar uma assinatura.</p></div>}
       {loading && <p className="native-ios-feedback" role="status">Consultando preços na App Store...</p>}
       {loadError && <div className="native-ios-feedback" role="alert"><p>{loadError}</p><button type="button" onClick={() => setReloadCount(count => count + 1)}>Tentar novamente</button></div>}
 
-      {(!loading || demoMode) && (hasAccess ? (
+      {!loading && (hasAccess ? (
         <details className="subscription-plan-comparison">
           <summary>Comparar os ciclos disponíveis</summary>
           <p className="native-ios-help">Os preços abaixo são de novas contratações. Para alterar uma assinatura Apple, use Gerenciar na Apple.</p>
@@ -368,7 +363,7 @@ export default function NativeIosSubscriptionPanel({
             <button type="button" className="native-ios-purchase-button" onClick={() => purchase(selectedPlan)}
               disabled={!canPurchase}
               aria-label={`Assinar plano ${selectedPlan?.title} pela App Store`}>
-              {demoMode ? `Assinar ${selectedPlan?.title || 'plano'} (demonstração)` : checking ? 'Verificando assinatura…' : accountSnapshot.status === 'error' ? 'Atualize o status para continuar' : processing && processing !== 'restore' ? 'Conectando à App Store…' : !selectedPlan?.available ? 'Plano indisponível agora' : !selectedPlan?.purchaseAvailable ? 'Preço não confirmado' : priceReviewPlanId === selectedPlan?.planId ? 'Rever preço e continuar' : `Assinar ${selectedPlan?.title || 'plano'}`}
+              {checking ? 'Verificando assinatura…' : accountSnapshot.status === 'error' ? 'Atualize o status para continuar' : processing && processing !== 'restore' ? 'Conectando à App Store…' : !selectedPlan?.available ? 'Plano indisponível agora' : !selectedPlan?.purchaseAvailable ? 'Preço não confirmado' : priceReviewPlanId === selectedPlan?.planId ? 'Rever preço e continuar' : `Assinar ${selectedPlan?.title || 'plano'}`}
             </button>
           </div>
         </section>
