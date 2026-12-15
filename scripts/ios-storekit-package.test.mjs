@@ -10,15 +10,15 @@ const productIds = [
   'br.com.coachfitpro.ios.profissional.anual',
 ]
 
-test('iOS workflow and native project use build 60 or newer', () => {
+test('iOS workflow and native project use build 61 or newer', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   const project = read('ios/App/App.xcodeproj/project.pbxproj')
-  assert.match(workflow, /build_number:[\s\S]*?default: "60"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '60' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 60/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "61"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '61' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 61/)
   const buildNumbers = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => Number(match[1]))
   assert.equal(buildNumbers.length, 4)
-  assert.ok(buildNumbers.every((number) => number === 60))
+  assert.ok(buildNumbers.every((number) => number === 61))
 })
 
 test('Capacitor uses the App Store bundle identifier and local StoreKit plugin', () => {
@@ -90,7 +90,7 @@ test('native student payment screen blocks external checkout and keeps web check
   const styles = read('src/nativeIosSubscription.css')
 
   assert.match(source, /lockState\?\.canOpenCheckout && !nativeIosApp/)
-  assert.match(source, /if \(!__WEB_ADMIN__ \|\| isNativeIosApp\(\)\) \{\s*throw new Error\('O pagamento externo/)
+  assert.match(source, /if \(!__WEB_ADMIN__ \|\| isNativeIosApp\(\)\) \{\s*throw new Error\('Fale com seu profissional para ativar este acesso\./)
   assert.match(source, /const isLoginRoute = nativeIosApp \|\|/)
   assert.match(styles, /\.native-ios-entry main > :not\(#acesso\)/)
   assert.match(native, /pol[ií]tica-de-privacidade/i)

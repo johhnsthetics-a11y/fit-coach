@@ -878,28 +878,40 @@ export async function deleteRemoteProtocolTask(taskId, coachId) {
   return true
 }
 
-export async function loadRemoteCurrentProfessionalAffiliate() {
-  const result = await rpcRequest('coachfit_current_professional_is_affiliate', {})
-  return result === true
-}
+export const loadRemoteCurrentProfessionalAffiliate = __WEB_ADMIN__
+  ? async function loadRemoteCurrentProfessionalAffiliate() {
+    const result = await rpcRequest('coachfit_current_professional_is_affiliate', {})
+    return result === true
+  }
+  : async function loadRemoteCurrentProfessionalAffiliate() {
+    return false
+  }
 
-export async function loadRemoteAppAdminSettings() {
-  const rows = await optionalTableRequest('app_admin_settings?select=*&key=eq.global&limit=1')
-  return rows[0]?.settings || null
-}
+export const loadRemoteAppAdminSettings = __WEB_ADMIN__
+  ? async function loadRemoteAppAdminSettings() {
+    const rows = await optionalTableRequest('app_admin_settings?select=*&key=eq.global&limit=1')
+    return rows[0]?.settings || null
+  }
+  : async function loadRemoteAppAdminSettings() {
+    return null
+  }
 
-export async function saveRemoteAppAdminSettings(settings) {
-  const rows = await request('app_admin_settings?on_conflict=key', {
-    method: 'POST',
-    body: JSON.stringify({
-      key: 'global',
-      settings,
-      updated_at: new Date().toISOString(),
-    }),
-    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-  })
-  return rows[0]?.settings || settings
-}
+export const saveRemoteAppAdminSettings = __WEB_ADMIN__
+  ? async function saveRemoteAppAdminSettings(settings) {
+    const rows = await request('app_admin_settings?on_conflict=key', {
+      method: 'POST',
+      body: JSON.stringify({
+        key: 'global',
+        settings,
+        updated_at: new Date().toISOString(),
+      }),
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+    })
+    return rows[0]?.settings || settings
+  }
+  : async function saveRemoteAppAdminSettings(settings) {
+    return settings
+  }
 
 function fromStudentFreeAccessGrant(row = {}) {
   return {
@@ -1020,11 +1032,15 @@ export async function createRemoteProfessionalReferral({ email, professionalType
   })
 }
 
-export async function claimRemoteProfessionalReferral(token) {
-  const normalizedToken = normalizeProfessionalReferralToken(token)
-  if (!normalizedToken) return { ok: false, errorCode: 'invalid_token' }
-  return rpcRequest('claim_affiliate_professional_referral', { p_token: normalizedToken })
-}
+export const claimRemoteProfessionalReferral = __WEB_ADMIN__
+  ? async function claimRemoteProfessionalReferral(token) {
+    const normalizedToken = normalizeProfessionalReferralToken(token)
+    if (!normalizedToken) return { ok: false, errorCode: 'invalid_token' }
+    return rpcRequest('claim_affiliate_professional_referral', { p_token: normalizedToken })
+  }
+  : async function claimRemoteProfessionalReferral() {
+    return { ok: false, errorCode: 'unavailable' }
+  }
 
 export async function cancelRemoteProfessionalReferral(referralId) {
   referralId = String(referralId || '').trim()
@@ -1137,13 +1153,17 @@ export async function loadRemoteLeadEvents(limit = 120) {
   return rows.map(fromLeadEventRow)
 }
 
-export async function saveRemoteLeadEvent(event) {
-  const rows = await request('lead_events', {
-    method: 'POST',
-    body: JSON.stringify(toLeadEventRow(event)),
-  })
-  return rows?.[0] ? fromLeadEventRow(rows[0]) : event
-}
+export const saveRemoteLeadEvent = __WEB_ADMIN__
+  ? async function saveRemoteLeadEvent(event) {
+    const rows = await request('lead_events', {
+      method: 'POST',
+      body: JSON.stringify(toLeadEventRow(event)),
+    })
+    return rows?.[0] ? fromLeadEventRow(rows[0]) : event
+  }
+  : async function saveRemoteLeadEvent(event) {
+    return event
+  }
 
 export async function loadRemoteMessages(studentId = '') {
   const filter = studentId ? `&student_id=eq.${encodeURIComponent(studentId)}` : ''
@@ -1490,18 +1510,22 @@ export async function createRemoteStudentCheckoutSession(studentId) {
   }
 }
 
-export async function createRemoteStudentCheckoutSessionByInvite(inviteCode) {
-  const code = String(inviteCode || '').trim()
-  if (!code) throw new Error('O link de acesso não contém um convite válido.')
-  const result = await rpcRequest('create_student_checkout_session_by_invite', { invite_code: code })
-  const row = Array.isArray(result) ? result[0] : result
-  if (!row?.checkout_token) throw new Error('O banco não retornou o identificador seguro do checkout.')
-  return {
-    checkoutToken: row.checkout_token,
-    status: row.status,
-    expiresAt: row.expires_at,
+export const createRemoteStudentCheckoutSessionByInvite = __WEB_ADMIN__
+  ? async function createRemoteStudentCheckoutSessionByInvite(inviteCode) {
+    const code = String(inviteCode || '').trim()
+    if (!code) throw new Error('O link de acesso não contém um convite válido.')
+    const result = await rpcRequest('create_student_checkout_session_by_invite', { invite_code: code })
+    const row = Array.isArray(result) ? result[0] : result
+    if (!row?.checkout_token) throw new Error('O banco não retornou o identificador seguro do checkout.')
+    return {
+      checkoutToken: row.checkout_token,
+      status: row.status,
+      expiresAt: row.expires_at,
+    }
   }
-}
+  : async function createRemoteStudentCheckoutSessionByInvite() {
+    throw new Error('Fale com seu profissional para ativar este acesso.')
+  }
 
 export async function markRemoteNotificationsRead() {
   await request('notifications?read=eq.false', {

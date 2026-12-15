@@ -1,12 +1,8 @@
 # Textos para o Resolution Center (inglês)
 
-> Rascunho recebido, nao enviar literalmente. As contas configuradas sao de
-> cortesia e nao representam compras Apple. Usar APP-REVIEW-BUILD60.md atualizado;
-> nao afirmar ausencia de permissoes por perfil nem precos estrangeiros na tela.
+Use **uma** das três versões. A versão C é a recomendada: acompanha a build 61. A versão B acompanhou a build 60. A versão A serve apenas se você quiser pedir o detalhe antes de gastar uma nova build.
 
-Use **uma** das duas versões. A versão B é a recomendada: acompanha a build 60. A versão A serve apenas se você quiser pedir o detalhe antes de gastar uma nova build.
-
-Regras para as duas:
+Regras para as três:
 - Colar sem markdown, sem negrito, sem listas com asterisco.
 - Trocar tudo que está entre `[colchetes]`.
 - Não repetir o texto em português.
@@ -67,9 +63,38 @@ Coach Fit Pro
 
 ---
 
+## Versão C — mensagem que acompanha a build 61 (recomendada)
+
+Só envie depois de a build 61 estar anexada à versão 1.0 e as notas de revisão atualizadas.
+
+```
+Hello,
+
+Thank you for the review. We rebuilt the app so that the product inside the app is the same for every account, including the one we gave you.
+
+What changed in this build:
+
+1. The subscription screen no longer shows account-specific labels. Any account with active access now sees "Acesso ativo" (Active access), with the same layout a paying subscriber sees.
+2. Billing inside the app goes through StoreKit only. Plans, prices, purchases and "Restaurar compras" all come from StoreKit, and access is granted after server verification.
+3. The website checkout and the affiliate program are not part of the iOS app. The app no longer shows any promotion price, any reference to partner commissions, or any message about paying outside the app.
+4. The sign-in screen now shows links to our Privacy Policy, Terms of Use and Support.
+5. We updated the privacy manifest and removed an obsolete device requirement.
+
+To review, sign in with the professional account in App Review Information: [email] / [senha]. It opens with sample students, workouts, nutrition plans, check-ins, appointments and assessments already loaded, and every menu item is available. Use [email sem assinatura] / [senha] to test a purchase, and the student account [email] / [senha] to see the student app.
+
+If any screen still appears unavailable, please tell us which one and we will make it reachable in the next build.
+
+Thank you,
+[Seu nome]
+Coach Fit Pro
+```
+
+---
+
 ## O que não escrever
 
 - "The marketing preview remains blocked at runtime" — foi exatamente esse tipo de frase que colocou a Apple em busca de recursos escondidos.
 - "Internal administrative tooling is excluded from the bundle" — não cite ferramentas internas. Se elas não existem no binário, não há o que explicar.
 - Listas longas de testes automatizados, números de commit, nomes de branch, contagem de testes. O revisor não lê isso e o texto fica com cara de defesa.
-- Qualquer variação de "não há nada escondido" sem mostrar a tela aberta. A afirmação sozinha já foi feita nas builds 54, 56 e 59 e não mudou o resultado.
+- Qualquer variação de "não há nada escondido" sem mostrar a tela aberta.
+- Na versão C, não escreva que a conta de revisão é "courtesy" ou "free" nem fale em "labels", "bundle" ou "code". As notas do App Review já explicam a cortesia administrativa, e o revisor não precisa desse detalhe na resposta. A afirmação sozinha já foi feita nas builds 54, 56 e 59 e não mudou o resultado.

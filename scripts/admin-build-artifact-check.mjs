@@ -31,6 +31,28 @@ export const adminArtifactMarkers = [
   'affiliate_professionals?select=*&order=created_at.desc',
   'app_admin_settings?on_conflict=key',
   'lead_events?select=*&order=created_at.desc&limit=',
+  // Build 61: vocabulário de acesso especial, liberação gratuita e programa de
+  // afiliados não pode aparecer no app iOS (diretriz 2.5.19 e 5.6).
+  'ISENTO PARA TESTES',
+  'Acesso de teste',
+  'Conta de validação',
+  'Acesso gratuito para testes',
+  'ACESSO GRATUITO',
+  'Liberado para validação',
+  'Começar por R$ 9,90',
+  'coachfit_current_professional_is_affiliate',
+  'app_admin_settings?select=*&key=eq.global',
+  'claim_affiliate_professional_referral',
+  'create_student_checkout_session_by_invite',
+  'lead_events',
+]
+
+// Vocabulário antigo de concessão/cortesia. Pode existir no web, mas nunca no iOS.
+export const iosNeutralAccessMarkers = [
+  'Acesso concedido sem compra',
+  'Conta com acesso concedido',
+  'concedido anteriormente',
+  'Acesso gratuito autorizado',
 ]
 
 export function assertAdminSeparation(artifacts, target) {
@@ -43,6 +65,16 @@ export function assertAdminSeparation(artifacts, target) {
       if (!code.toLowerCase().includes(marker.toLowerCase())) continue
       found.add(marker)
       leaks.push(`${name}: ${marker}`)
+    }
+  }
+  const iosNeutralFound = new Set()
+  if (target === 'ios') {
+    for (const { name, code } of artifacts) {
+      for (const marker of iosNeutralAccessMarkers) {
+        if (!code.toLowerCase().includes(marker.toLowerCase())) continue
+        iosNeutralFound.add(marker)
+        leaks.push(`${name}: ${marker}`)
+      }
     }
   }
   if (target === 'ios') {

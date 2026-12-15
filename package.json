@@ -37,7 +37,7 @@
     "test:professional-collaboration": "node --test scripts/professional-team-access.test.mjs scripts/professional-team-invite-flow.test.mjs scripts/professional-team-build41.test.mjs scripts/professional-team-ui-regression.test.mjs && node scripts/product-database.test.mjs",
     "test:security-session": "node --test scripts/security-session-resilience.test.mjs scripts/session-resume.test.mjs scripts/product-safety.test.mjs scripts/workout-video-security.test.mjs",
     "test:ios-privacy": "node --test scripts/ios-privacy-regression.test.mjs",
-    "test:review-compliance": "node --test scripts/review-compliance.test.mjs"
+    "test:review-compliance": "node --test scripts/review-compliance.test.mjs scripts/review-compliance-build61.test.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.5.3",

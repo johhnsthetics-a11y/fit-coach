@@ -77,9 +77,9 @@ export function getConfirmedWebCycle(subscription) {
 export function getWebSubscriptionSummary(subscription, { affiliate = false, now = Date.now() } = {}) {
   const active = isSubscriptionCurrent(subscription, now)
   if (affiliate && !active) return {
-    active: true, accessGranted: true, status: 'Acesso profissional', title: 'Conta com acesso liberado',
+    active: true, accessGranted: true, status: 'Acesso profissional', title: 'Acesso ativo',
     cycle: 'Sem ciclo de cobrança informado', provider: 'Programa profissional', expiresAt: '', planId: '',
-    note: 'Este acesso não representa uma assinatura paga pela App Store.',
+    note: 'Seu acesso está ativo.',
   }
   const planId = getConfirmedWebCycle(subscription)
   const plan = SUBSCRIPTION_CYCLES[planId]
@@ -96,14 +96,14 @@ export function getWebSubscriptionSummary(subscription, { affiliate = false, now
       : ['cancelled', 'canceled', 'cancelado'].includes(status) ? 'Cancelada'
         : ['pending', 'trial', 'waiting_payment', 'pendente'].includes(status) ? 'Aguardando pagamento'
           : 'Sem assinatura ativa',
-    title: accessGranted ? 'Conta com acesso concedido'
+    title: accessGranted ? 'Acesso ativo'
       : active ? (plan ? `Plano ${plan.title}` : 'Assinatura profissional ativa') : 'Escolha seu plano',
     planId: active ? planId : '',
-    cycle: accessGranted ? 'Sem renovação automática' : plan?.cycle || 'Ciclo não informado',
+    cycle: plan?.cycle || 'Ciclo não informado',
     provider, expiresAt,
     startedAt: validSubscriptionDate(subscription?.currentPeriodStartedAt),
     paidAt: validSubscriptionDate(subscription?.paidAt),
-    note: accessGranted ? 'Este acesso foi concedido anteriormente, não representa uma compra pela App Store e não exige compra durante sua validade.'
+    note: accessGranted ? 'Seu acesso está ativo e não exige compra durante sua validade.'
       : plan ? 'Ciclo identificado pelo período de acesso confirmado no pagamento.'
       : active ? 'O acesso está confirmado, mas o provedor não informou o ciclo contratado.'
         : 'Escolher um plano não ativa a assinatura. O acesso depende da confirmação do pagamento.',

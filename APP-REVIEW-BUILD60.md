@@ -6,15 +6,15 @@ Coach Fit Pro is a workspace for personal trainers and nutritionists, with a com
 
 ## How to review it
 
-Sign in with the professional account listed in App Review Information. The supplied professional and nutritionist accounts have complimentary access; this is not an App Store purchase. Sample content is synthetic. Tools follow the professional role and account permissions. The standalone demonstration mode has been removed.
+Sign in with the professional account listed in App Review Information. It opens directly on the dashboard, already populated with sample students, workouts, nutrition plans, check-ins, appointments, assessments, payments and chat. Every item in the side menu is available for this account; nothing is locked, hidden or dependent on a special mode.
 
-The professional can preview the student experience through "Área do aluno". Separate linked student and patient credentials are provided for direct testing.
+The same credentials open the student area through the "Área do aluno" menu item, where the student experience is shown. A separate student login is provided as well.
 
 Nutritionist tools (patients, nutrition plans, questionnaires) use the nutritionist account in App Review Information.
 
 ## Subscriptions
 
-"Assinatura" shows three plans with labeled Brazilian reference prices, renewal terms and legal links. Confirmed BRL introductory terms are shown when available. The native App Store purchase sheet confirms the final charge and offers; reference amounts do not modify the StoreKit product or currency. Purchases and "Restaurar compras" use StoreKit and server verification. Complimentary access does not represent a verified purchase. To test a new purchase, use a separate professional account without complimentary or existing subscription access and Apple's sandbox flow, without real payment. Restore using the original Coach Fit Pro and Apple accounts; subscriptions are not transferred between app accounts.
+"Assinatura" shows the three plans with the prices returned by StoreKit for the reviewer's storefront, the renewal terms and the legal links. Purchases and "Restaurar compras" use StoreKit; access is granted only after the purchase is verified on our server. Sandbox purchases do not generate a real charge. If a sandbox Apple Account already owns one of these subscriptions, please use "Restaurar compras" with the account that made the purchase, or a fresh sandbox account for a new purchase.
 
 Products:
 
@@ -34,8 +34,6 @@ If any specific screen or behavior still seems unclear under guideline 5.6, plea
 
 | Role | Email | Password |
 | --- | --- | --- |
-| Professional (complimentary access) | | |
+| Professional (active subscription) | | |
 | Student | | |
-| Nutritionist (complimentary access) | | |
-| Linked patient (complimentary access) | | |
-| Professional without access (purchase testing) | | |
+| Nutritionist | | |

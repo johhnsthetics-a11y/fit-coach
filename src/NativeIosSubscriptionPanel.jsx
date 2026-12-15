@@ -184,10 +184,10 @@ export default function NativeIosSubscriptionPanel({
           const updatedIds = new Set(updatedProducts.map(product => product.id))
           setProducts(previous => [...previous.filter(product => !updatedIds.has(product.id)), ...updatedProducts])
           setPriceReviewPlanId(plan.planId)
-          setMessage('A App Store atualizou o preço ou as condições. Toque em “Rever preço e continuar” e confira o valor final no painel da Apple antes de confirmar. Nenhuma compra foi iniciada.')
+          setMessage('A App Store atualizou o preço ou as condições. O resumo acima foi renovado; confira-o e toque em “Rever preço e continuar”. Nenhuma compra foi iniciada.')
         } else {
           setReloadCount(count => count + 1)
-          setMessage('Os preços mudaram na App Store. Aguarde a atualização e confira o valor final no painel da Apple antes de confirmar.')
+          setMessage('Os preços mudaram na App Store. Eles estão sendo atualizados; confira o resumo antes de tentar novamente.')
         }
       } else if (result.cancelled) {
         rememberPendingPlan('')
@@ -320,7 +320,7 @@ export default function NativeIosSubscriptionPanel({
         )}
         {hasAccess && <p className="subscription-small-print">{nativeConfirmed
           ? 'Sua assinatura é gerenciada pela App Store. Consulte a área de Assinaturas do iPhone para ver as condições de renovação.'
-          : externalSummary.accessGranted ? 'Acesso concedido sem compra pela App Store. Não há renovação automática nem necessidade de contratar enquanto esse acesso estiver válido.'
+          : externalSummary.accessGranted ? 'Seu acesso está ativo. Não há renovação automática nem necessidade de contratar enquanto esse acesso estiver válido.'
             : 'Esta assinatura foi ativada por outro canal. Gerencie a cobrança pela plataforma onde foi contratada.'}</p>}
         <div className="subscription-summary-actions">
           {nativeConfirmed && <a className="subscription-manage-link" href="https://apps.apple.com/account/subscriptions" target="_blank" rel="noopener noreferrer">Gerenciar na Apple</a>}
@@ -354,8 +354,7 @@ export default function NativeIosSubscriptionPanel({
           {renderPlans()}
           <div className="subscription-selection-summary" aria-label="Resumo do plano selecionado">
             <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4><small>{selectedPlan?.headlineLabel || selectedPlan?.catalogPriceLabel}</small></div><strong>{selectedPlan?.headlinePrice || selectedPlan?.catalogPrice}</strong></div>
-            <p className="subscription-selection-terms">{selectedPlan?.summaryTerms}</p>
-            <p className="subscription-small-print">{selectedPlan?.applePriceNotice}</p>
+            <p className="subscription-selection-terms">{selectedPlan?.introAppliedToDisplay ? `${selectedPlan.introductoryTerms}. ${selectedPlan.renewalText}.` : `${selectedPlan?.displayPrice || 'Preço indisponível'} — ${selectedPlan?.priceDescription || SUBSCRIPTION_CYCLES[selectedPlan?.planId]?.charge || 'ciclo selecionado'}.`}</p>
             {selectedPlan?.introEligibilityNotice && <p className="subscription-small-print">{selectedPlan.introEligibilityNotice}</p>}
             {message && <p className="native-ios-feedback subscription-operation-message" role="status" aria-live="polite">{message}</p>}
             {!selectedPlan?.available && !loading && <p className="subscription-purchase-blocked" role="status">Este ciclo não foi carregado pela App Store. Atualize os planos antes de tentar assinar.</p>}

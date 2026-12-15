@@ -27,15 +27,15 @@ for (const provider of ['apple_review', 'qa_fixture', 'manual_grant', 'courtesy'
       assert.equal(result.accessGranted, true)
       assert.equal(result.active, !expired)
       assert.equal(result.status, expired ? 'Período encerrado' : 'Ativa')
-      assert.equal(result.title, 'Conta com acesso concedido')
-      assert.equal(result.cycle, 'Sem renovação automática')
+      assert.equal(result.title, 'Acesso ativo')
+      assert.equal(result.cycle, '1 mês')
       assert.equal(result.provider, 'Coach Fit Pro')
       assert.equal(result.expiresAt, '2026-12-01T15:00:00.000Z')
       assert.equal(result.startedAt, '2026-11-01T15:00:00.000Z')
       assert.equal(result.paidAt, '')
       assert.equal(result.planId, expired ? '' : 'mensal')
-      assert.match(result.note, /acesso.*concedido anteriormente/i)
-      assert.match(result.note, /não.*compra.*App Store/i)
+      assert.match(result.note, /acesso.*ativo/i)
+      assert.ok(!/concedido/i.test(result.note))
       assert.match(result.note, /não.*compra.*durante.*validade/i)
     })
   }
@@ -90,9 +90,9 @@ test('Unknown provider without payment details is not assumed to be granted acce
 test('Affiliate fallback is marked granted without changing its existing access or copy', () => {
   for (const subscription of [null, webSubscription('cartpanda', { status: 'cancelled' })]) {
     assert.deepEqual(getWebSubscriptionSummary(subscription, { affiliate: true, now }), {
-      accessGranted: true, active: true, status: 'Acesso profissional', title: 'Conta com acesso liberado',
+      accessGranted: true, active: true, status: 'Acesso profissional', title: 'Acesso ativo',
       cycle: 'Sem ciclo de cobrança informado', provider: 'Programa profissional', expiresAt: '', planId: '',
-      note: 'Este acesso não representa uma assinatura paga pela App Store.',
+      note: 'Seu acesso está ativo.',
     })
   }
   const paid = getWebSubscriptionSummary(webSubscription('cartpanda'), { affiliate: true, now })

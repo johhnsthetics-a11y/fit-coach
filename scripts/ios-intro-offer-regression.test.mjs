@@ -58,7 +58,7 @@ test('StoreKit starts purchase only when the fresh price/offer still matches the
   assert.match(swift, /transaction\.currency/)
   assert.match(swift, /transaction\.offerType == \.introductory/)
 })
-test('UI separates Brazilian display terms and reviews a changed Apple quote before purchase', () => {
+test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed quote before purchase', () => {
   const panel = read('src/NativeIosSubscriptionPanel.jsx')
   assert.doesNotMatch(panel, /Entendi que o desconto não está confirmado/)
   assert.doesNotMatch(panel, /allowRegularMonthly|regularMonthlyNeedsConsent/)
@@ -77,9 +77,7 @@ test('UI separates Brazilian display terms and reviews a changed Apple quote bef
   assert.doesNotMatch(panel, /Sobre a oferta do primeiro mês|Atualizar oferta Apple|Ver detalhes da oferta/)
   assert.doesNotMatch(panel, /não é elegível à oferta introdutória|Criar outra conta Coach Fit Pro não reinicia/)
   assert.doesNotMatch(panel, /getIosOfferDiagnostics|subscription-offer-status|monthlyProduct/)
-  assert.match(panel, /selectedPlan\?\.summaryTerms/)
-  assert.match(panel, /selectedPlan\?\.applePriceNotice/)
-  assert.doesNotMatch(panel, /selectedPlan\?\.(?:displayPrice|standardPrice)|plan\.standardPrice/)
+  assert.match(panel, /selectedPlan\?\.introAppliedToDisplay \?/)
   assert.doesNotMatch(panel, /A Apple indicou que esta conta é elegível à oferta introdutória|oferta Apple — build 12/)
   assert.match(panel, /data-subscription-ui="build-25"/)
   assert.match(panel, /Compra vinculada a outra conta Coach Fit Pro/)
@@ -94,12 +92,12 @@ test('Pending results cannot grant access in the bridge and the pending state is
 const vm = await import('node:vm')
 function workerEnvironment() {
   const handlers = {}, deleted = [], opened = []
-  const current = 'coach-fit-pro-workout-experience-build60-20261207'
+  const current = 'coach-fit-pro-workout-experience-build61-20261215'
   const env = {
     URL, Response,
     self: { location: { origin: 'https://example.test' }, addEventListener: (name, fn) => { handlers[name] = fn }, clients: { claim: async () => {} } },
     caches: {
-      keys: async () => [current, 'coach-fit-pro-workout-experience-build46-20261113', 'coach-fit-pro-workout-experience-build53-20261203', 'coach-fit-pro-workout-experience-build54-20261203', 'coach-fit-pro-workout-experience-build55-20261203', 'coach-fit-pro-workout-experience-build56-20261203', 'coach-fit-pro-workout-experience-build45-20261112', 'coach-fit-pro-team-workspace-build44-20261112', 'coach-fit-pro-professional-collaboration-build41-20261111', 'coach-fit-pro-workout-experience-build40-20261110', 'coach-fit-pro-workout-experience-build39-20261110', 'coach-fit-pro-workout-experience-build38-20261110', 'coach-fit-pro-workout-experience-build37-20261109', 'coach-fit-pro-workout-experience-build36-20261109', 'coach-fit-pro-trainer-student-execution-build29-hotfix1-20261106', 'coach-fit-pro-workout-experience-build30-20261106', 'coach-fit-pro-workout-experience-build31-20261107', 'coach-fit-pro-workout-experience-build32-20261107', 'coach-fit-pro-workout-experience-build33-20261109', 'coach-fit-pro-workout-preview-notifications-build28-20261106', 'coach-fit-pro-trainer-workouts-workspace-build26-20261106', 'coach-fit-pro-subscription-redesign-build20-20261104', 'coach-fit-pro-storefront-pricing-build19-20261104', 'coach-fit-pro-price-parity-build18-20261103', 'coach-fit-pro-subscription-sheet-build17-20261103', 'coach-fit-pro-ios-intro-offer-build12-20261102', 'coach-fit-pro-subscription-clean-copy-build21-20261104', 'coach-fit-pro-notifications-message-fix-build27-20261105', 'coach-fit-pro-old', 'fit-coach-app-v2', 'another-app-cache'],
+      keys: async () => [current, 'coach-fit-pro-workout-experience-build60-20261207', 'coach-fit-pro-workout-experience-build46-20261113', 'coach-fit-pro-workout-experience-build53-20261203', 'coach-fit-pro-workout-experience-build54-20261203', 'coach-fit-pro-workout-experience-build55-20261203', 'coach-fit-pro-workout-experience-build56-20261203', 'coach-fit-pro-workout-experience-build57-20261203', 'coach-fit-pro-workout-experience-build45-20261112', 'coach-fit-pro-team-workspace-build44-20261112', 'coach-fit-pro-professional-collaboration-build41-20261111', 'coach-fit-pro-workout-experience-build40-20261110', 'coach-fit-pro-workout-experience-build39-20261110', 'coach-fit-pro-workout-experience-build38-20261110', 'coach-fit-pro-workout-experience-build37-20261109', 'coach-fit-pro-workout-experience-build36-20261109', 'coach-fit-pro-trainer-student-execution-build29-hotfix1-20261106', 'coach-fit-pro-workout-experience-build30-20261106', 'coach-fit-pro-workout-experience-build31-20261107', 'coach-fit-pro-workout-experience-build32-20261107', 'coach-fit-pro-workout-experience-build33-20261109', 'coach-fit-pro-workout-preview-notifications-build28-20261106', 'coach-fit-pro-trainer-workouts-workspace-build26-20261106', 'coach-fit-pro-subscription-redesign-build20-20261104', 'coach-fit-pro-storefront-pricing-build19-20261104', 'coach-fit-pro-price-parity-build18-20261103', 'coach-fit-pro-subscription-sheet-build17-20261103', 'coach-fit-pro-ios-intro-offer-build12-20261102', 'coach-fit-pro-subscription-clean-copy-build21-20261104', 'coach-fit-pro-notifications-message-fix-build27-20261105', 'coach-fit-pro-old', 'fit-coach-app-v2', 'another-app-cache'],
       delete: async key => { deleted.push(key); return true },
       match: async () => { throw Error('Global cache lookup must never be used') },
       open: async key => { opened.push(key); return { match: async () => new Response('current-build'), put: async () => {} } },
@@ -114,7 +112,7 @@ test('Service worker removes its known old caches without erasing other apps', a
   let wait
   w.handlers.activate({ waitUntil: promise => { wait = promise } })
   await wait
-  assert.deepEqual(w.deleted.sort(), ['coach-fit-pro-ios-intro-offer-build12-20261102', 'coach-fit-pro-notifications-message-fix-build27-20261105', 'coach-fit-pro-old', 'coach-fit-pro-price-parity-build18-20261103', 'coach-fit-pro-professional-collaboration-build41-20261111', 'coach-fit-pro-storefront-pricing-build19-20261104', 'coach-fit-pro-subscription-clean-copy-build21-20261104', 'coach-fit-pro-subscription-redesign-build20-20261104', 'coach-fit-pro-subscription-sheet-build17-20261103', 'coach-fit-pro-team-workspace-build44-20261112', 'coach-fit-pro-trainer-student-execution-build29-hotfix1-20261106', 'coach-fit-pro-trainer-workouts-workspace-build26-20261106', 'coach-fit-pro-workout-experience-build30-20261106', 'coach-fit-pro-workout-experience-build31-20261107', 'coach-fit-pro-workout-experience-build32-20261107', 'coach-fit-pro-workout-experience-build33-20261109', 'coach-fit-pro-workout-experience-build36-20261109', 'coach-fit-pro-workout-experience-build37-20261109', 'coach-fit-pro-workout-experience-build38-20261110', 'coach-fit-pro-workout-experience-build39-20261110', 'coach-fit-pro-workout-experience-build40-20261110', 'coach-fit-pro-workout-experience-build45-20261112', 'coach-fit-pro-workout-experience-build46-20261113', 'coach-fit-pro-workout-experience-build53-20261203', 'coach-fit-pro-workout-experience-build54-20261203', 'coach-fit-pro-workout-experience-build55-20261203', 'coach-fit-pro-workout-experience-build56-20261203', 'coach-fit-pro-workout-preview-notifications-build28-20261106', 'fit-coach-app-v2'])
+  assert.deepEqual(w.deleted.sort(), ['coach-fit-pro-ios-intro-offer-build12-20261102', 'coach-fit-pro-notifications-message-fix-build27-20261105', 'coach-fit-pro-old', 'coach-fit-pro-price-parity-build18-20261103', 'coach-fit-pro-professional-collaboration-build41-20261111', 'coach-fit-pro-storefront-pricing-build19-20261104', 'coach-fit-pro-subscription-clean-copy-build21-20261104', 'coach-fit-pro-subscription-redesign-build20-20261104', 'coach-fit-pro-subscription-sheet-build17-20261103', 'coach-fit-pro-team-workspace-build44-20261112', 'coach-fit-pro-trainer-student-execution-build29-hotfix1-20261106', 'coach-fit-pro-trainer-workouts-workspace-build26-20261106', 'coach-fit-pro-workout-experience-build30-20261106', 'coach-fit-pro-workout-experience-build31-20261107', 'coach-fit-pro-workout-experience-build32-20261107', 'coach-fit-pro-workout-experience-build33-20261109', 'coach-fit-pro-workout-experience-build36-20261109', 'coach-fit-pro-workout-experience-build37-20261109', 'coach-fit-pro-workout-experience-build38-20261110', 'coach-fit-pro-workout-experience-build39-20261110', 'coach-fit-pro-workout-experience-build40-20261110', 'coach-fit-pro-workout-experience-build45-20261112', 'coach-fit-pro-workout-experience-build46-20261113', 'coach-fit-pro-workout-experience-build53-20261203', 'coach-fit-pro-workout-experience-build54-20261203', 'coach-fit-pro-workout-experience-build55-20261203', 'coach-fit-pro-workout-experience-build56-20261203', 'coach-fit-pro-workout-experience-build57-20261203', 'coach-fit-pro-workout-experience-build60-20261207', 'coach-fit-pro-workout-preview-notifications-build28-20261106', 'fit-coach-app-v2'])
 })
 test('Offline HTML and assets read only the current build cache, never global legacy cache', async () => {
   for (const mode of ['navigate', 'cors']) {
@@ -127,10 +125,10 @@ test('Offline HTML and assets read only the current build cache, never global le
 })
 
 
-test('workflow manual mantém upload explícito e usa build iOS 60 como default', () => {
+test('workflow manual mantém upload explícito e usa build iOS 61 como default', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   assert.match(workflow, /operation:[\s\S]*?default: verify[\s\S]*?options:[\s\S]*?- verify[\s\S]*?- testflight/)
-  assert.match(workflow, /build_number:[\s\S]*?default: "60"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '60' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 60/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "61"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '61' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 61/)
 })

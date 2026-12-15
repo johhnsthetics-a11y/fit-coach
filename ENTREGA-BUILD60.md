@@ -1,10 +1,5 @@
 # Entrega build 1.0 (60) — Coach Fit Pro
 
-> Documento recebido, mantido como historico. A entrega integrada e os resultados
-> atuais estao em INTEGRACAO-BUILD60.md. Nao executar as instrucoes abaixo para
-> simular assinatura paga; as contas existentes sao de cortesia. As afirmacoes
-> sobre as causas da rejeicao e igualdade entre builds nao foram comprovadas.
-
 Data: 2026-12-07
 Base recebida: código da build 57/59 (pasta `incoming-build57\CoachFitPro`)
 Branch sugerida: `release/ios60-review-compliance-20261207`

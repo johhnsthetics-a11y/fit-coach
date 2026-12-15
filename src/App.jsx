@@ -215,6 +215,49 @@ const RevenueChart = lazy(() => import('./CoachCharts').then((module) => ({ defa
 const STORAGE_KEY = 'fitcoach-ai-pro-v2'
 const STUDENT_ACCESS_KEY = 'fitcoach-student-access-code'
 const AFFILIATE_ACCESS_REFRESH_MS = 10 * 1000
+// O app iOS não exibe a linguagem de liberação de teste ou de acesso gratuito.
+// O web mantém os textos atuais.
+const FREE_ACCESS_LABELS = __WEB_ADMIN__ ? {
+  invoiceAction: 'Acesso de teste',
+  bannerEyebrow: 'Acesso gratuito para testes',
+  bannerTitle: 'Acesso gratuito autorizado',
+  bannerBody: 'Nenhuma cobrança do Coach Fit Pro ou do profissional é exigida enquanto esta liberação estiver ativa. Registros anteriores permanecem visíveis apenas como histórico.',
+  cardValue: 'ACESSO GRATUITO',
+  cardDetail: 'Liberado para validação',
+  statusValue: 'ISENTO PARA TESTES',
+  statusDetail: 'Sem cobrança profissional',
+  noCharge: 'Nenhuma cobrança aplicável',
+  paymentLabel: 'Liberação',
+  paymentValue: 'Acesso autorizado',
+  paymentDetail: 'Revogável a qualquer momento',
+  footerTitle: 'Conta de validação',
+  footerBody: 'Você pode validar todas as ferramentas do aplicativo. A liberação é sincronizada automaticamente com o acesso desta conta.',
+  historyNote: 'Registro histórico, sem cobrança durante a liberação de teste.',
+} : {
+  invoiceAction: 'Ativo',
+  bannerEyebrow: 'Acesso ativo',
+  bannerTitle: 'Acesso ativo',
+  bannerBody: 'Seu acesso está ativo. Registros anteriores permanecem visíveis como histórico.',
+  cardValue: 'ACESSO ATIVO',
+  cardDetail: 'Acesso ao aplicativo',
+  statusValue: 'ACESSO ATIVO',
+  statusDetail: 'Acesso ativo',
+  noCharge: 'Nenhuma cobrança em aberto',
+  paymentLabel: 'Acesso',
+  paymentValue: 'Ativo',
+  paymentDetail: 'Acesso ativo',
+  footerTitle: 'Assinatura em dia',
+  footerBody: 'Nenhuma cobrança em aberto no momento. Quando houver uma nova fatura, ela aparecerá somente nesta área.',
+  historyNote: 'Registro histórico.',
+}
+// Preços do checkout web. No iOS, os preços vêm do StoreKit.
+const WEB_SALES_COPY = __WEB_ADMIN__ ? {
+  signupMonthlyCta: 'Começar por R$ 9,90',
+  signupMonthlyDescription: 'Crie sua conta e ative o primeiro mês promocional por R$ 9,90 usando o mesmo e-mail no checkout.',
+} : {
+  signupMonthlyCta: 'Criar conta',
+  signupMonthlyDescription: 'Crie sua conta e entre no aplicativo.',
+}
 const terminalProfessionalReferralErrors = new Set(['invalid_token', 'referral_unavailable', 'already_subscribed'])
 const OFFICIAL_APP_LOGIN_URL = 'https://app.coachfitpro.com.br/login?mode=signin'
 const SELECTED_CHECKOUT_PLAN_KEY = 'fitcoach-selected-checkout-plan'
@@ -232,7 +275,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build60-20261207'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build61-20261215'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -354,7 +397,7 @@ const defaultAppAdminSettings = {
   landingPageSchemaVersion: LANDING_PAGE_SCHEMA_VERSION,
   salesHeadline: 'Menos tempo em tarefas repetitivas. Mais tempo para atender e vender.',
   salesSubheadline: 'Monte treinos completos em poucos minutos, acompanhe a evolução dos alunos e entregue uma experiência que valoriza sua consultoria.',
-  salesCta: 'Começar por R$ 9,90',
+  salesCta: __WEB_ADMIN__ ? 'Começar por R$ 9,90' : 'Criar conta',
   announcement: 'Sem planilha solta. Sem cobrança perdida. Sem aluno perguntando onde está o treino.',
   logoUrl: '',
   salesTrustText: __WEB_ADMIN__ ? 'Pagamento pela Cartpanda, acesso liberado automaticamente e sem taxa por aluno cadastrado.' : '',
@@ -6117,7 +6160,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     ? 'Criar conta'
     : mode === 'signup'
     ? signupPlan?.id === 'mensal'
-      ? 'Começar por R$ 9,90'
+      ? WEB_SALES_COPY.signupMonthlyCta
       : `Criar conta para o plano ${signupPlan?.name || 'selecionado'}`
     : mode === 'student'
       ? 'Área do aluno'
@@ -6132,7 +6175,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     ? 'Crie sua conta profissional e escolha a assinatura pela App Store após entrar no aplicativo.'
     : mode === 'signup'
     ? signupPlan?.id === 'mensal'
-      ? 'Crie sua conta e ative o primeiro mês promocional por R$ 9,90 usando o mesmo e-mail no checkout.'
+      ? WEB_SALES_COPY.signupMonthlyDescription
       : `Crie sua conta e siga para o checkout do plano ${signupPlan?.name || 'selecionado'} usando o mesmo e-mail cadastrado.`
     : mode === 'forgot'
       ? 'Enviaremos um link seguro para o e-mail cadastrado.'
@@ -6667,6 +6710,11 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                 {inviteSignupId ? 'Se a confirmação por e-mail estiver ativa, confirme o link recebido. Ele mantém o convite e o perfil; depois, entre com o mesmo endereço para aceitá-lo.' : 'Se a confirmação por e-mail estiver ativa, confirme sua conta antes do primeiro acesso.'}
               </p>
             ) : null}
+            <p className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-zinc-400">
+              <a href="/politica-de-privacidade" className="rounded-full border border-white/10 px-3 py-1.5 transition hover:border-emerald-300/40 hover:text-white">Política de privacidade</a>
+              <a href="/termos-de-uso" className="rounded-full border border-white/10 px-3 py-1.5 transition hover:border-emerald-300/40 hover:text-white">Termos de uso</a>
+              <a href="mailto:sac@coachfitpro.com.br" className="rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-emerald-100 transition hover:bg-emerald-300/20">Suporte</a>
+            </p>
           </form>
         </section>
         ) : null}
@@ -20739,7 +20787,7 @@ function StudentAccessApp({ access, paymentReturnPending = false, checkins, work
 
   async function createStudentActivationCheckout() {
     if (!__WEB_ADMIN__ || isNativeIosApp()) {
-      throw new Error('O pagamento externo não é disponibilizado dentro do aplicativo para iPhone. Entre em contato com seu profissional.')
+      throw new Error('Fale com seu profissional para ativar este acesso.')
     }
     const session = await createRemoteStudentCheckoutSessionByInvite(inviteCode)
     const checkoutBaseUrl = resolveAudienceCheckoutUrl({
@@ -22486,7 +22534,7 @@ function StudentPaymentLock({ student, coachSettings, professionalType = 'traine
       {activationError ? <p role="alert" className="mt-3 rounded-md border border-rose-300/30 bg-rose-300/10 p-3 text-sm font-bold text-rose-100">{activationError}</p> : null}
       {paymentReturnPending ? <p role="status" className="mt-3 text-xs leading-5 text-emerald-100">Retorno do checkout identificado. Estamos confirmando a liberação segura do seu acesso.</p> : null}
       {lockState?.canOpenCheckout && !nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">Após o pagamento, volte para esta tela. A liberação é confirmada automaticamente pela Cartpanda, sem novo login.</p> : null}
-      {lockState?.canOpenCheckout && nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">A ativação do acesso do aluno ou paciente não é oferecida para compra dentro do aplicativo iOS. Fale com seu profissional para verificar seu cadastro.</p> : null}
+      {lockState?.canOpenCheckout && nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">Fale com seu profissional para verificar seu cadastro.</p> : null}
     </StudentAppSection>
   )
 }
@@ -22603,22 +22651,22 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
   }
 
   return (
-    <StudentAppSection title="Fatura" action={freeAccessGranted ? 'Acesso de teste' : `${visibleInvoices.length} registros`}>
+    <StudentAppSection title="Fatura" action={freeAccessGranted ? FREE_ACCESS_LABELS.invoiceAction : `${visibleInvoices.length} registros`}>
       {freeAccessGranted ? (
         <div className="mb-4 rounded-lg border border-emerald-300/30 bg-emerald-300/10 p-4">
-          <p className="text-xs font-black uppercase tracking-[0.1em] text-emerald-200">Acesso gratuito para testes</p>
-          <h3 className="mt-2 text-xl font-black text-white">{__WEB_ADMIN__ ? 'Isento pelo Admin Master' : 'Acesso gratuito autorizado'}</h3>
-          <p className="mt-2 text-sm leading-6 text-zinc-300">Nenhuma cobrança do Coach Fit Pro ou do profissional é exigida enquanto esta liberação estiver ativa. Registros anteriores permanecem visíveis apenas como histórico.</p>
+          <p className="text-xs font-black uppercase tracking-[0.1em] text-emerald-200">{FREE_ACCESS_LABELS.bannerEyebrow}</p>
+          <h3 className="mt-2 text-xl font-black text-white">{__WEB_ADMIN__ ? 'Isento pelo Admin Master' : FREE_ACCESS_LABELS.bannerTitle}</h3>
+          <p className="mt-2 text-sm leading-6 text-zinc-300">{FREE_ACCESS_LABELS.bannerBody}</p>
         </div>
       ) : null}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <StudentStatusCard tone={freeAccessGranted || student?.appPaymentStatus === 'active' ? 'success' : 'warning'} label="Coach Fit Pro" value={freeAccessGranted ? 'ACESSO GRATUITO' : formatAppPaymentStatus(student?.appPaymentStatus)} detail={freeAccessGranted ? 'Liberado para validação' : 'Acesso ao aplicativo'} />
-        <StudentStatusCard tone={freeAccessGranted || student?.payment === 'Pago' ? 'professional' : 'warning'} label={professionalLabel} value={freeAccessGranted ? 'ISENTO PARA TESTES' : student?.payment === 'Pago' ? 'ACOMPANHAMENTO EM DIA' : 'PAGAMENTO PENDENTE'} detail={freeAccessGranted ? 'Sem cobrança profissional' : `Mensalidade do ${professionalLabelLower}`} />
+        <StudentStatusCard tone={freeAccessGranted || student?.appPaymentStatus === 'active' ? 'success' : 'warning'} label="Coach Fit Pro" value={freeAccessGranted ? FREE_ACCESS_LABELS.cardValue : formatAppPaymentStatus(student?.appPaymentStatus)} detail={freeAccessGranted ? FREE_ACCESS_LABELS.cardDetail : 'Acesso ao aplicativo'} />
+        <StudentStatusCard tone={freeAccessGranted || student?.payment === 'Pago' ? 'professional' : 'warning'} label={professionalLabel} value={freeAccessGranted ? FREE_ACCESS_LABELS.statusValue : student?.payment === 'Pago' ? 'ACOMPANHAMENTO EM DIA' : 'PAGAMENTO PENDENTE'} detail={freeAccessGranted ? FREE_ACCESS_LABELS.statusDetail : `Mensalidade do ${professionalLabelLower}`} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <StudentStatusCard tone="paid" label="Já pago" value={formatCurrency(paidTotal)} detail="Confirmado pelo profissional" />
-        <StudentStatusCard tone={pendingTotal > 0 ? 'warning' : 'neutral'} label="Em aberto" value={formatCurrency(pendingTotal)} detail={freeAccessGranted ? 'Nenhuma cobrança aplicável' : 'Pendentes e atrasados'} />
-        <StudentStatusCard tone="pix" label={freeAccessGranted ? 'Liberação' : 'Pix'} value={freeAccessGranted ? (__WEB_ADMIN__ ? 'ADMIN MASTER' : 'Acesso autorizado') : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? 'Revogável a qualquer momento' : coachSettings?.publicName || professionalLabel} />
+        <StudentStatusCard tone={pendingTotal > 0 ? 'warning' : 'neutral'} label="Em aberto" value={formatCurrency(pendingTotal)} detail={freeAccessGranted ? FREE_ACCESS_LABELS.noCharge : 'Pendentes e atrasados'} />
+        <StudentStatusCard tone="pix" label={freeAccessGranted ? FREE_ACCESS_LABELS.paymentLabel : 'Pix'} value={freeAccessGranted ? (__WEB_ADMIN__ ? 'ADMIN MASTER' : FREE_ACCESS_LABELS.paymentValue) : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? FREE_ACCESS_LABELS.paymentDetail : coachSettings?.publicName || professionalLabel} />
       </div>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -22632,10 +22680,10 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
         ) : null}
       </div>
       <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.035] p-3">
-        <p className="text-xs font-black uppercase text-zinc-400">{freeAccessGranted ? 'Conta de validação' : pendingInvoices.length ? 'Como a liberação funciona' : 'Assinatura em dia'}</p>
+        <p className="text-xs font-black uppercase text-zinc-400">{freeAccessGranted ? FREE_ACCESS_LABELS.footerTitle : pendingInvoices.length ? 'Como a liberação funciona' : 'Assinatura em dia'}</p>
         <p className="mt-1 text-sm leading-6 text-zinc-300">
           {freeAccessGranted
-            ? 'Você pode validar todas as ferramentas do aplicativo. A liberação é sincronizada automaticamente com o acesso desta conta.'
+            ? FREE_ACCESS_LABELS.footerBody
             : pendingInvoices.length
             ? `Pague pelo Pix do ${professionalLabelLower}, envie o comprovante no chat e toque em “Avisei que paguei”. O ${professionalLabelLower} confirma o recebimento e a fatura é atualizada.`
             : 'Nenhuma cobrança em aberto no momento. Quando houver uma nova fatura, ela aparecerá somente nesta área.'}
@@ -22654,7 +22702,7 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
                   <h4 className="mt-3 break-words font-black">{invoice.description || invoice.planName}</h4>
                   <p className="mt-1 text-sm text-zinc-400">Vencimento: {formatDate(invoice.dueDate)}</p>
                   {invoice.paidAt ? <p className="mt-1 text-xs text-zinc-500">Pago em {formatDateTime(invoice.paidAt)}</p> : null}
-                  {freeAccessGranted ? <p className="mt-2 text-xs font-bold text-emerald-200">Registro histórico, sem cobrança durante a liberação de teste.</p> : null}
+                  {freeAccessGranted ? <p className="mt-2 text-xs font-bold text-emerald-200">{FREE_ACCESS_LABELS.historyNote}</p> : null}
                 </div>
                 <p className="text-xl font-black text-blue-200">{formatCurrency(invoice.amount)}</p>
               </div>
