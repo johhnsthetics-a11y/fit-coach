@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { build } = createRequire(require.resolve('vite'))('esbuild')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright-core')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const output = path.resolve(root, '__qa-output/build61-monthly-hotfix')
+const output = path.resolve(root, '__qa-output/build62-monthly-hotfix')
 fs.mkdirSync(output, {recursive:true})
 const bridge = `
 export const IOS_PRODUCT_IDS={mensal:'br.com.coachfitpro.ios.profissional.mensal',semestral:'br.com.coachfitpro.ios.profissional.semestral',anual:'br.com.coachfitpro.ios.profissional.anual'};
@@ -119,6 +119,8 @@ try{
       assert.equal(await page.getByRole('button',{name:`Assinar plano ${title} pela App Store`}).isEnabled(),true)
     }
     await page.locator('label.subscription-cycle-option').first().click()
+    assert.equal(await page.locator('.subscription-selection-heading small').count(),0)
+    assert.doesNotMatch(await page.locator('#root').innerText(),/Preço de referência no Brasil/)
     await page.screenshot({path:path.join(output,`monthly-${width}-${theme}-SIMULATION.png`),fullPage:true})
     await button().click()
     await page.getByText('Compra cancelada. Nenhuma cobrança foi concluída.',{exact:true}).waitFor()

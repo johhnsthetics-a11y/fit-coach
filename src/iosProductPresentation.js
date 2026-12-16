@@ -70,7 +70,7 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     // including a Brazilian storefront whose BRL amount differs from the catalog.
     const appleHeadline = priceConfirmed && (currencyCode !== 'BRL' || amount !== normalizeStoreKitAmount(expectedAmount))
     const headlinePrice = appleHeadline ? standardPrice : catalogPrice
-    const headlineLabel = appleHeadline ? 'Preço consultado na App Store' : 'Preço de referência no Brasil'
+    const headlineLabel = !priceConfirmed ? 'Preço não confirmado' : appleHeadline ? 'Preço consultado na App Store' : ''
     // The Apple amount is already the headline whenever it differs from the
     // catalog, so a second notice would only repeat the same price.
     const applePriceNotice = ''
@@ -86,7 +86,7 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       ...detail, available: priceConfirmed, purchaseAvailable: !purchaseBlockReason,
       purchaseBlockReason, currencyCode, storefrontCountryCode, currencyMismatch: regionCurrencyMismatch,
       recurringPriceMismatch, introductoryPriceMismatch,
-      catalogPrice, catalogPriceLabel: 'Preço de referência no Brasil',
+      catalogPrice, catalogPriceLabel: '',
       headlinePrice, headlineLabel, applePriceNotice,
       introEligibility: offer.eligibility,
       introStatus: offer.status,
