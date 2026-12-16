@@ -69,13 +69,13 @@ test('An ineligible Apple Account sees the recurring price, not the introductory
   assert.match(plan.introEligibilityNotice, /não é elegível/)
 })
 
-test('Unknown eligibility neither advertises nor opens a purchase until StoreKit confirms it', () => {
+test('Monthly price remains purchasable in the App Store when introductory eligibility is unknown', () => {
   const plan = card({ introductoryOfferEligible: undefined })
   assert.equal(priceText(plan.displayPrice), 'R$ 49,90')
   assert.equal(plan.introStatus, 'unknown')
-  assert.equal(plan.purchaseAvailable, false)
-  assert.match(plan.purchaseBlockReason, /elegibilidade da oferta/)
-  assert.match(plan.introEligibilityNotice, /ainda não confirmou/)
+  assert.equal(plan.purchaseAvailable, true)
+  assert.equal(plan.purchaseBlockReason, '')
+  assert.match(plan.introEligibilityNotice, /confirme o valor final e as condições na App Store/i)
 })
 
 test('If no introductory offer exists, the current Apple price remains purchasable', () => {
@@ -83,6 +83,8 @@ test('If no introductory offer exists, the current Apple price remains purchasab
   assert.equal(priceText(plan.displayPrice), 'R$ 49,90')
   assert.equal(plan.introStatus, 'unavailable')
   assert.equal(plan.purchaseAvailable, true)
+  assert.equal(plan.priceDescription, 'Renovação mensal')
+  assert.equal(plan.introEligibilityNotice, '')
 })
 
 test('Current Apple amount overrides the reference catalog in the purchase summary', () => {
@@ -116,13 +118,40 @@ test('Missing currency metadata blocks checkout instead of inventing reais', () 
   assert.equal(plan.purchaseAvailable, false)
 })
 
-test('Incomplete eligible offer terms are not shown or purchasable until refreshed', () => {
+test('Incomplete monthly offer terms never hide the confirmed recurring price or block the Apple sheet', () => {
   for (const override of [{ introductoryPeriodValue: undefined }, { introductoryPeriodUnit: '' }, { introductoryPeriodCount: 0 }, { introductoryPaymentMode: 'unknown' }]) {
     const plan = card({ introductoryOfferEligible: true, ...override })
     assert.equal(plan.introAppliedToDisplay, false)
     assert.equal(priceText(plan.displayPrice), 'R$ 49,90')
-    assert.equal(plan.purchaseAvailable, false)
-    assert.match(plan.purchaseBlockReason, /termos da oferta Apple/)
+    assert.equal(plan.purchaseAvailable, true)
+    assert.equal(plan.purchaseBlockReason, '')
+    assert.match(plan.introEligibilityNotice, /confirme o valor final e as condições na App Store/i)
+  }
+})
+
+test('Monthly offer fallback requires a valid recurring quote and never changes the purchase snapshot', () => {
+  const product = { ...monthly, introductoryPeriodCount: 0 }
+  const snapshot = getIosPurchaseTermsExpectation(product)
+  const plan = buildIosSubscriptionCards([product], locale)[0]
+  assert.equal(plan.purchaseAvailable, true)
+  assert.deepEqual(getIosPurchaseTermsExpectation(product), snapshot)
+  assert.equal(snapshot.introductoryOfferAvailable, true)
+  assert.equal(snapshot.introductoryPriceAmount, '9.90')
+  assert.equal(snapshot.priceAmount, '49.90')
+  for (const invalid of [{ priceAmount: '' }, { priceAmount: '0.00' }, { priceAmount: '9999999999999' }, { currencyCode: '' }, { displayPrice: '' }]) {
+    const blocked = card({ introductoryPeriodCount: 0, ...invalid })
+    assert.equal(blocked.purchaseAvailable, false)
+    assert.doesNotMatch(blocked.introEligibilityNotice, /confirme o valor final/i)
+  }
+})
+
+test('Semestral and annual offer safeguards are unchanged', () => {
+  for (const [planId, index] of [['semestral', 1], ['anual', 2]]) {
+    for (const override of [{ introductoryPeriodCount: 0 }, { introductoryOfferEligible: undefined }]) {
+      const plan = buildIosSubscriptionCards([{ ...monthly, planId, ...override }], locale)[index]
+      assert.equal(plan.purchaseAvailable, false)
+      assert.match(plan.purchaseBlockReason, /oferta/)
+    }
   }
 })
 

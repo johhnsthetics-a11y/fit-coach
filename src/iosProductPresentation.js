@@ -59,7 +59,11 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const offerNeedsConfirmation = offer.available
       && (offer.eligibility === 'unknown'
         || (offer.eligibility === 'eligible' && !showIntro))
-    const standardPrice = priceConfirmed ? formatStoreKitPrice(amount, currencyCode, locale) : 'Preço indisponível'
+    const formattedRecurringPrice = priceConfirmed ? formatStoreKitPrice(amount, currencyCode, locale) : ''
+    const standardPrice = priceConfirmed ? formattedRecurringPrice : 'Preço indisponível'
+    // Incomplete offer metadata must not bury a valid monthly renewal quote.
+    // StoreKit still compares the original terms and confirms the final charge.
+    const confirmMonthlyTermsInStore = monthlyPlan && offerNeedsConfirmation && Boolean(formattedRecurringPrice)
     const displayPrice = showIntro ? offer.price : standardPrice
     const catalogPrice = IOS_BRAZIL_PLAN_PRICE_REFERENCE[detail.planId].recurringPrice
     // Headline must match what Apple charges in the shopper's storefront,
@@ -72,7 +76,7 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const applePriceNotice = ''
     const purchaseBlockReason = !priceConfirmed
       ? 'Este ciclo não foi carregado pela App Store. Atualize os planos antes de assinar.'
-      : offerNeedsConfirmation
+      : offerNeedsConfirmation && !confirmMonthlyTermsInStore
         ? offer.eligibility === 'unknown'
           ? 'A App Store ainda não confirmou a elegibilidade da oferta. Atualize os planos antes de assinar.'
           : 'Os termos da oferta Apple não correspondem ao preço informado. Atualize os planos antes de assinar.'
@@ -91,7 +95,9 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       renewalText: showIntro ? `Depois, ${standardPrice}/${({ mensal: 'mês', semestral: '6 meses', anual: 'ano' })[detail.planId]}` : '',
       introductoryDisplayPrice: showIntro ? offer.price : null,
       introductoryTerms: showIntro ? offer.terms : '',
-      introEligibilityNotice: offer.available && !showIntro ? offer.eligibilityNotice : '',
+      introEligibilityNotice: confirmMonthlyTermsInStore
+        ? 'O valor acima é o preço de renovação. Antes de assinar, confirme o valor final e as condições na App Store.'
+        : offer.available && !showIntro ? offer.eligibilityNotice : '',
       introductoryPeriod: showIntro ? offer.totalPeriod : '',
       introAppliedToDisplay: showIntro,
     }

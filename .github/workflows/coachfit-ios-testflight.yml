@@ -37,7 +37,7 @@ on:
         description: "Versao iOS (ex.: 1.0 ou 1.1)"
         type: string
         required: true
-        default: "1.0"
+        default: "1.0.1"
       build_number:
         description: "Build INEDITO para esta versao (ex.: 61)"
         type: string
@@ -59,7 +59,7 @@ jobs:
     env:
       APP_ID: br.com.coachfitpro.ios
       REST_EXTENSION_ID: br.com.coachfitpro.ios.restactivity
-      IOS_VERSION: ${{ inputs.version || '1.0' }}
+      IOS_VERSION: ${{ inputs.version || '1.0.1' }}
       IOS_BUILD: ${{ inputs.build_number || '61' }}
 
     steps:
