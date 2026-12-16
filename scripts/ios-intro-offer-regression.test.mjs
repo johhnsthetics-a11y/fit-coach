@@ -58,7 +58,7 @@ test('StoreKit starts purchase only when the fresh price/offer still matches the
   assert.match(swift, /transaction\.currency/)
   assert.match(swift, /transaction\.offerType == \.introductory/)
 })
-test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed quote before purchase', () => {
+test('Catalog presentation stays separate from checkout, and changes require a new price review', () => {
   const panel = read('src/NativeIosSubscriptionPanel.jsx')
   assert.doesNotMatch(panel, /Entendi que o desconto não está confirmado/)
   assert.doesNotMatch(panel, /allowRegularMonthly|regularMonthlyNeedsConsent/)
@@ -77,7 +77,9 @@ test('UI shows only confirmed StoreKit prices and refreshes/reviews a changed qu
   assert.doesNotMatch(panel, /Sobre a oferta do primeiro mês|Atualizar oferta Apple|Ver detalhes da oferta/)
   assert.doesNotMatch(panel, /não é elegível à oferta introdutória|Criar outra conta Coach Fit Pro não reinicia/)
   assert.doesNotMatch(panel, /getIosOfferDiagnostics|subscription-offer-status|monthlyProduct/)
-  assert.match(panel, /selectedPlan\?\.introAppliedToDisplay \?/)
+  assert.match(panel, /selectedPlan\?\.summaryTerms/)
+  assert.match(panel, /selectedPlan\?\.applePriceNotice/)
+  assert.doesNotMatch(panel, /selectedPlan\?\.displayPrice|Preço consultado na App Store|Preço de referência no Brasil/)
   assert.doesNotMatch(panel, /A Apple indicou que esta conta é elegível à oferta introdutória|oferta Apple — build 12/)
   assert.match(panel, /data-subscription-ui="build-25"/)
   assert.match(panel, /Compra vinculada a outra conta Coach Fit Pro/)
@@ -92,7 +94,7 @@ test('Pending results cannot grant access in the bridge and the pending state is
 const vm = await import('node:vm')
 function workerEnvironment() {
   const handlers = {}, deleted = [], opened = []
-  const current = 'coach-fit-pro-workout-experience-build62-20261216'
+  const current = 'coach-fit-pro-workout-experience-build63-20261216'
   const env = {
     URL, Response,
     self: { location: { origin: 'https://example.test' }, addEventListener: (name, fn) => { handlers[name] = fn }, clients: { claim: async () => {} } },
@@ -125,10 +127,10 @@ test('Offline HTML and assets read only the current build cache, never global le
 })
 
 
-test('workflow manual mantém upload explícito e usa build iOS 62 como default', () => {
+test('workflow manual mantém upload explícito e usa build iOS 63 como default', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   assert.match(workflow, /operation:[\s\S]*?default: verify[\s\S]*?options:[\s\S]*?- verify[\s\S]*?- testflight/)
-  assert.match(workflow, /build_number:[\s\S]*?default: "62"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '62' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 62/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "63"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '63' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 63/)
 })

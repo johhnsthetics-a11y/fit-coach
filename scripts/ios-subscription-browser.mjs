@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url)
 const { build } = createRequire(require.resolve('vite'))('esbuild')
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE_PATH || 'playwright-core')
 const root = fileURLToPath(new URL('../', import.meta.url))
-const output = path.resolve(root, '__qa-output/build62-monthly-hotfix')
+const output = path.resolve(root, '__qa-output/build63-brl-pricing')
 fs.mkdirSync(output, {recursive:true})
 const bridge = `
 export const IOS_PRODUCT_IDS={mensal:'br.com.coachfitpro.ios.profissional.mensal',semestral:'br.com.coachfitpro.ios.profissional.semestral',anual:'br.com.coachfitpro.ios.profissional.anual'};
@@ -18,6 +18,9 @@ export const loadIosProducts=async()=>{
   return Object.entries(IOS_PRODUCT_IDS).map(([planId,id],i)=>({
     id,planId,displayPrice:['R$ 49,90','R$ 239,90','R$ 359,00'][i],priceAmount:['49.90','239.90','359.00'][i],
     currencyCode:'BRL',storefrontCountryCode:'BRA',introductoryOfferAvailable:false,
+    ...(window.scenario==='usd'
+      ? {displayPrice:['$7.99','$49.99','$99.99'][i],priceAmount:['7.99','49.99','99.99'][i],currencyCode:'USD',storefrontCountryCode:'USA'}
+      : {}),
     ...(i===0 && window.scenario==='monthly-offer-changed' && window.purchaseCount===0
       ? {introductoryOfferAvailable:true,introductoryOfferEligible:true,introductoryPriceAmount:'9.90',introductoryPaymentMode:'payAsYouGo',introductoryPeriodValue:1,introductoryPeriodCount:0,introductoryPeriodUnit:'month'}
       : {})
@@ -33,7 +36,7 @@ export async function purchaseIosPlan(planId,accountId,product){
   window.purchaseCount++;
   window.purchaseQuotes.push({planId,accountId,product});
   if(window.scenario==='monthly-offer-changed' && window.purchaseCount===1)return {priceChanged:true,products:await loadIosProducts()};
-  if(['cancel','monthly-offer-changed'].includes(window.scenario))return {cancelled:true};
+  if(['cancel','monthly-offer-changed','usd'].includes(window.scenario))return {cancelled:true};
   if(window.scenario==='pending')return {pending:true};
   sessionStorage.deliveryOutstanding='yes';return {active:false,awaitingServerSync:true};
 }
@@ -94,6 +97,22 @@ try{
     assert.equal(quotes[0].product.introductoryPeriodCount,0)
     assert.ok(quotes.every(x=>x.accountId==='11111111-1111-4111-8111-111111111111'))
     assert.equal(await page.evaluate(()=>window.unlocks.includes(true)),false)
+    await open('usd')
+    const brazilPrices=['R$ 49,90','R$ 239,90','R$ 359,00']
+    assert.deepEqual(await page.locator('.subscription-cycle-option strong').allTextContents(),brazilPrices)
+    for(const [index,price] of brazilPrices.entries()){
+      await page.locator('label.subscription-cycle-option').nth(index).click()
+      assert.equal(await page.locator('.subscription-selection-heading strong').innerText(),price)
+      assert.ok((await terms.innerText()).startsWith(price))
+    }
+    assert.doesNotMatch(await page.locator('#root').innerText(),/US\$|USD|Preço consultado na App Store|Preço de referência no Brasil/)
+    await page.locator('label.subscription-cycle-option').first().click()
+    await page.screenshot({path:path.join(output,`usd-catalog-${width}-${theme}-SIMULATION.png`),fullPage:true})
+    await button().click()
+    await page.getByText('Compra cancelada. Nenhuma cobrança foi concluída.',{exact:true}).waitFor()
+    const foreignQuote=await page.evaluate(()=>window.purchaseQuotes[0].product)
+    assert.deepEqual([foreignQuote.displayPrice,foreignQuote.priceAmount,foreignQuote.currencyCode],['$7.99','7.99','USD'])
+    assert.equal(await page.evaluate(()=>window.unlocks.includes(true)),false)
     await open('unavailable')
     await page.getByRole('alert').filter({hasText:'StoreKit indisponivel'}).waitFor()
     assert.equal(await page.getByRole('radio').count(),3)
@@ -120,7 +139,7 @@ try{
     }
     await page.locator('label.subscription-cycle-option').first().click()
     assert.equal(await page.locator('.subscription-selection-heading small').count(),0)
-    assert.doesNotMatch(await page.locator('#root').innerText(),/Preço de referência no Brasil/)
+    assert.doesNotMatch(await page.locator('#root').innerText(),/Preço consultado na App Store|Preço de referência no Brasil/)
     await page.screenshot({path:path.join(output,`monthly-${width}-${theme}-SIMULATION.png`),fullPage:true})
     await button().click()
     await page.getByText('Compra cancelada. Nenhuma cobrança foi concluída.',{exact:true}).waitFor()
@@ -153,7 +172,7 @@ try{
     assert.equal(await page.evaluate(()=>window.purchaseCount),0,'Recovery must not buy again')
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     assert.deepEqual(errors,[])
-    results.push({theme,width,monthlyNoOffer:true,staleOfferReconfirmed:true,otherCyclesUnchanged:true,granted:true,cancelled:true,restored:true,pendingEventRecovery:true,restartDeliveryRecovery:true,noDuplicatePurchase:true})
+    results.push({theme,width,monthlyNoOffer:true,staleOfferReconfirmed:true,brlCatalogWithUsdQuote:true,otherCyclesUnchanged:true,granted:true,cancelled:true,restored:true,pendingEventRecovery:true,restartDeliveryRecovery:true,noDuplicatePurchase:true})
     await context.close()
   }
   fs.writeFileSync(path.join(output,'browser-results.json'),JSON.stringify({simulationOnly:true,results},null,2))

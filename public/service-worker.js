@@ -1,4 +1,4 @@
-const CACHE_NAME = 'coach-fit-pro-workout-experience-build62-20261216'
+const CACHE_NAME = 'coach-fit-pro-workout-experience-build63-20261216'
 const APP_SHELL = ['/', '/index.html', '/manifest.webmanifest', '/fit-coach-icon.svg']
 // Older Coach Fit Pro cache names predating the coach-fit-pro- prefix.
 const LEGACY_APP_CACHES = new Set(['fit-coach-app-v2'])

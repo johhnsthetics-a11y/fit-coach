@@ -66,14 +66,17 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const confirmMonthlyTermsInStore = monthlyPlan && offerNeedsConfirmation && Boolean(formattedRecurringPrice)
     const displayPrice = showIntro ? offer.price : standardPrice
     const catalogPrice = IOS_BRAZIL_PLAN_PRICE_REFERENCE[detail.planId].recurringPrice
-    // Headline must match what Apple charges in the shopper's storefront,
-    // including a Brazilian storefront whose BRL amount differs from the catalog.
-    const appleHeadline = priceConfirmed && (currencyCode !== 'BRL' || amount !== normalizeStoreKitAmount(expectedAmount))
-    const headlinePrice = appleHeadline ? standardPrice : catalogPrice
-    const headlineLabel = !priceConfirmed ? 'Preço não confirmado' : appleHeadline ? 'Preço consultado na App Store' : ''
-    // The Apple amount is already the headline whenever it differs from the
-    // catalog, so a second notice would only repeat the same price.
-    const applePriceNotice = ''
+    // Display the Brazilian catalog without relabeling a foreign purchase quote.
+    const displayBrazilianCatalog = priceConfirmed && currencyCode !== 'BRL'
+    const headlinePrice = priceConfirmed && !displayBrazilianCatalog ? standardPrice : catalogPrice
+    const introAppliedToDisplay = showIntro && !displayBrazilianCatalog
+    const renewalText = showIntro ? `Depois, ${standardPrice}/${({ mensal: 'mês', semestral: '6 meses', anual: 'ano' })[detail.planId]}` : ''
+    const summaryTerms = introAppliedToDisplay
+      ? `${offer.terms}. ${renewalText}.`
+      : `${displayBrazilianCatalog ? catalogPrice : standardPrice} — ${detail.cycleLabel}.`
+    const applePriceNotice = displayBrazilianCatalog
+      ? 'Valores para o Brasil. Confira o preço da sua loja na tela de compra da Apple.'
+      : ''
     const purchaseBlockReason = !priceConfirmed
       ? 'Este ciclo não foi carregado pela App Store. Atualize os planos antes de assinar.'
       : offerNeedsConfirmation && !confirmMonthlyTermsInStore
@@ -86,20 +89,19 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       ...detail, available: priceConfirmed, purchaseAvailable: !purchaseBlockReason,
       purchaseBlockReason, currencyCode, storefrontCountryCode, currencyMismatch: regionCurrencyMismatch,
       recurringPriceMismatch, introductoryPriceMismatch,
-      catalogPrice, catalogPriceLabel: '',
-      headlinePrice, headlineLabel, applePriceNotice,
+      catalogPrice, headlinePrice, summaryTerms, applePriceNotice,
       introEligibility: offer.eligibility,
       introStatus: offer.status,
       introductoryOfferAvailable: offer.available,
       displayPrice, standardPrice, pricePeriod: '', priceDescription,
-      renewalText: showIntro ? `Depois, ${standardPrice}/${({ mensal: 'mês', semestral: '6 meses', anual: 'ano' })[detail.planId]}` : '',
+      renewalText,
       introductoryDisplayPrice: showIntro ? offer.price : null,
       introductoryTerms: showIntro ? offer.terms : '',
-      introEligibilityNotice: confirmMonthlyTermsInStore
+      introEligibilityNotice: displayBrazilianCatalog ? '' : confirmMonthlyTermsInStore
         ? 'O valor acima é o preço de renovação. Antes de assinar, confirme o valor final e as condições na App Store.'
         : offer.available && !showIntro ? offer.eligibilityNotice : '',
       introductoryPeriod: showIntro ? offer.totalPeriod : '',
-      introAppliedToDisplay: showIntro,
+      introAppliedToDisplay,
     }
   })
 }

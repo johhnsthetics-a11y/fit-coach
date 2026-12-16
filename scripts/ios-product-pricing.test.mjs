@@ -18,34 +18,33 @@ const card = (overrides = {}, options = locale) => buildIosSubscriptionCards([{ 
 
 test('Brazil catalog remains in reais while foreign Apple purchase terms stay separate', () => {
   const products = ['mensal', 'semestral', 'anual'].map(planId => ({
-    planId, displayPrice: '$99.99', priceAmount: '99.99', currencyCode: 'USD', storefrontCountryCode: 'USA',
+    ...monthly, planId, displayPrice: '$99.99', priceAmount: '99.99', currencyCode: 'USD', storefrontCountryCode: 'USA',
   }))
   const cards = buildIosSubscriptionCards(products, locale)
-  assert.deepEqual(cards.map(plan => plan.catalogPrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
-  assert.ok(cards.every(plan => plan.catalogPriceLabel === ''))
-  assert.ok(cards.every(plan => plan.currencyCode === 'USD' && priceText(plan.displayPrice) === 'US$ 99,99'))
-  assert.ok(cards.every(plan => plan.applePriceNotice === ''))
-  assert.ok(cards.every(plan => priceText(plan.headlinePrice) === 'US$ 99,99'))
-  assert.ok(cards.every(plan => plan.headlineLabel === 'Preço consultado na App Store'))
+  assert.deepEqual(cards.map(plan => plan.headlinePrice), ['R$ 49,90', 'R$ 239,90', 'R$ 359,00'])
+  assert.deepEqual(cards.map(plan => plan.summaryTerms), ['R$ 49,90 — Renovação mensal.', 'R$ 239,90 — Renovação semestral.', 'R$ 359,00 — Renovação anual.'])
+  assert.ok(cards.every(plan => plan.currencyCode === 'USD' && priceText(plan.standardPrice) === 'US$ 99,99'))
+  assert.ok(cards.every(plan => plan.purchaseAvailable && !plan.introAppliedToDisplay))
+  assert.ok(cards.every(plan => /Valores para o Brasil/.test(plan.applePriceNotice)))
 })
 
 test('Brazilian storefront headline follows a different Apple BRL amount', () => {
   const plan = card({ displayPrice: '$43.90', priceAmount: '43.90', introductoryOfferAvailable: false, introductoryOfferEligible: false })
   assert.equal(plan.recurringPriceMismatch, true)
   assert.equal(priceText(plan.headlinePrice), 'R$ 43,90')
-  assert.equal(plan.headlineLabel, 'Preço consultado na App Store')
+  assert.equal(priceText(plan.summaryTerms), 'R$ 43,90 — Renovação mensal.')
   assert.equal(plan.catalogPrice, 'R$ 49,90')
 })
 
 test('Brazil catalog does not fabricate an Apple product or remove introductory terms', () => {
   const unavailable = buildIosSubscriptionCards([], locale)
   assert.equal(unavailable[0].catalogPrice, 'R$ 49,90')
-  assert.equal(unavailable[0].headlineLabel, 'Preço não confirmado')
+  assert.match(unavailable[0].summaryTerms, /^Preço indisponível/)
   assert.equal(unavailable[0].purchaseAvailable, false)
   const eligible = card()
   assert.equal(eligible.catalogPrice, 'R$ 49,90')
-  assert.equal(eligible.headlinePrice, 'R$ 49,90')
-  assert.equal(eligible.headlineLabel, '')
+  assert.equal(priceText(eligible.headlinePrice), 'R$ 49,90')
+  assert.equal(priceText(eligible.summaryTerms), 'R$ 9,90 pelo período inicial de 1 mês. Depois, R$ 49,90/mês.')
   assert.equal(priceText(eligible.displayPrice), 'R$ 9,90')
   assert.equal(eligible.introAppliedToDisplay, true)
   assert.equal(eligible.applePriceNotice, '')
@@ -85,7 +84,7 @@ test('If no introductory offer exists, the current Apple price remains purchasab
   assert.equal(plan.introStatus, 'unavailable')
   assert.equal(plan.purchaseAvailable, true)
   assert.equal(plan.priceDescription, 'Renovação mensal')
-  assert.equal(plan.headlineLabel, '')
+  assert.equal(priceText(plan.summaryTerms), 'R$ 49,90 — Renovação mensal.')
   assert.equal(plan.introEligibilityNotice, '')
 })
 

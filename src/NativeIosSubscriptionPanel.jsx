@@ -147,7 +147,6 @@ export default function NativeIosSubscriptionPanel({
   const pricingLocale = resolveIosPricingLocale(typeof document !== 'undefined' ? document.documentElement.lang : '')
   const cards = buildIosSubscriptionCards(products, { locale: pricingLocale })
   const selectedPlan = cards.find(plan => plan.planId === selectedPlanId) || cards[0]
-  const selectedPriceLabel = selectedPlan?.headlineLabel || selectedPlan?.catalogPriceLabel
   const accountSnapshot = snapshot.accountId === accountId ? snapshot : { status: 'loading', entitlements: [], error: '' }
   const currentPlan = getVerifiedIosSubscription(accountSnapshot.entitlements, accountId, IOS_PRODUCT_IDS, clock)
   const externalSummary = getWebSubscriptionSummary(isAppleSubscriptionProvider(subscription?.provider) ? null : subscription, { affiliate: professionalAffiliate, now: clock })
@@ -265,17 +264,16 @@ export default function NativeIosSubscriptionPanel({
           const cycle = SUBSCRIPTION_CYCLES[plan.planId]
           const className = `subscription-cycle-option${selected ? ' is-selected' : ''}${isCurrent ? ' is-current' : ''}${plan.purchaseAvailable ? '' : ' is-unavailable'}`
           const price = plan.headlinePrice || plan.catalogPrice
-          const priceLabel = plan.headlineLabel || plan.catalogPriceLabel
           if (!interactive) return <article className={className} key={plan.planId}>
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{priceLabel && <small>{priceLabel}</small>}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </article>
           return <label className={className} key={plan.planId}>
             <input type="radio" name="ios-subscription-plan" value={plan.planId} checked={selected}
               onChange={() => { setSelectedPlanId(plan.planId); setMessage(''); setPriceReviewPlanId('') }}
               disabled={Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable} />
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{priceLabel && <small>{priceLabel}</small>}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </label>
         })}
       </div>
@@ -354,8 +352,9 @@ export default function NativeIosSubscriptionPanel({
           <div className="subscription-section-title"><div><h3>Escolha seu ciclo</h3><p>Um único plano profissional, com a duração que preferir.</p></div><span className="subscription-apple-mark">App Store</span></div>
           {renderPlans()}
           <div className="subscription-selection-summary" aria-label="Resumo do plano selecionado">
-            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4>{selectedPriceLabel && <small>{selectedPriceLabel}</small>}</div><strong>{selectedPlan?.headlinePrice || selectedPlan?.catalogPrice}</strong></div>
-            <p className="subscription-selection-terms">{selectedPlan?.introAppliedToDisplay ? `${selectedPlan.introductoryTerms}. ${selectedPlan.renewalText}.` : `${selectedPlan?.displayPrice || 'Preço indisponível'} — ${selectedPlan?.priceDescription || SUBSCRIPTION_CYCLES[selectedPlan?.planId]?.charge || 'ciclo selecionado'}.`}</p>
+            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4></div><strong>{selectedPlan?.headlinePrice || selectedPlan?.catalogPrice}</strong></div>
+            <p className="subscription-selection-terms">{selectedPlan?.summaryTerms}</p>
+            {selectedPlan?.applePriceNotice && <p className="subscription-small-print">{selectedPlan.applePriceNotice}</p>}
             {selectedPlan?.introEligibilityNotice && <p className="subscription-small-print">{selectedPlan.introEligibilityNotice}</p>}
             {message && <p className="native-ios-feedback subscription-operation-message" role="status" aria-live="polite">{message}</p>}
             {!selectedPlan?.available && !loading && <p className="subscription-purchase-blocked" role="status">Este ciclo não foi carregado pela App Store. Atualize os planos antes de tentar assinar.</p>}
