@@ -26,3 +26,7 @@ export function openNativeWorkoutRestSettings() {
 export function syncNativeWorkoutRest(options) {
   return NativeWorkoutRest.syncRest(options)
 }
+
+export function syncNativeWorkoutCardio(options) {
+  return NativeWorkoutRest.syncCardio(options)
+}

@@ -148,13 +148,14 @@ import {
 import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normalizeProfessionalReferralToken } from './professionalReferral'
 import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
-import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutRest } from './nativeWorkoutRest'
+import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutCardio, syncNativeWorkoutRest } from './nativeWorkoutRest'
 import {
   CARDIO_EXERCISES,
   buildCardioHistoryLine,
   createCardioLog,
   formatCardioPrescription,
   getCardioFieldDefinitions,
+  getCardioModeByName,
   isCardioExercise,
   normalizeCardioExercise,
 } from './workoutCardio'
@@ -275,7 +276,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build63-20261216'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build64-20261216'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -10274,8 +10275,12 @@ function sanitizeWorkoutDaysForStorage(days = []) {
     guidance: day.guidance || '',
     exercises: getWorkoutExercisesArray(day.exercises).map((exercise, exerciseIndex) => {
       const safeExercise = normalizeWorkoutExerciseInput(exercise)
+      const detectedCardioMode = safeExercise.cardioMode || (safeExercise.exerciseType === 'cardio' ? 'treadmill' : getCardioModeByName(safeExercise.name))
+      const typedExercise = detectedCardioMode
+        ? normalizeCardioExercise({ ...safeExercise, exerciseType: 'cardio', cardioMode: detectedCardioMode })
+        : safeExercise
       return {
-        ...safeExercise,
+        ...typedExercise,
         id: safeExercise.id || `${normalizeText(safeExercise.name || 'exercicio')}-${exerciseIndex + 1}`,
         videoFile: undefined,
         videoFileName: '',
@@ -16328,13 +16333,33 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }))
   }
 
+  function syncNativeCardioActivity(action, cardioName = '', elapsedSeconds = 0) {
+    if (preview || !isNativeWorkoutRestAvailable()) return
+    try {
+      const safeElapsed = Math.max(0, Math.floor(Number(elapsedSeconds) || 0))
+      Promise.resolve()
+        .then(() => syncNativeWorkoutCardio({
+          action,
+          exerciseName: String(cardioName || 'Cardio').slice(0, 80),
+          startedAtMs: action === 'end' ? 0 : Date.now() - safeElapsed * 1000,
+          elapsedSeconds: safeElapsed,
+        }))
+        .catch(() => {})
+    } catch {
+      // A Live Activity e opcional: falha nao bloqueia o treino.
+    }
+  }
+
   function startOrResumeCardio() {
     setError('')
     updateCardioLog({ status: 'running', startedAt: new Date().toISOString(), completed: false })
+    syncNativeCardioActivity('start', exercise?.name, Number(currentCardioLog.elapsedSeconds) || 0)
   }
 
   function pauseCardio() {
-    updateCardioLog({ status: 'paused', elapsedSeconds: getCardioElapsed(), startedAt: '' })
+    const pausedElapsedSeconds = getCardioElapsed()
+    updateCardioLog({ status: 'paused', elapsedSeconds: pausedElapsedSeconds, startedAt: '' })
+    syncNativeCardioActivity('pause', exercise?.name, pausedElapsedSeconds)
   }
 
   function finishCardio() {
@@ -16345,6 +16370,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }
     setError('')
     updateCardioLog({ status: 'completed', completed: true, elapsedSeconds, startedAt: '' })
+    syncNativeCardioActivity('end', exercise?.name, elapsedSeconds)
     if (preview) onPreviewStageChange?.('exercise-complete')
   }
 
