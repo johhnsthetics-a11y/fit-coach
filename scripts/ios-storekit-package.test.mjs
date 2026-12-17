@@ -10,14 +10,16 @@ const productIds = [
   'br.com.coachfitpro.ios.profissional.anual',
 ]
 
-test('iOS workflow and native project default to version 1.0.1 build 64', () => {
+test('iOS workflow archives build 64 as version 1.0.2 on a standard Intel runner', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   const project = read('ios/App/App.xcodeproj/project.pbxproj')
   assert.match(workflow, /build_number:[\s\S]*?default: "64"/)
   assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '64' \}\}/)
   assert.match(workflow, /IOS_BUILD >= 64/)
-  assert.match(workflow, /version:[\s\S]*?default: "1\.0\.1"/)
-  assert.match(workflow, /IOS_VERSION: \$\{\{ inputs\.version \|\| '1\.0\.1' \}\}/)
+  assert.match(workflow, /runs-on:\s*macos-26-intel/)
+  assert.match(workflow, /version:[\s\S]*?default: "1\.0\.2"/)
+  assert.match(workflow, /IOS_VERSION: \$\{\{ inputs\.version \|\| '1\.0\.2' \}\}/)
+  assert.match(workflow, /MARKETING_VERSION="\$IOS_VERSION"/)
   assert.deepEqual([...project.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((match) => match[1]), Array(4).fill('1.0.1'))
   const buildNumbers = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => Number(match[1]))
   assert.equal(buildNumbers.length, 4)
