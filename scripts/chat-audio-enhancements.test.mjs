@@ -150,7 +150,7 @@ test('apagar mensagem usa soft delete visível para os dois lados', () => {
   assert.doesNotMatch(apiSource, /export async function deleteRemoteMessage[\s\S]*?method:\s*'DELETE'/)
   assert.match(appSource, /message\.deletedAt/)
   assert.match(appSource, /Mensagem apagada/)
-  assert.match(appSource, /if \(!canManage \|\| !message\?\.id \|\| message\.deletedAt\) return null/)
+  assert.match(appSource, /if \(\(!canManage && !canDelete\) \|\| !message\?\.id \|\| message\.deletedAt\) return null/)
 })
 
 test('preview React de audio não recebe segundo player decorado', () => {

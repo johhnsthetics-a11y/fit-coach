@@ -13,7 +13,8 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "restorePurchases", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getEntitlements", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPendingTransactions", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "finishTransaction", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "finishTransaction", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestReview", returnType: CAPPluginReturnPromise)
     ]
 
     private var transactionUpdates: Task<Void, Never>?
@@ -334,6 +335,32 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
             if expectedValue != currentValue { return true }
         }
         return false
+    }
+
+    // Build 66: App Store review prompt from the in-app menu.
+    @objc func requestReview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let scene = self?.currentWindowScene() else {
+                call.resolve(["shown": false])
+                return
+            }
+            if #available(iOS 16.4, *) {
+                Task { @MainActor in
+                    StoreKit.AppStore.requestReview(in: scene)
+                    call.resolve(["shown": true])
+                }
+            } else {
+                SKStoreReviewController.requestReview(in: scene)
+                call.resolve(["shown": true])
+            }
+        }
+    }
+
+    private func currentWindowScene() -> UIWindowScene? {
+        if let scene = self.bridge?.viewController?.view.window?.windowScene { return scene }
+        return UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
     }
 
     private func hasActiveCoachFitSubscriptionLinkedToAnotherAccount(_ accountToken: UUID) async -> Bool {

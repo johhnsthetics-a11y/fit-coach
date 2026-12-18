@@ -264,16 +264,17 @@ export default function NativeIosSubscriptionPanel({
           const cycle = SUBSCRIPTION_CYCLES[plan.planId]
           const className = `subscription-cycle-option${selected ? ' is-selected' : ''}${isCurrent ? ' is-current' : ''}${plan.purchaseAvailable ? '' : ' is-unavailable'}`
           const price = plan.headlinePrice || plan.catalogPrice
+          const trial = plan.trialBadge ? <span className="subscription-cycle-trial">{plan.trialBadge}</span> : null
           if (!interactive) return <article className={className} key={plan.planId}>
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small>{trial}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </article>
           return <label className={className} key={plan.planId}>
             <input type="radio" name="ios-subscription-plan" value={plan.planId} checked={selected}
               onChange={() => { setSelectedPlanId(plan.planId); setMessage(''); setPriceReviewPlanId('') }}
               disabled={Boolean(processing) || Boolean(pendingPlanId) || !plan.purchaseAvailable} />
             <span className="subscription-cycle-title">{plan.title}</span><strong>{price}</strong>
-            <small>{cycle.cycle}</small>{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
+            <small>{cycle.cycle}</small>{trial}{isCurrent && <span className="subscription-cycle-current">Seu plano atual</span>}
           </label>
         })}
       </div>
@@ -349,10 +350,10 @@ export default function NativeIosSubscriptionPanel({
         </details>
       ) : (
         <section className="subscription-plan-section" aria-label="Escolher plano">
-          <div className="subscription-section-title"><div><h3>Escolha seu ciclo</h3><p>Um único plano profissional, com a duração que preferir.</p></div><span className="subscription-apple-mark">App Store</span></div>
+          <div className="subscription-section-title"><div><h3>Escolha seu ciclo</h3><p>Um único plano profissional, com a duração que preferir.</p>{cards.every(card => card.trialBadge) && <p className="subscription-trial-promo">{cards[0].trialBadge} em todos os planos</p>}</div><span className="subscription-apple-mark">App Store</span></div>
           {renderPlans()}
           <div className="subscription-selection-summary" aria-label="Resumo do plano selecionado">
-            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}</h4></div><strong>{selectedPlan?.headlinePrice || selectedPlan?.catalogPrice}</strong></div>
+            <div className="subscription-selection-heading"><div><span className="native-ios-eyebrow">Resumo do plano</span><h4>{selectedPlan?.title || 'Plano mensal'}{selectedPlan?.trialBadge ? <span className="subscription-trial-pill">{selectedPlan.trialBadge}</span> : null}</h4></div><strong>{selectedPlan?.headlinePrice || selectedPlan?.catalogPrice}</strong></div>
             <p className="subscription-selection-terms">{selectedPlan?.summaryTerms}</p>
             {selectedPlan?.applePriceNotice && <p className="subscription-small-print">{selectedPlan.applePriceNotice}</p>}
             {selectedPlan?.introEligibilityNotice && <p className="subscription-small-print">{selectedPlan.introEligibilityNotice}</p>}

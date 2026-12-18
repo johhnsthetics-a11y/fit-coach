@@ -31,7 +31,9 @@ export function getIosIntroOffer(product, options = {}) {
   const complete = Boolean(price && period && totalPeriod && modes.has(paymentMode))
   const eligibilityNotice = eligibility === 'eligible' ? ''
     : eligibility === 'ineligible'
-      ? 'Esta Apple ID não é elegível ao preço introdutório. A App Store mostrará o preço mensal aplicável antes da compra.'
+      ? paymentMode === 'freeTrial'
+        ? 'Esta Apple ID já usou o teste gratuito. A App Store mostrará o preço do plano antes da compra.'
+        : 'Esta Apple ID não é elegível ao preço introdutório. A App Store mostrará o preço mensal aplicável antes da compra.'
       : 'A App Store ainda não confirmou a elegibilidade. O preço introdutório só será exibido depois dessa confirmação.'
   let terms = ''
   if (complete) {

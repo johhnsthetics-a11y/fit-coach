@@ -37,12 +37,12 @@ on:
         description: "Versao iOS (ex.: 1.0 ou 1.1)"
         type: string
         required: true
-        default: "1.0.2"
+        default: "1.0.3"
       build_number:
-        description: "Build INEDITO para esta versao (ex.: 65)"
+        description: "Build INEDITO para esta versao (ex.: 66)"
         type: string
         required: true
-        default: "65"
+        default: "66"
 
 permissions:
   contents: read
@@ -59,8 +59,8 @@ jobs:
     env:
       APP_ID: br.com.coachfitpro.ios
       REST_EXTENSION_ID: br.com.coachfitpro.ios.restactivity
-      IOS_VERSION: ${{ inputs.version || '1.0.2' }}
-      IOS_BUILD: ${{ inputs.build_number || '65' }}
+      IOS_VERSION: ${{ inputs.version || '1.0.3' }}
+      IOS_BUILD: ${{ inputs.build_number || '66' }}
 
     steps:
       - name: Checkout
@@ -109,7 +109,7 @@ jobs:
           }
           [[ "$IOS_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::Versao iOS invalida"; exit 1; }
           [[ "$IOS_BUILD" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Numero do build invalido"; exit 1; }
-          (( IOS_BUILD >= 65 )) || { echo "::error::Use um numero de build inedito (65 ou maior)."; exit 1; }
+          (( IOS_BUILD >= 66 )) || { echo "::error::Use um numero de build inedito (66 ou maior)."; exit 1; }
           echo "macOS runner: $(sw_vers -productVersion)"
           xcodebuild -version
 

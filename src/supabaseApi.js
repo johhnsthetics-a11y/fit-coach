@@ -2238,6 +2238,24 @@ export async function deleteRemoteStudentMessage(inviteCode, messageId) {
   return hydrateMessageRow(saved, { inviteCode })
 }
 
+// Coach deletes any message of a conversation that belongs to them, including
+// students that were unlinked or transferred later (build 66).
+export async function deleteRemoteConversationMessage(messageId) {
+  if (!isUuid(messageId)) throw new Error('Mensagem inválida.')
+  const result = await rpcRequest('coach_delete_student_message', { p_message_id: messageId })
+  const saved = Array.isArray(result) ? result[0] : result
+  if (!saved?.id) throw new Error('Mensagem não encontrada ou sem permissão para apagar.')
+  return hydrateMessageRow(saved)
+}
+
+export async function deleteRemoteConversation(studentId) {
+  if (!isUuid(studentId)) throw new Error('Aluno inválido para apagar a conversa.')
+  const result = await rpcRequest('coach_delete_student_conversation', { p_student_id: studentId })
+  const raw = Array.isArray(result) ? result[0] : result
+  const deletedCount = Number(raw?.coach_delete_student_conversation ?? raw) || 0
+  return { deletedCount, deletedAt: new Date().toISOString() }
+}
+
 export async function saveRemoteMessage(message) {
   // Avoid orphaned media while blocked; SQL and the upload Edge Function
   // independently enforce this even for requests made outside the app.

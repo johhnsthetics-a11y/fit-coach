@@ -45,14 +45,17 @@ test('o guia lista apenas funções navegáveis na mesma conta', () => {
   }
   assert.ok(appSource.includes("id: 'guia'"), 'o guia precisa ser um item de navegação, não uma rota secreta')
   assert.ok(appSource.includes("activeView === 'guia'"), 'o guia precisa ser renderizado como tela')
-  assert.ok(appSource.includes("'guia'].includes(view)"), 'o guia não pode ficar bloqueado por assinatura')
+  const unlockedViews = appSource.match(/const isProfessionalViewLocked = useCallback\(\(view\) => \(\s*!\[([^\]]+)\]\.includes\(view\)/)?.[1] ?? ''
+  assert.match(unlockedViews, /(?:^|,\s*)'guia'(?:,|$)/, 'o guia não pode ficar bloqueado por assinatura')
 })
 
 test('a assinatura continua sendo tratada dentro do app', () => {
   assert.ok(appSource.includes("if (nativeIosApp) {"), 'o iOS deve continuar usando o painel nativo da App Store')
   assert.ok(appSource.includes('Restaurar compras'), 'a restauração de compras precisa continuar disponível')
   assert.ok(appSource.includes('Termos de uso') && guideSource.includes('Termos de uso'), 'termos e privacidade precisam estar acessíveis')
-  assert.ok(!appSource.includes('reviewer') && !appSource.includes('appReview'), 'o app não pode detectar o revisor')
+  // The public App Store rating prompt is unrelated to App Review detection.
+  const sourceWithoutRatingNames = appSource.replace("from './appReview.js'", '').replace(/\bappReviewState\b/g, '')
+  assert.doesNotMatch(sourceWithoutRatingNames, /reviewer|appReview/, 'o app não pode detectar o revisor')
 })
 
 test('rotas internas continuam fora do binário iOS', () => {

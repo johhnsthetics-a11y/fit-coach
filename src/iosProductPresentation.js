@@ -56,6 +56,8 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const validAppleIntro = Boolean(priceConfirmed && offer.price && introAmount
       && (offer.paymentMode === 'freeTrial' ? Number(introAmount) === 0 : Number(introAmount) > 0))
     const showIntro = offer.showIntro && validAppleIntro
+    const freeTrialOffer = offer.available && offer.complete && offer.paymentMode === 'freeTrial'
+    const trialBadge = freeTrialOffer && offer.eligibility !== 'ineligible' ? `${offer.totalPeriod} grátis` : ''
     const offerNeedsConfirmation = offer.available
       && (offer.eligibility === 'unknown'
         || (offer.eligibility === 'eligible' && !showIntro))
@@ -63,7 +65,8 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const standardPrice = priceConfirmed ? formattedRecurringPrice : 'Preço indisponível'
     // Incomplete offer metadata must not bury a valid monthly renewal quote.
     // StoreKit still compares the original terms and confirms the final charge.
-    const confirmMonthlyTermsInStore = monthlyPlan && offerNeedsConfirmation && Boolean(formattedRecurringPrice)
+    // Free trials charge nothing upfront, so every cycle (like the monthly plan) stays purchasable.
+    const confirmMonthlyTermsInStore = (monthlyPlan || freeTrialOffer) && offerNeedsConfirmation && Boolean(formattedRecurringPrice)
     const displayPrice = showIntro ? offer.price : standardPrice
     const catalogPrice = IOS_BRAZIL_PLAN_PRICE_REFERENCE[detail.planId].recurringPrice
     // Display the Brazilian catalog without relabeling a foreign purchase quote.
@@ -102,6 +105,7 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
         : offer.available && !showIntro ? offer.eligibilityNotice : '',
       introductoryPeriod: showIntro ? offer.totalPeriod : '',
       introAppliedToDisplay,
+      freeTrialOffer, trialBadge,
     }
   })
 }

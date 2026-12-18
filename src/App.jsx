@@ -55,6 +55,8 @@ import {
   generateRemoteStudentCredentials,
   deleteRemoteCoachAccount,
   deleteRemoteStudentAccount,
+  deleteRemoteConversation,
+  deleteRemoteConversationMessage,
   deleteRemoteStudent,
   declineRemoteProfessionalTeamInvite,
   fetchRemoteExerciseMedia,
@@ -144,7 +146,11 @@ import {
   addChatPushActionListener,
   consumePendingChatPushAction,
   storePendingChatPushAction,
+  syncChatPushRegistration,
 } from './chat/chatPushNotifications'
+import { getXpEligibleWorkoutLogs } from './studentRewardLedger.js'
+import { buildPlanExpiryAlerts, buildProfessionalAppPlanNotice, buildStudentPlanExpiryNotice } from './planExpiryAlerts.js'
+import { isAppStoreReviewAvailable, requestAppStoreReview } from './appReview.js'
 import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normalizeProfessionalReferralToken } from './professionalReferral'
 import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
@@ -276,7 +282,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build65-20261217'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build66-20261218'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -732,13 +738,14 @@ const navItems = [
   { id: 'configuracoes', label: 'Gerenciamento', icon: 'settings', tone: 'slate' },
   { id: 'assinatura', label: 'Minha assinatura', icon: 'credit', tone: 'indigo' },
   { id: 'guia', label: 'Guia do app', icon: 'lightbulb', tone: 'teal' },
+  { id: 'avaliar', label: 'Avaliar o app', icon: 'star', tone: 'yellow' },
 ]
 
 const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
 const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia'])
+const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
   const allowedTabs = professionalType === 'nutritionist' ? patientPortalTabIds : studentPortalTabIds
@@ -2124,18 +2131,32 @@ function AppContent() {
       professionalType: nutritionistUser ? 'nutritionist' : 'trainer',
     }
   }, [data.students, nutritionistUser])
+  const coachAppPlanNotice = useMemo(() => buildProfessionalAppPlanNotice({
+    expiresAt: data.coachSubscription?.currentPeriodEndsAt || '',
+    active: isCoachSubscriptionActive(data.coachSubscription),
+    provider: data.coachSubscription?.provider || '',
+    affiliate: Boolean(data.professionalAffiliate),
+  }), [data.coachSubscription?.currentPeriodEndsAt, data.coachSubscription?.provider, data.professionalAffiliate])
   const smartAlerts = useMemo(
-    () => buildSmartAlerts(
-      data.students,
-      data.checkins,
-      data.workouts ?? [],
-      data.nutritionPlans ?? [],
-      data.appointments ?? [],
-      data.invoices ?? [],
-      data.assessments ?? [],
-      { nutritionist: nutritionistUser },
-    ),
-    [data.students, data.checkins, data.workouts, data.nutritionPlans, data.appointments, data.invoices, data.assessments, nutritionistUser],
+    () => [
+      ...(coachAppPlanNotice ? [coachAppPlanNotice] : []),
+      ...buildSmartAlerts(
+        data.students,
+        data.checkins,
+        data.workouts ?? [],
+        data.nutritionPlans ?? [],
+        data.appointments ?? [],
+        data.invoices ?? [],
+        data.assessments ?? [],
+        { nutritionist: nutritionistUser },
+      ),
+      ...buildPlanExpiryAlerts({
+        students: data.students,
+        invoices: data.invoices ?? [],
+        professionalLabel: nutritionistUser ? 'paciente' : 'aluno',
+      }),
+    ],
+    [data.students, data.checkins, data.workouts, data.nutritionPlans, data.appointments, data.invoices, data.assessments, nutritionistUser, coachAppPlanNotice],
   )
   const priorityDashboard = useMemo(
     () => buildPriorityDashboard({
@@ -2157,6 +2178,13 @@ function AppContent() {
     && !(isNativeIosApp() && isAppleSubscriptionProvider(data.coachSubscription?.provider))
   const professionalAffiliate = Boolean(data.professionalAffiliate)
   const studentAuthSession = data.session?.user?.accountType === 'student'
+  useEffect(() => {
+    if (!supabaseEnabled || !data.user?.id || studentAuthSession) return undefined
+    const timer = window.setTimeout(() => {
+      syncChatPushRegistration({ actorType: 'coach', studentId: '', inviteCode: '' }).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [data.user?.id, studentAuthSession])
   const professionalAccessActive = coachSubscriptionActive || professionalAffiliate || nativeIosEntitlement
   const activeCoachId = data.session?.user?.id || data.user?.id
   const shouldLockCoachTools = Boolean(data.user && supabaseEnabled && !professionalAccessActive && !masterAdmin)
@@ -2382,7 +2410,7 @@ function AppContent() {
     delegatedEntries: nutritionistUser ? delegatedNutritionEntries : delegatedWorkoutEntries,
   }), [activeTeamMember, delegatedNutritionEntries, delegatedWorkoutEntries, nutritionistUser, pendingTeamInvite, shouldLockCoachTools])
   const isProfessionalViewLocked = useCallback((view) => (
-    !['assinatura', 'configuracoes', 'guia'].includes(view) && !(__WEB_ADMIN__ && view === 'admin-master') && !canOpenProfessionalView(view)
+    !['assinatura', 'configuracoes', 'guia', 'avaliar'].includes(view) && !(__WEB_ADMIN__ && view === 'admin-master') && !canOpenProfessionalView(view)
   ), [canOpenProfessionalView])
   const delegatedNutritionStudentIds = new Set(delegatedNutritionEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
   const delegatedWorkoutStudentIds = new Set(delegatedWorkoutEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
@@ -4855,6 +4883,31 @@ function AppContent() {
     return savedMessage
   }
 
+  async function clearStudentConversation(studentId) {
+    if (!studentId) throw new Error('Aluno inválido para apagar a conversa.')
+    let deletedAt = new Date().toISOString()
+    if (supabaseEnabled) {
+      try {
+        const result = await deleteRemoteConversation(studentId)
+        deletedAt = result?.deletedAt || deletedAt
+        setRemoteStatus('Conversa apagada')
+        setRemoteError('')
+      } catch (error) {
+        handleRemoteError(error, 'Erro ao apagar conversa')
+        throw error
+      }
+    }
+    setData((current) => ({
+      ...current,
+      messages: (current.messages ?? []).map((item) => (
+        String(item.studentId) === String(studentId) && !item.deletedAt
+          ? { ...item, body: 'Mensagem apagada', attachmentUrl: '', attachmentType: '', attachmentName: '', deletedAt }
+          : item
+      )),
+    }))
+    return deletedAt
+  }
+
   async function editMessage(message, nextBody) {
     const body = String(nextBody || '').trim()
     if (!message?.id || !body) throw new Error('Digite uma mensagem válida.')
@@ -4898,8 +4951,11 @@ function AppContent() {
 
     if (supabaseEnabled) {
       try {
+        const studentInviteCode = studentAccess?.invite?.code || ''
         deletedMessage = message.sender === 'student'
-          ? await deleteRemoteStudentMessage(studentAccess?.invite?.code || '', message.id)
+          ? studentInviteCode
+            ? await deleteRemoteStudentMessage(studentInviteCode, message.id)
+            : await deleteRemoteConversationMessage(message.id)
           : await deleteRemoteMessage(message.id)
         setRemoteStatus('')
         setRemoteError('')
@@ -5859,6 +5915,7 @@ function AppContent() {
                 onSendMessage={sendMessage}
                 onEditMessage={editMessage}
                 onDeleteMessage={deleteMessage}
+                onClearConversation={clearStudentConversation}
                 onMarkRead={markStudentMessagesRead}
                 onRefreshMessages={refreshCoachConversation}
                 chatSyncError={chatSyncError}
@@ -5886,6 +5943,9 @@ function AppContent() {
                 onRemoteError={setRemoteError}
                 canGenerateInvite
               />
+            )}
+            {activeView === 'avaliar' && (
+              <AppStoreReviewPanel onBack={() => setActiveViewSafely('visao')} />
             )}
             {activeView === 'guia' && (
               <FeatureGuide
@@ -20101,7 +20161,7 @@ function StudentPortalPreview({
   )
 }
 
-function MessageActions({ message, canManage = false, onEdit, onDelete }) {
+function MessageActions({ message, canManage = false, canDelete = false, onEdit, onDelete }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(message?.body || '')
   const [busy, setBusy] = useState(false)
@@ -20113,7 +20173,7 @@ function MessageActions({ message, canManage = false, onEdit, onDelete }) {
     setActionError('')
   }, [message?.id, message?.body])
 
-  if (!canManage || !message?.id || message.deletedAt) return null
+  if ((!canManage && !canDelete) || !message?.id || message.deletedAt) return null
 
   async function saveEdit() {
     const nextBody = value.trim()
@@ -20154,8 +20214,8 @@ function MessageActions({ message, canManage = false, onEdit, onDelete }) {
         </div>
       ) : (
         <div className="flex items-center gap-3 text-xs">
-          <button type="button" disabled={busy} onClick={() => setEditing(true)} className="font-black text-blue-200 disabled:opacity-50">Editar</button>
-          <button type="button" disabled={busy} onClick={removeMessage} className="font-black text-rose-200 disabled:opacity-50">Apagar</button>
+          {canManage ? <button type="button" disabled={busy} onClick={() => setEditing(true)} className="font-black text-blue-200 disabled:opacity-50">Editar</button> : null}
+          {canManage || canDelete ? <button type="button" disabled={busy} onClick={removeMessage} className="font-black text-rose-200 disabled:opacity-50">Apagar</button> : null}
         </div>
       )}
       {actionError ? <p className="mt-2 text-xs font-bold text-rose-200">{actionError}</p> : null}
@@ -20891,6 +20951,19 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [workoutClock, setWorkoutClock] = useState(Date.now())
   const [installPrompt, setInstallPrompt] = useState(null)
   const [appInstalled, setAppInstalled] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  const [appReviewState, setAppReviewState] = useState('idle')
+  useEffect(() => {
+    if (!supabaseEnabled || !student?.id) return undefined
+    const timer = window.setTimeout(() => {
+      syncChatPushRegistration({ actorType: 'student', studentId: student.id, inviteCode: inviteCode || '' }).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [student?.id, inviteCode])
+  async function openAppStoreReview() {
+    setAppReviewState('loading')
+    const result = await requestAppStoreReview()
+    setAppReviewState(result.ok ? 'shown' : result.reason === 'unsupported' ? 'unsupported' : 'error')
+  }
   const [workoutStartNotified, setWorkoutStartNotified] = useState(false)
   const [feedbackPrompt, setFeedbackPrompt] = useState(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
@@ -21057,6 +21130,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     .slice()
     .sort((a, b) => new Date(b.dueDate) - new Date(a.dueDate))
   const nextWorkout = patientMode ? null : selectedStudentWorkout
+  const planExpiryNotice = buildStudentPlanExpiryNotice({
+    pendingInvoices: studentInvoices
+      .map((invoice) => ({ ...invoice, status: getInvoiceStatus(invoice) }))
+      .filter((invoice) => ['Pendente', 'Atrasado'].includes(invoice.status)),
+    professionalLabel: getProfessionalBillingLabel(professionalType),
+  })
   const nextAppointment = studentAppointments[0]
   const temporaryAccessOpen = Boolean(student?.accessOverrideUntil && new Date(student.accessOverrideUntil).getTime() > Date.now())
   const financialAccessOpen = typeof serverFinancialAccessOpen === 'boolean'
@@ -21438,6 +21517,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         <StudentHomeDashboard
           student={student}
           patientMode={patientMode}
+          planNotice={planExpiryNotice}
           workoutLogs={studentWorkoutLogs}
           weekProgress={weekProgress}
           completedThisWeek={completedThisWeek}
@@ -21751,6 +21831,19 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
                 )
               })}
             </div>
+            <div className="mt-4 rounded-md border border-white/10 bg-white/[0.025] p-3">
+              <p className="text-xs font-black uppercase text-zinc-400">Gostando do app?</p>
+              {isAppStoreReviewAvailable() ? (
+                <button type="button" disabled={appReviewState === 'loading'} onClick={openAppStoreReview} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md bg-amber-300 px-3 py-2.5 text-xs font-black text-zinc-950 disabled:opacity-60">
+                  <NavIcon name="star" className="h-4 w-4" /> {appReviewState === 'loading' ? 'Abrindo...' : 'Avaliar o app na App Store'}
+                </button>
+              ) : (
+                <p className="mt-2 text-xs leading-5 text-zinc-400">Abra o Coach Fit Pro no iPhone para avaliar na App Store.</p>
+              )}
+              {appReviewState === 'shown' ? <p role="status" className="mt-2 text-xs font-bold text-emerald-200">Obrigado! A janela de avaliação foi aberta.</p> : null}
+              {appReviewState === 'unsupported' ? <p role="status" className="mt-2 text-xs font-bold text-zinc-300">A avaliação está disponível no app para iPhone.</p> : null}
+              {appReviewState === 'error' ? <p role="alert" className="mt-2 text-xs font-bold text-rose-200">Não foi possível abrir a avaliação agora. Tente novamente.</p> : null}
+            </div>
             {!appInstalled ? (
               <div className="mt-4 rounded-md border border-blue-300/20 bg-blue-400/10 p-3">
                 <p className="text-xs font-black uppercase text-blue-200">Acesso rápido</p>
@@ -21950,7 +22043,7 @@ function StudentProgressCharts({ assessments = [], nutritionPlan = null }) {
   )
 }
 
-function StudentHomeDashboard({ student, patientMode = false, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
+function StudentHomeDashboard({ student, patientMode = false, planNotice = null, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
   const firstName = String(student?.name || (patientMode ? 'paciente' : 'aluno')).split(' ')[0]
   const waterPercent = Math.min(100, Math.round((Number(waterMl || 0) / Math.max(1, Number(waterGoalMl || 2500))) * 100))
   const weeklyPercent = Math.min(100, Math.round((completedThisWeek / Math.max(1, weeklyTarget)) * 100))
@@ -21970,6 +22063,13 @@ function StudentHomeDashboard({ student, patientMode = false, workoutLogs = [], 
   return (
     <StudentAppSection title={'Olá, ' + firstName} action={patientMode ? 'Acompanhamento' : 'Seu plano'} className="student-home-app-section">
       <div className="student-home-dashboard-v2">
+        {planNotice ? (
+          <section role="status" aria-label="Vencimento do plano" className={'student-plan-expiry-v1 rounded-2xl border p-4 ' + (planNotice.tone === 'rose' ? 'border-rose-300/30 bg-rose-400/10' : 'border-amber-300/30 bg-amber-300/10')}>
+            <p className={'text-xs font-black uppercase tracking-wide ' + (planNotice.tone === 'rose' ? 'text-rose-100' : 'text-amber-100')}>{planNotice.title}</p>
+            <p className="mt-1 text-sm leading-5 text-zinc-100">{planNotice.body}</p>
+            <button type="button" onClick={() => onOpenTab('pagamentos')} className="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-black text-zinc-950">Abrir fatura</button>
+          </section>
+        ) : null}
         {priorityQuestionnaire ? (
           <section className={'student-home-priority-v2 ' + (priorityIsAnamnesis && priorityIsRequired ? 'student-anamnesis-priority-card' : '')} aria-label="Questionário pendente">
             <div className="student-home-priority-copy-v2">
@@ -22165,14 +22265,13 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
     return { week: day.toISOString().slice(0, 10), month: dayKey.slice(0, 7) }
   }
   const belongsToStudent = (record) => record && studentId != null && String(record.studentId ?? record.student_id) === String(studentId)
-  const logs = (patientMode ? [] : (Array.isArray(workoutLogs) ? workoutLogs : [])).filter((log) => belongsToStudent(log) && !log?.endedEarly)
-    .slice().sort((a, b) => new Date(a.completedAt ?? a.completed_at) - new Date(b.completedAt ?? b.completed_at))
+  // One XP per completion AND one per workout per day (studentRewardLedger):
+  // the same workout done twice on the same day counts once.
+  const logs = getXpEligibleWorkoutLogs(patientMode ? [] : workoutLogs, studentId)
   for (const log of logs) {
     const at = log.completedAt ?? log.completed_at
     const date = new Date(at)
-    if (!at || !Number.isFinite(date.getTime()) || !log.id) continue
-    const token = log.completionToken || String(log.notes || '').match(/\[coachfitpro-completion:([^\]]+)\]/)?.[1]
-    const id = `workout:${studentId}:${token || log.id}`
+    const id = log.completionId
     if (seen.has(id)) continue
     seen.add(id)
     history.push({ id, kind: 'workout', label: log.title || 'Treino concluído', at, xp: 80 })
@@ -27120,7 +27219,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
   )
 }
 
-function Messages({ students = [], messages = [], selectedStudent: selectedStudentFromDashboard, professionalType = 'trainer', onSendMessage, onEditMessage, onDeleteMessage, onMarkRead, onRefreshMessages, chatSyncError = '' }) {
+function Messages({ students = [], messages = [], selectedStudent: selectedStudentFromDashboard, professionalType = 'trainer', onSendMessage, onEditMessage, onDeleteMessage, onClearConversation, onMarkRead, onRefreshMessages, chatSyncError = '' }) {
   const [selectedStudentId, setSelectedStudentId] = useState(selectedStudentFromDashboard?.id ?? students[0]?.id ?? '')
   const [mobileConversationOpen, setMobileConversationOpen] = useState(false)
   const [syncError, setSyncError] = useState('')
@@ -27188,6 +27287,7 @@ function Messages({ students = [], messages = [], selectedStudent: selectedStude
     <MessageActions
       message={message}
       canManage={message.sender === 'coach'}
+      canDelete
       onEdit={onEditMessage}
       onDelete={onDeleteMessage}
     />
@@ -27222,6 +27322,7 @@ function Messages({ students = [], messages = [], selectedStudent: selectedStude
           onRetryMessage={retryMessage}
           onBack={() => setMobileConversationOpen(false)}
           onRefresh={refreshConversation}
+          onClearConversation={onClearConversation}
           buildPayload={buildPayload}
           renderActions={renderActions}
           Icon={NavIcon}
@@ -27593,6 +27694,37 @@ function getNavToneClasses(tone) {
   return navToneClasses[tone] || navToneClasses.emerald
 }
 
+function AppStoreReviewPanel({ onBack }) {
+  const [state, setState] = useState('idle')
+  const native = isAppStoreReviewAvailable()
+  async function openReview() {
+    setState('loading')
+    const result = await requestAppStoreReview()
+    setState(result.ok ? 'shown' : result.reason === 'unsupported' ? 'unsupported' : 'error')
+  }
+  return (
+    <Panel title="Avaliar o app" action="App Store">
+      <div className="grid gap-4 rounded-lg border border-white/10 bg-white/[0.025] p-5">
+        <div>
+          <p className="text-lg font-black text-white">Gostando do Coach Fit Pro?</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-300">Sua avaliação na App Store ajuda outros profissionais a encontrar o app.</p>
+        </div>
+        {native ? (
+          <button type="button" disabled={state === 'loading'} onClick={openReview} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-amber-300 px-4 py-3 text-sm font-black text-zinc-950 disabled:opacity-60">
+            <NavIcon name="star" className="h-4 w-4" /> {state === 'loading' ? 'Abrindo...' : 'Avaliar na App Store'}
+          </button>
+        ) : (
+          <p className="text-sm font-bold text-zinc-300">Abra o Coach Fit Pro no iPhone para avaliar na App Store.</p>
+        )}
+        {state === 'shown' ? <p role="status" className="text-sm font-bold text-emerald-200">Obrigado! A janela de avaliação da App Store foi aberta.</p> : null}
+        {state === 'unsupported' ? <p role="status" className="text-sm font-bold text-zinc-300">A avaliação está disponível no app para iPhone.</p> : null}
+        {state === 'error' ? <p role="alert" className="text-sm font-bold text-rose-200">Não foi possível abrir a avaliação agora. Tente novamente.</p> : null}
+        <button type="button" onClick={onBack} className="justify-self-start rounded-md border border-white/15 px-4 py-2 text-sm font-black text-zinc-200">Voltar</button>
+      </div>
+    </Panel>
+  )
+}
+
 function NavIcon({ name, className = '' }) {
   const common = {
     fill: 'none',
@@ -27630,6 +27762,7 @@ function NavIcon({ name, className = '' }) {
     eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
     download: <><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></>,
     star: <><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z" /></>,
+    trash: <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></>,
     shield: <><path d="M12 3 19 6v5c0 5-3.2 8.4-7 10-3.8-1.6-7-5-7-10V6l7-3Z" /><path d="m9 12 2 2 4-5" /></>,
     check: <><path d="m20 6-11 11-5-5" /></>,
     activity: <><path d="M22 12h-4l-3 8-6-16-3 8H2" /></>,
