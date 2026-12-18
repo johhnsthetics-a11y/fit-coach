@@ -66,32 +66,93 @@ private struct RestLockScreenView: View {
     }
 }
 
+private func cardioElapsedText(_ state: CoachFitWorkoutRestAttributes.ContentState) -> Text {
+    if state.isPaused {
+        let seconds = max(0, state.cardioPausedSeconds)
+        return Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
+    }
+    return Text(
+        timerInterval: state.cardioStartedAt...Date.distantFuture,
+        countsDown: false,
+        showsHours: true
+    )
+}
+
+private struct CardioLockScreenView: View {
+    let context: ActivityViewContext<CoachFitWorkoutRestAttributes>
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Label("CARDIO", systemImage: "figure.walk")
+                    .font(.caption.weight(.bold))
+                    .tracking(1.2)
+                    .foregroundStyle(CoachFitRestPalette.accent)
+                Text(context.state.exerciseName.isEmpty ? "Cardio" : context.state.exerciseName)
+                    .font(.headline.weight(.semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                Text(context.state.isPaused ? "Cardio pausado" : "Cardio em andamento")
+                    .font(.subheadline)
+                    .foregroundStyle(CoachFitRestPalette.secondary)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 3) {
+                cardioElapsedText(context.state)
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(CoachFitRestPalette.accent)
+                    .accessibilityLabel("Tempo de cardio")
+                Text(context.state.isPaused ? "PAUSADO" : "DECORRIDO")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1)
+                    .foregroundStyle(CoachFitRestPalette.secondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+}
+
 struct CoachFitWorkoutRestLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CoachFitWorkoutRestAttributes.self) { context in
-            RestLockScreenView(context: context)
-                .activityBackgroundTint(CoachFitRestPalette.background)
-                .activitySystemActionForegroundColor(CoachFitRestPalette.accent)
+            if context.state.isCardio {
+                CardioLockScreenView(context: context)
+                    .activityBackgroundTint(CoachFitRestPalette.background)
+                    .activitySystemActionForegroundColor(CoachFitRestPalette.accent)
+            } else {
+                RestLockScreenView(context: context)
+                    .activityBackgroundTint(CoachFitRestPalette.background)
+                    .activitySystemActionForegroundColor(CoachFitRestPalette.accent)
+            }
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Image(systemName: "timer")
+                        Image(systemName: context.state.isCardio ? "figure.walk" : "timer")
                             .foregroundStyle(CoachFitRestPalette.accent)
-                        Text(context.state.exerciseName.isEmpty ? "Descanso" : context.state.exerciseName)
+                        Text(context.state.exerciseName.isEmpty ? (context.state.isCardio ? "Cardio" : "Descanso") : context.state.exerciseName)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                             .foregroundStyle(.white)
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    restCountdownText(context.state, stale: restActivityIsStale(context))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(CoachFitRestPalette.accent)
+                    if context.state.isCardio {
+                        cardioElapsedText(context.state)
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(CoachFitRestPalette.accent)
+                    } else {
+                        restCountdownText(context.state, stale: restActivityIsStale(context))
+                            .font(.system(size: 20, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(CoachFitRestPalette.accent)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(restActivityIsStale(context) ? "Hora de voltar ao treino" : context.state.isPaused ? "Descanso pausado" : "Próxima: série \(context.state.nextSetNumber) de \(context.state.totalSets)")
+                    Text(context.state.isCardio ? (context.state.isPaused ? "Cardio pausado" : "Cardio em andamento") : restActivityIsStale(context) ? "Hora de voltar ao treino" : context.state.isPaused ? "Descanso pausado" : "Próxima: série \(context.state.nextSetNumber) de \(context.state.totalSets)")
                         .font(.caption)
                         .foregroundStyle(CoachFitRestPalette.secondary)
                 }

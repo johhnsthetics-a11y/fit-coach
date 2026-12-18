@@ -957,3 +957,8 @@
   .native-ios-subscription-screen *::before,
   .native-ios-subscription-screen *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Build 66: 7-day free trial shown from StoreKit on every cycle. */
+.subscription-cycle-trial { width: fit-content; padding: .16rem .46rem; border-radius: 100px; background: var(--ios-accent); color: #07130d; font-size: .6rem; font-weight: 900; line-height: 1.25; letter-spacing: .01em; white-space: nowrap; }
+.subscription-trial-promo { color: var(--ios-accent) !important; font-weight: 850; }
+.subscription-trial-pill { display: inline-block; margin-left: .45rem; padding: .14rem .5rem; border-radius: 100px; background: var(--ios-accent); color: #07130d; font-size: .66rem; font-weight: 900; vertical-align: middle; }

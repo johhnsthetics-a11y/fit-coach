@@ -60,6 +60,18 @@ export async function enableChatPushForConversation(context = {}, { requestPermi
   }
 }
 
+// Called on app start: re-registers the device silently when the user already
+// allowed notifications, so every new chat message reaches the iPhone (like WhatsApp).
+export async function syncChatPushRegistration(context = {}) {
+  if (!isNativeIosPushAvailable()) return { ok: false, reason: 'unsupported' }
+  const availability = await getRemoteChatPushAvailability(context)
+  if (!availability?.available) return { ok: false, reason: 'unavailable' }
+  const { PushNotifications } = await import('@capacitor/push-notifications')
+  const permission = await PushNotifications.checkPermissions()
+  if (permission.receive !== 'granted') return { ok: false, reason: 'permission' }
+  return enableChatPushForConversation(context, { requestPermission: false })
+}
+
 const PENDING_CHAT_PUSH_ACTION_KEY = 'coachfit.chat.push.pending-action.v1'
 
 export function storePendingChatPushAction(payload = {}) {

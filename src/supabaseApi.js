@@ -28,7 +28,15 @@ const REQUEST_TIMEOUT_MS = 25000
 let realtimeClient = null
 let realtimeClientPromise = null
 
-export const supabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY)
+const configuredSupabaseEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY)
+
+// A conexão remota é definida apenas pela configuração de ambiente. Não existe
+// caminho alternativo que desligue o backend em tempo de execução.
+export const supabaseEnabled = configuredSupabaseEnabled
+
+export function isSupabaseConfigured() {
+  return configuredSupabaseEnabled
+}
 
 function shouldLoadStudentPremiumData(portalPayload) {
   return portalPayload?.financial_access_open === true
@@ -105,6 +113,7 @@ function assertCurrentSession(revision) {
 }
 
 async function fetchWithTimeout(url, options = {}) {
+  if (!supabaseEnabled) throw new Error('Conexão remota indisponível neste modo.')
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
   try {
@@ -869,28 +878,40 @@ export async function deleteRemoteProtocolTask(taskId, coachId) {
   return true
 }
 
-export async function loadRemoteCurrentProfessionalAffiliate() {
-  const result = await rpcRequest('coachfit_current_professional_is_affiliate', {})
-  return result === true
-}
+export const loadRemoteCurrentProfessionalAffiliate = __WEB_ADMIN__
+  ? async function loadRemoteCurrentProfessionalAffiliate() {
+    const result = await rpcRequest('coachfit_current_professional_is_affiliate', {})
+    return result === true
+  }
+  : async function loadRemoteCurrentProfessionalAffiliate() {
+    return false
+  }
 
-export async function loadRemoteAppAdminSettings() {
-  const rows = await optionalTableRequest('app_admin_settings?select=*&key=eq.global&limit=1')
-  return rows[0]?.settings || null
-}
+export const loadRemoteAppAdminSettings = __WEB_ADMIN__
+  ? async function loadRemoteAppAdminSettings() {
+    const rows = await optionalTableRequest('app_admin_settings?select=*&key=eq.global&limit=1')
+    return rows[0]?.settings || null
+  }
+  : async function loadRemoteAppAdminSettings() {
+    return null
+  }
 
-export async function saveRemoteAppAdminSettings(settings) {
-  const rows = await request('app_admin_settings?on_conflict=key', {
-    method: 'POST',
-    body: JSON.stringify({
-      key: 'global',
-      settings,
-      updated_at: new Date().toISOString(),
-    }),
-    headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-  })
-  return rows[0]?.settings || settings
-}
+export const saveRemoteAppAdminSettings = __WEB_ADMIN__
+  ? async function saveRemoteAppAdminSettings(settings) {
+    const rows = await request('app_admin_settings?on_conflict=key', {
+      method: 'POST',
+      body: JSON.stringify({
+        key: 'global',
+        settings,
+        updated_at: new Date().toISOString(),
+      }),
+      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+    })
+    return rows[0]?.settings || settings
+  }
+  : async function saveRemoteAppAdminSettings(settings) {
+    return settings
+  }
 
 function fromStudentFreeAccessGrant(row = {}) {
   return {
@@ -1011,11 +1032,15 @@ export async function createRemoteProfessionalReferral({ email, professionalType
   })
 }
 
-export async function claimRemoteProfessionalReferral(token) {
-  const normalizedToken = normalizeProfessionalReferralToken(token)
-  if (!normalizedToken) return { ok: false, errorCode: 'invalid_token' }
-  return rpcRequest('claim_affiliate_professional_referral', { p_token: normalizedToken })
-}
+export const claimRemoteProfessionalReferral = __WEB_ADMIN__
+  ? async function claimRemoteProfessionalReferral(token) {
+    const normalizedToken = normalizeProfessionalReferralToken(token)
+    if (!normalizedToken) return { ok: false, errorCode: 'invalid_token' }
+    return rpcRequest('claim_affiliate_professional_referral', { p_token: normalizedToken })
+  }
+  : async function claimRemoteProfessionalReferral() {
+    return { ok: false, errorCode: 'unavailable' }
+  }
 
 export async function cancelRemoteProfessionalReferral(referralId) {
   referralId = String(referralId || '').trim()
@@ -1128,13 +1153,17 @@ export async function loadRemoteLeadEvents(limit = 120) {
   return rows.map(fromLeadEventRow)
 }
 
-export async function saveRemoteLeadEvent(event) {
-  const rows = await request('lead_events', {
-    method: 'POST',
-    body: JSON.stringify(toLeadEventRow(event)),
-  })
-  return rows?.[0] ? fromLeadEventRow(rows[0]) : event
-}
+export const saveRemoteLeadEvent = __WEB_ADMIN__
+  ? async function saveRemoteLeadEvent(event) {
+    const rows = await request('lead_events', {
+      method: 'POST',
+      body: JSON.stringify(toLeadEventRow(event)),
+    })
+    return rows?.[0] ? fromLeadEventRow(rows[0]) : event
+  }
+  : async function saveRemoteLeadEvent(event) {
+    return event
+  }
 
 export async function loadRemoteMessages(studentId = '') {
   const filter = studentId ? `&student_id=eq.${encodeURIComponent(studentId)}` : ''
@@ -1481,18 +1510,22 @@ export async function createRemoteStudentCheckoutSession(studentId) {
   }
 }
 
-export async function createRemoteStudentCheckoutSessionByInvite(inviteCode) {
-  const code = String(inviteCode || '').trim()
-  if (!code) throw new Error('O link de acesso não contém um convite válido.')
-  const result = await rpcRequest('create_student_checkout_session_by_invite', { invite_code: code })
-  const row = Array.isArray(result) ? result[0] : result
-  if (!row?.checkout_token) throw new Error('O banco não retornou o identificador seguro do checkout.')
-  return {
-    checkoutToken: row.checkout_token,
-    status: row.status,
-    expiresAt: row.expires_at,
+export const createRemoteStudentCheckoutSessionByInvite = __WEB_ADMIN__
+  ? async function createRemoteStudentCheckoutSessionByInvite(inviteCode) {
+    const code = String(inviteCode || '').trim()
+    if (!code) throw new Error('O link de acesso não contém um convite válido.')
+    const result = await rpcRequest('create_student_checkout_session_by_invite', { invite_code: code })
+    const row = Array.isArray(result) ? result[0] : result
+    if (!row?.checkout_token) throw new Error('O banco não retornou o identificador seguro do checkout.')
+    return {
+      checkoutToken: row.checkout_token,
+      status: row.status,
+      expiresAt: row.expires_at,
+    }
   }
-}
+  : async function createRemoteStudentCheckoutSessionByInvite() {
+    throw new Error('Fale com seu profissional para ativar este acesso.')
+  }
 
 export async function markRemoteNotificationsRead() {
   await request('notifications?read=eq.false', {
@@ -2205,6 +2238,24 @@ export async function deleteRemoteStudentMessage(inviteCode, messageId) {
   return hydrateMessageRow(saved, { inviteCode })
 }
 
+// Coach deletes any message of a conversation that belongs to them, including
+// students that were unlinked or transferred later (build 66).
+export async function deleteRemoteConversationMessage(messageId) {
+  if (!isUuid(messageId)) throw new Error('Mensagem inválida.')
+  const result = await rpcRequest('coach_delete_student_message', { p_message_id: messageId })
+  const saved = Array.isArray(result) ? result[0] : result
+  if (!saved?.id) throw new Error('Mensagem não encontrada ou sem permissão para apagar.')
+  return hydrateMessageRow(saved)
+}
+
+export async function deleteRemoteConversation(studentId) {
+  if (!isUuid(studentId)) throw new Error('Aluno inválido para apagar a conversa.')
+  const result = await rpcRequest('coach_delete_student_conversation', { p_student_id: studentId })
+  const raw = Array.isArray(result) ? result[0] : result
+  const deletedCount = Number(raw?.coach_delete_student_conversation ?? raw) || 0
+  return { deletedCount, deletedAt: new Date().toISOString() }
+}
+
 export async function saveRemoteMessage(message) {
   // Avoid orphaned media while blocked; SQL and the upload Edge Function
   // independently enforce this even for requests made outside the app.
@@ -2469,7 +2520,7 @@ function fromCoachSubscriptionRow(row) {
     firstMonthPrice: Number(row.first_month_price_cents ?? 990) / 100,
     regularPrice: Number(row.regular_price_cents ?? 4990) / 100,
     maintenanceRate: Number(row.maintenance_rate ?? 0),
-    provider: row.provider ?? 'cartpanda',
+    provider: row.provider ?? ((typeof __WEB_ADMIN__ === 'undefined' || __WEB_ADMIN__) ? 'cartpanda' : 'external'),
     providerCustomerId: row.provider_customer_id ?? '',
     providerSubscriptionId: row.provider_subscription_id ?? '',
     providerOrderId: row.provider_order_id ?? '',

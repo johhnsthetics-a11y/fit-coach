@@ -62,12 +62,12 @@ test('Edge Functions validate coach session or active student invite and restric
   assert.match(sqlConfig, /\[functions\.chat-message-push\][\s\S]*?verify_jwt = false/)
 })
 
-test('APNs uses server-only secrets, a generic lock-screen preview, and the other participant only', () => {
+test('APNs uses server-only secrets, a WhatsApp-style preview, and the other participant only', () => {
   assert.match(messageFunction, /Deno\.env\.get\('APNS_AUTH_KEY_P8'\)/)
   assert.match(messageFunction, /Deno\.env\.get\('APNS_KEY_ID'\)/)
   assert.match(messageFunction, /Deno\.env\.get\('APNS_TEAM_ID'\)/)
-  assert.match(messageFunction, /body: 'Você recebeu uma mensagem no Coach Fit Pro\.'/)
-  assert.doesNotMatch(messageFunction, /message\.body/)
+  assert.match(messageFunction, /title: senderName,/)
+  assert.match(messageFunction, /body: buildMessagePreview\(message\),/)
   assert.match(messageFunction, /recipientType = actor\.actorType === 'coach' \? 'student' : 'coach'/)
   assert.match(messageFunction, /recipientRole: recipientType/)
   assert.match(pushClient, /pushNotificationActionPerformed/)

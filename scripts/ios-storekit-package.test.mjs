@@ -10,15 +10,20 @@ const productIds = [
   'br.com.coachfitpro.ios.profissional.anual',
 ]
 
-test('iOS workflow and native project use build 52 or newer', () => {
+test('iOS workflow archives build 66 as version 1.0.3 on a standard Intel runner', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   const project = read('ios/App/App.xcodeproj/project.pbxproj')
-  assert.match(workflow, /build_number:[\s\S]*?default: "52"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '52' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 52/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "66"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '66' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 66/)
+  assert.match(workflow, /runs-on:\s*macos-26-intel/)
+  assert.match(workflow, /version:[\s\S]*?default: "1\.0\.3"/)
+  assert.match(workflow, /IOS_VERSION: \$\{\{ inputs\.version \|\| '1\.0\.3' \}\}/)
+  assert.match(workflow, /MARKETING_VERSION="\$IOS_VERSION"/)
+  assert.deepEqual([...project.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((match) => match[1]), Array(4).fill('1.0.3'))
   const buildNumbers = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => Number(match[1]))
   assert.equal(buildNumbers.length, 4)
-  assert.ok(buildNumbers.every((number) => number === 52))
+  assert.ok(buildNumbers.every((number) => number === 66))
 })
 
 test('Capacitor uses the App Store bundle identifier and local StoreKit plugin', () => {
@@ -90,7 +95,7 @@ test('native student payment screen blocks external checkout and keeps web check
   const styles = read('src/nativeIosSubscription.css')
 
   assert.match(source, /lockState\?\.canOpenCheckout && !nativeIosApp/)
-  assert.match(source, /if \(isNativeIosApp\(\)\) \{\s*throw new Error\('O pagamento externo/)
+  assert.match(source, /if \(!__WEB_ADMIN__ \|\| isNativeIosApp\(\)\) \{\s*throw new Error\('Fale com seu profissional para ativar este acesso\./)
   assert.match(source, /const isLoginRoute = nativeIosApp \|\|/)
   assert.match(styles, /\.native-ios-entry main > :not\(#acesso\)/)
   assert.match(native, /pol[ií]tica-de-privacidade/i)
