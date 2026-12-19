@@ -76,3 +76,8 @@ test('sucesso da troca de senha exige validacao de login com a nova senha', asyn
   assert.match(api, /await signOutCoach\(payload\.access_token\)\.catch/)
   assert.match(api, /return \{ email \}/)
 })
+
+test('recuperacao confirma o primeiro acesso do aluno usando a sessao recem-validada', async () => {
+  const api = await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8')
+  assert.match(api, /if \(payload\.user\?\.app_metadata\?\.account_type === 'student'\) \{\s+await functionRequest\('student-credentials', \{ action: 'complete-first-password' \}, \{ accessToken: payload\.access_token \}\)/)
+})

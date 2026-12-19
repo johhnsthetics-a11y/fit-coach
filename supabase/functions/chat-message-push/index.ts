@@ -37,7 +37,7 @@ Deno.serve(async (request) => {
 
   const { data: message, error: messageError } = await admin
     .from('messages')
-    .select('id, coach_id, student_id, sender')
+    .select('id, coach_id, student_id, sender, body, attachment_type, deleted_at')
     .eq('id', messageId)
     .maybeSingle()
   if (messageError || !message) return jsonResponse({ error: 'Mensagem não encontrada.' }, 404)
@@ -83,14 +83,21 @@ Deno.serve(async (request) => {
     ? 'https://api.push.apple.com'
     : 'https://api.sandbox.push.apple.com'
   const studentId = String(message.student_id)
+  // WhatsApp-style preview: sender name as title and the message text as body.
+  const senderName = actor.actorType === 'student'
+    ? (await getStudentDisplayName(admin, studentId)) || 'Aluno'
+    : (await getCoachDisplayName(admin, String(message.coach_id))) || 'Seu profissional'
+  const unreadCount = await getUnreadCount(admin, recipientType, recipientId)
   const payload = {
     aps: {
       alert: {
-        title: 'Nova mensagem',
-        body: 'Você recebeu uma mensagem no Coach Fit Pro.',
+        title: senderName,
+        body: buildMessagePreview(message),
       },
       sound: 'default',
+      badge: unreadCount,
       'thread-id': `coachfit-chat-${studentId}`,
+      'mutable-content': 1,
     },
     event: 'chat_message',
     recipientRole: recipientType,
@@ -137,6 +144,35 @@ Deno.serve(async (request) => {
   return jsonResponse({ error: 'A Apple não aceitou o aviso para este dispositivo.' }, 502)
 })
 
+async function getStudentDisplayName(admin: ReturnType<typeof createClient>, studentId: string) {
+  const { data } = await admin.from('students').select('name').eq('id', studentId).maybeSingle()
+  return String(data?.name || '').trim().slice(0, 60)
+}
+
+async function getCoachDisplayName(admin: ReturnType<typeof createClient>, coachId: string) {
+  const { data } = await admin.from('coach_settings').select('public_name').eq('coach_id', coachId).maybeSingle()
+  return String(data?.public_name || '').trim().slice(0, 60)
+}
+
+async function getUnreadCount(admin: ReturnType<typeof createClient>, recipientType: 'coach' | 'student', recipientId: string) {
+  const query = admin.from('messages').select('id', { count: 'exact', head: true }).eq('read', false)
+  const { count } = recipientType === 'coach'
+    ? await query.eq('coach_id', recipientId).eq('sender', 'student')
+    : await query.eq('student_id', recipientId).eq('sender', 'coach')
+  return Math.max(0, Math.min(99, Number(count) || 0))
+}
+
+function buildMessagePreview(message: { body?: string | null; attachment_type?: string | null; deleted_at?: string | null }) {
+  if (message.deleted_at) return 'Mensagem apagada'
+  const kind = String(message.attachment_type || '').toLowerCase()
+  if (kind.includes('image') || kind === 'photo') return 'Foto'
+  if (kind.includes('audio') || kind.includes('video')) return 'Áudio'
+  if (kind) return 'Arquivo'
+  const text = String(message.body || '').replace(/\s+/g, ' ').trim()
+  if (!text) return 'Nova mensagem'
+  return text.length > 140 ? `${text.slice(0, 137)}...` : text
+}
+
 async function resolveActor(
   request: Request,
   body: Record<string, unknown>,
@@ -146,7 +182,7 @@ async function resolveActor(
   if (!actorType) return null
 
   if (actorType === 'coach') {
-    const accessToken = (request.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '').trim()
+    const accessToken = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
     if (!accessToken) return null
     const { data, error } = await admin.auth.getUser(accessToken)
     return error || !data?.user?.id ? null : { actorType, id: String(data.user.id), coachId: String(data.user.id) }

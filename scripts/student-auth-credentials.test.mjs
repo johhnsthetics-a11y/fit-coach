@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { access, readFile } from 'node:fs/promises'
 import test from 'node:test'
+import vm from 'node:vm'
+import { transformWithEsbuild } from 'vite'
 
 const helperUrl = new URL('../supabase/functions/student-credentials/credentialPolicy.mjs', import.meta.url)
 const functionUrl = new URL('../supabase/functions/student-credentials/index.ts', import.meta.url)
@@ -96,10 +98,100 @@ test('professional can generate and share one-time login credentials', async () 
   assert.match(source, /Copiar acesso/)
   assert.match(source, /wa\.me\/\?text=/)
   assert.match(source, /Enviar pelo WhatsApp/)
+  assert.match(source, /Enviar por e-mail/)
+  assert.match(source, /await sendRemoteStudentAccessEmail\(studentId\)/)
   assert.match(source, /setGeneratedCredentials\(null\)/)
   assert.match(source, /selectedStudent\?\.email/)
   assert.match(source, /mustChangePassword/)
   assert.doesNotMatch(source, /localStorage\.setItem\([^\n]*(temporaryPassword|generatedCredentials)/i)
+})
+
+test('first access sends through Auth to the linked recipient only, without sharing the temporary password', async () => {
+  const source = await readFile(functionUrl, 'utf8')
+  const { code } = await transformWithEsbuild(source, 'student-credentials.ts', { format: 'cjs' })
+  const studentId = '11111111-1111-4111-8111-111111111111'
+  const recoveryCalls = []
+  const student = { email: 'aluna@example.com', auth_user_id: 'student-auth', must_change_password: true }
+  const linkedAccount = { email: student.email, app_metadata: { account_type: 'student' } }
+  let callerId = 'coach-owner'
+  let mailError
+  let handler
+  const env = { SUPABASE_URL: 'https://example.test', SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service' }
+  const admin = {
+    auth: {
+      getUser: async () => ({ data: { user: { id: callerId } } }),
+      admin: { getUserById: async () => ({ data: { user: linkedAccount } }) },
+    },
+    from: (table) => {
+      assert.equal(table, 'students')
+      const filters = {}
+      const query = {
+        select: () => query,
+        eq: (key, value) => { filters[key] = value; return query },
+        maybeSingle: async () => ({
+          data: filters.coach_id === 'coach-owner' && filters.id === studentId ? student : null,
+        }),
+      }
+      return query
+    },
+  }
+  vm.runInNewContext(code, {
+    Deno: { env: { get: (name) => env[name] }, serve: (fn) => { handler = fn } },
+    URL, Response,
+    require: (name) => name === './credentialPolicy.mjs' ? {} : {
+      createClient: (url, key) => {
+        assert.equal(url, env.SUPABASE_URL)
+        if (key === 'service') return admin
+        assert.equal(key, 'anon')
+        return { auth: { resetPasswordForEmail: async (email, { redirectTo }) => {
+          recoveryCalls.push({ email, redirectTo })
+          return { error: mailError }
+        } } }
+      },
+    },
+  })
+  const invoke = (authorization = 'Bearer test') => handler(new Request('https://example.test', {
+    method: 'POST',
+    headers: { authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'send-access-email', studentId, email: 'outra@example.com', password: 'ignored' }),
+  }))
+  assert.equal((await invoke('')).status, 401)
+  callerId = 'coach-other'
+  assert.equal((await invoke()).status, 404)
+  callerId = 'coach-owner'
+  student.must_change_password = false
+  assert.equal((await invoke()).status, 409)
+  student.must_change_password = true
+  linkedAccount.email = 'desatualizado@example.com'
+  assert.equal((await invoke()).status, 409)
+  assert.equal(recoveryCalls.length, 0)
+  linkedAccount.email = student.email
+
+  const accepted = await invoke()
+  assert.equal(accepted.status, 200)
+  assert.deepEqual(await accepted.json(), { sent: true })
+  assert.deepEqual(recoveryCalls, [{
+    email: student.email,
+    redirectTo: 'https://app.coachfitpro.com.br/login?mode=recovery',
+  }])
+
+  mailError = { status: 429 }
+  assert.equal((await invoke()).status, 429)
+  mailError = { status: 500 }
+  assert.equal((await invoke()).status, 502)
+})
+
+test('email follows the existing setup link and includes the iPhone download', async () => {
+  const template = await readFile(new URL('../supabase/templates/password-recovery.html', import.meta.url), 'utf8')
+  const config = await readFile(new URL('../supabase/config.toml', import.meta.url), 'utf8')
+  const icon = await readFile(new URL('../public/assets/coach-fit-app-icon.png', import.meta.url))
+  assert.match(template, /<img src="https:\/\/app\.coachfitpro\.com\.br\/assets\/coach-fit-app-icon\.png" width="52" height="52"/)
+  assert.equal(icon.toString('ascii', 1, 4), 'PNG')
+  assert.match(template, /href="\{\{ \.ConfirmationURL \}\}"/)
+  assert.match(template, /\{\{ \.Email \}\}/)
+  assert.match(template, /https:\/\/apps\.apple\.com\/br\/app\/coach-fit-pro\/id6827708756/)
+  assert.doesNotMatch(template, /temporaryPassword|\{\{ \.Token \}\}/)
+  assert.match(config, /\[auth\.email\.template\.recovery\][^\[]+password-recovery\.html/)
 })
 
 test('credential sharing copy adapts to student and patient', async () => {

@@ -56,8 +56,44 @@ export const CARDIO_EXERCISES = [
   },
 ].map((exercise) => ({ ...exercise, exerciseType: 'cardio', objective: 'Condicionamento cardiovascular' }))
 
+const CARDIO_NAME_KEYS = new Map()
+CARDIO_EXERCISES.forEach((exercise) => {
+  [exercise.name, ...(exercise.aliases || [])].forEach((candidate) => {
+    CARDIO_NAME_KEYS.set(normalizeCardioName(candidate), exercise.cardioMode)
+  })
+})
+// Only unambiguous equipment names may match descriptions with a suffix.
+const CARDIO_NAME_PREFIXES = [
+  'esteira', 'corrida na esteira', 'caminhada na esteira',
+  'bike ergometrica', 'bicicleta ergometrica', 'eliptico',
+  'remo ergometrico', 'remo indoor', 'escada ergometrica',
+]
+CARDIO_NAME_KEYS.set('bicicleta ergometrica', 'bike')
+
+export function normalizeCardioName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, ' ')
+}
+
+export function getCardioModeByName(value) {
+  const key = normalizeCardioName(value)
+  if (!key) return ''
+  if (CARDIO_NAME_KEYS.has(key)) return CARDIO_NAME_KEYS.get(key)
+  for (const candidate of CARDIO_NAME_PREFIXES) {
+    if (key.startsWith(candidate + ' ')) return CARDIO_NAME_KEYS.get(candidate)
+  }
+  return ''
+}
+
 export function isCardioExercise(exercise = {}) {
-  return exercise.exerciseType === 'cardio' || Boolean(exercise.cardioMode)
+  if (String(exercise.exerciseType || '').toLowerCase() === 'cardio' || Boolean(exercise.cardioMode)) return true
+  const group = normalizeCardioName(exercise.group || exercise.muscleGroup || exercise.muscle_group)
+  if (group === 'cardiovascular' || group === 'cardio') return true
+  return Boolean(getCardioModeByName(exercise.name))
 }
 
 export function getCardioFieldDefinitions(mode = '') {
@@ -66,7 +102,7 @@ export function getCardioFieldDefinitions(mode = '') {
 
 export function normalizeCardioExercise(exercise = {}) {
   if (!isCardioExercise(exercise)) return { ...exercise }
-  const mode = CARDIO_MODE_FIELDS[exercise.cardioMode] ? exercise.cardioMode : 'treadmill'
+  const mode = CARDIO_MODE_FIELDS[exercise.cardioMode] ? exercise.cardioMode : getCardioModeByName(exercise.name) || 'treadmill'
   const allowed = new Set(getCardioFieldDefinitions(mode).map((field) => field.key))
   const normalized = { ...exercise, exerciseType: 'cardio', cardioMode: mode }
   Object.keys(CARDIO_FIELDS).forEach((key) => {

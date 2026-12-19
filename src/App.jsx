@@ -13,6 +13,7 @@ import ProfessionalDelegatedWorkoutReadOnly from './ProfessionalDelegatedWorkout
 import StudentProfessionalCollaborationRequests from './StudentProfessionalCollaborationRequests'
 import { canOpenProfessionalCollaborationView } from './professionalTeamAccess'
 import StudentImportDialog from './StudentImportDialog'
+import FeatureGuide from './FeatureGuide'
 import { filterStudents } from './studentDirectory'
 import { findStudentImportDuplicate } from './studentImport'
 import { getCheckinScheduleStatus, normalizeCheckinScheduleDate, shouldNotifyCheckinSchedule } from './checkinSchedule'
@@ -52,8 +53,11 @@ import {
   sendRemoteProfessionalTeamInviteEmail,
   validateRemoteProfessionalTeamInviteSignup,
   generateRemoteStudentCredentials,
+  sendRemoteStudentAccessEmail,
   deleteRemoteCoachAccount,
   deleteRemoteStudentAccount,
+  deleteRemoteConversation,
+  deleteRemoteConversationMessage,
   deleteRemoteStudent,
   declineRemoteProfessionalTeamInvite,
   fetchRemoteExerciseMedia,
@@ -126,6 +130,7 @@ import {
   submitRemoteStudentAnamnesis,
   subscribeRemoteChat,
   supabaseEnabled,
+  isSupabaseConfigured,
   updateRemoteAppointmentStatus,
   updateRemoteInvoiceStatus,
   updateRemoteCheckinState,
@@ -142,17 +147,24 @@ import {
   addChatPushActionListener,
   consumePendingChatPushAction,
   storePendingChatPushAction,
+  syncChatPushRegistration,
+  isNativeIosPushAvailable,
 } from './chat/chatPushNotifications'
+import { ChatPushSettings } from './chat/ChatPushSettings'
+import { getXpEligibleWorkoutLogs } from './studentRewardLedger.js'
+import { buildPlanExpiryAlerts, buildProfessionalAppPlanNotice, buildStudentPlanExpiryNotice } from './planExpiryAlerts.js'
+import { isAppStoreReviewAvailable, requestAppStoreReview } from './appReview.js'
 import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normalizeProfessionalReferralToken } from './professionalReferral'
 import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
-import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutRest } from './nativeWorkoutRest'
+import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutCardio, syncNativeWorkoutRest } from './nativeWorkoutRest'
 import {
   CARDIO_EXERCISES,
   buildCardioHistoryLine,
   createCardioLog,
   formatCardioPrescription,
   getCardioFieldDefinitions,
+  getCardioModeByName,
   isCardioExercise,
   normalizeCardioExercise,
 } from './workoutCardio'
@@ -192,8 +204,10 @@ import {
   loadIosProducts,
   purchaseIosPlan,
   restoreIosPurchases,
+  watchIosTransactions,
 } from './iosStoreKit'
 import NativeIosSubscriptionPanel from './NativeIosSubscriptionPanel'
+import { createIosAccessGuard, isAppleSubscriptionProvider } from './iosAccessState'
 import WebSubscriptionPanel from './WebSubscriptionPanel'
 import { getSafeSubscriptionCheckoutUrl } from './subscriptionPresentation'
 import {
@@ -211,6 +225,49 @@ const RevenueChart = lazy(() => import('./CoachCharts').then((module) => ({ defa
 const STORAGE_KEY = 'fitcoach-ai-pro-v2'
 const STUDENT_ACCESS_KEY = 'fitcoach-student-access-code'
 const AFFILIATE_ACCESS_REFRESH_MS = 10 * 1000
+// O app iOS não exibe a linguagem de liberação de teste ou de acesso gratuito.
+// O web mantém os textos atuais.
+const FREE_ACCESS_LABELS = __WEB_ADMIN__ ? {
+  invoiceAction: 'Acesso de teste',
+  bannerEyebrow: 'Acesso gratuito para testes',
+  bannerTitle: 'Acesso gratuito autorizado',
+  bannerBody: 'Nenhuma cobrança do Coach Fit Pro ou do profissional é exigida enquanto esta liberação estiver ativa. Registros anteriores permanecem visíveis apenas como histórico.',
+  cardValue: 'ACESSO GRATUITO',
+  cardDetail: 'Liberado para validação',
+  statusValue: 'ISENTO PARA TESTES',
+  statusDetail: 'Sem cobrança profissional',
+  noCharge: 'Nenhuma cobrança aplicável',
+  paymentLabel: 'Liberação',
+  paymentValue: 'Acesso autorizado',
+  paymentDetail: 'Revogável a qualquer momento',
+  footerTitle: 'Conta de validação',
+  footerBody: 'Você pode validar todas as ferramentas do aplicativo. A liberação é sincronizada automaticamente com o acesso desta conta.',
+  historyNote: 'Registro histórico, sem cobrança durante a liberação de teste.',
+} : {
+  invoiceAction: 'Ativo',
+  bannerEyebrow: 'Acesso ativo',
+  bannerTitle: 'Acesso ativo',
+  bannerBody: 'Seu acesso está ativo. Registros anteriores permanecem visíveis como histórico.',
+  cardValue: 'ACESSO ATIVO',
+  cardDetail: 'Acesso ao aplicativo',
+  statusValue: 'ACESSO ATIVO',
+  statusDetail: 'Acesso ativo',
+  noCharge: 'Nenhuma cobrança em aberto',
+  paymentLabel: 'Acesso',
+  paymentValue: 'Ativo',
+  paymentDetail: 'Acesso ativo',
+  footerTitle: 'Assinatura em dia',
+  footerBody: 'Nenhuma cobrança em aberto no momento. Quando houver uma nova fatura, ela aparecerá somente nesta área.',
+  historyNote: 'Registro histórico.',
+}
+// Preços do checkout web. No iOS, os preços vêm do StoreKit.
+const WEB_SALES_COPY = __WEB_ADMIN__ ? {
+  signupMonthlyCta: 'Começar por R$ 9,90',
+  signupMonthlyDescription: 'Crie sua conta e ative o primeiro mês promocional por R$ 9,90 usando o mesmo e-mail no checkout.',
+} : {
+  signupMonthlyCta: 'Criar conta',
+  signupMonthlyDescription: 'Crie sua conta e entre no aplicativo.',
+}
 const terminalProfessionalReferralErrors = new Set(['invalid_token', 'referral_unavailable', 'already_subscribed'])
 const OFFICIAL_APP_LOGIN_URL = 'https://app.coachfitpro.com.br/login?mode=signin'
 const SELECTED_CHECKOUT_PLAN_KEY = 'fitcoach-selected-checkout-plan'
@@ -228,11 +285,13 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build47-20261113'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build67-20261219'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
-const productionWithoutSupabase = import.meta.env.PROD && !supabaseEnabled
-const cartpandaCheckoutPlans = [
+
+
+const productionWithoutSupabase = import.meta.env.PROD && !isSupabaseConfigured()
+const cartpandaCheckoutPlans = __WEB_ADMIN__ ? [
   {
     id: 'mensal',
     name: 'Mensal',
@@ -290,8 +349,8 @@ const cartpandaCheckoutPlans = [
     activationPlan: ['Ativar o ano com maior economia', 'Migrar a carteira em ondas semanais', 'Usar financeiro, ranking e indicadores para gestão contínua'],
     decisionPoints: ['maior economia', 'menor custo mensal', 'estrutura para longo prazo'],
   },
-]
-const primaryCartpandaCheckoutUrl = cartpandaCheckoutPlans[0].checkoutUrl
+] : []
+const primaryCartpandaCheckoutUrl = __WEB_ADMIN__ ? cartpandaCheckoutPlans[0].checkoutUrl : ''
 const defaultLandingTextOverrides = [
   { id: 'hero-kicker', label: 'Hero: texto superior', source: 'Para personal, coach, consultoria online e aulas presenciais', replacement: 'Para personal, coach, consultoria online e aulas presenciais', color: '#00D2B2', enabled: true },
   { id: 'hero-lead', label: 'Hero: primeira linha do título', source: 'Menos tarefas repetitivas.', replacement: 'Menos tarefas repetitivas.', color: '#ffffff', enabled: true },
@@ -348,10 +407,10 @@ const defaultAppAdminSettings = {
   landingPageSchemaVersion: LANDING_PAGE_SCHEMA_VERSION,
   salesHeadline: 'Menos tempo em tarefas repetitivas. Mais tempo para atender e vender.',
   salesSubheadline: 'Monte treinos completos em poucos minutos, acompanhe a evolução dos alunos e entregue uma experiência que valoriza sua consultoria.',
-  salesCta: 'Começar por R$ 9,90',
+  salesCta: __WEB_ADMIN__ ? 'Começar por R$ 9,90' : 'Criar conta',
   announcement: 'Sem planilha solta. Sem cobrança perdida. Sem aluno perguntando onde está o treino.',
   logoUrl: '',
-  salesTrustText: 'Pagamento pela Cartpanda, acesso liberado automaticamente e sem taxa por aluno cadastrado.',
+  salesTrustText: __WEB_ADMIN__ ? 'Pagamento pela Cartpanda, acesso liberado automaticamente e sem taxa por aluno cadastrado.' : '',
   primaryColor: '#00c7a8',
   accentColor: '#3b82f6',
   appBackgroundColor: '#000000',
@@ -435,7 +494,7 @@ function normalizeAdminSettings(settings = {}) {
     })),
   ]
 
-  const checkoutPlans = Array.isArray(safeSettings.checkoutPlans) && safeSettings.checkoutPlans.length
+  const checkoutPlans = __WEB_ADMIN__ && Array.isArray(safeSettings.checkoutPlans) && safeSettings.checkoutPlans.length
     ? safeSettings.checkoutPlans.map((plan, index) => ({
       ...cartpandaCheckoutPlans[index],
       ...plan,
@@ -681,13 +740,15 @@ const navItems = [
   { id: 'equipe', label: 'Equipe', icon: 'users', tone: 'teal' },
   { id: 'configuracoes', label: 'Gerenciamento', icon: 'settings', tone: 'slate' },
   { id: 'assinatura', label: 'Minha assinatura', icon: 'credit', tone: 'indigo' },
+  { id: 'guia', label: 'Guia do app', icon: 'lightbulb', tone: 'teal' },
+  { id: 'avaliar', label: 'Avaliar o app', icon: 'star', tone: 'yellow' },
 ]
 
-const masterAdminViewIds = new Set(['admin-master', 'admin-affiliate-finance'])
+const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
 const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura'])
+const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
   const allowedTabs = professionalType === 'nutritionist' ? patientPortalTabIds : studentPortalTabIds
@@ -1644,7 +1705,8 @@ function prepareDataForStorage(data) {
 function useStoredData() {
   const [data, setData] = useState(() => {
     try {
-      const saved = window.localStorage.getItem(STORAGE_KEY)
+      const storage = window.localStorage
+      const saved = storage.getItem(STORAGE_KEY)
       return saved ? normalizeStoredData(prepareDataForStorage(JSON.parse(saved))) : createInitialData()
     } catch {
       return createInitialData()
@@ -1846,7 +1908,8 @@ function useStoredData() {
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(prepareDataForStorage(data)))
+      const storage = window.localStorage
+      storage.setItem(STORAGE_KEY, JSON.stringify(prepareDataForStorage(data)))
     } catch {
       setRemoteStatus('Armazenamento do navegador cheio')
       setRemoteError('Alguns dados temporários não puderam ser mantidos neste navegador. Seus registros salvos no Supabase continuam seguros.')
@@ -1977,6 +2040,9 @@ function AppContent() {
   const [incomingMessageAlert, setIncomingMessageAlert] = useState(null)
   const [billingClock, setBillingClock] = useState(Date.now())
   const [nativeIosAccess, setNativeIosAccess] = useState({ accountId: '', active: false })
+  const nativeIosAccessGuard = useRef(null)
+  if (!nativeIosAccessGuard.current) nativeIosAccessGuard.current = createIosAccessGuard()
+  nativeIosAccessGuard.current.setAccount(data.session?.user?.id || '')
   const [professionalActivationLoading, setProfessionalActivationLoading] = useState(false)
   const [professionalActivationError, setProfessionalActivationError] = useState('')
   const [professionalActivationSource, setProfessionalActivationSource] = useState('web')
@@ -1986,6 +2052,7 @@ function AppContent() {
     data.session?.user?.id && nativeIosAccess.accountId === data.session.user.id && nativeIosAccess.active
   )
   const setNativeIosEntitlement = useCallback((active) => {
+    if (!nativeIosAccessGuard.current.acceptUpdate(data.session?.user?.id || '')) return
     setNativeIosAccess({ accountId: data.session?.user?.id || '', active: Boolean(active) })
   }, [data.session?.user?.id])
   const [uiTheme, setUiTheme] = useState(() => getStoredUiTheme())
@@ -2031,7 +2098,9 @@ function AppContent() {
     ownerWorkoutWorkspace: [],
   })
   const inviteAutoOpenUserRef = useRef('')
-  const salesPreview = new URLSearchParams(window.location.search).get('preview') === 'vendas'
+  // A apresentação comercial é uma página de marketing web. Ela não é exposta
+  // no aplicativo iOS, onde toda a experiência fica dentro do produto nativo.
+  const salesPreview = __WEB_ADMIN__ && !isNativeIosApp() && new URLSearchParams(window.location.search).get('preview') === 'vendas'
 
   const selectedStudent = useMemo(
     () => data.students.find((student) => student.id === selectedStudentId) ?? data.students[0],
@@ -2065,18 +2134,32 @@ function AppContent() {
       professionalType: nutritionistUser ? 'nutritionist' : 'trainer',
     }
   }, [data.students, nutritionistUser])
+  const coachAppPlanNotice = useMemo(() => buildProfessionalAppPlanNotice({
+    expiresAt: data.coachSubscription?.currentPeriodEndsAt || '',
+    active: isCoachSubscriptionActive(data.coachSubscription),
+    provider: data.coachSubscription?.provider || '',
+    affiliate: Boolean(data.professionalAffiliate),
+  }), [data.coachSubscription?.currentPeriodEndsAt, data.coachSubscription?.provider, data.professionalAffiliate])
   const smartAlerts = useMemo(
-    () => buildSmartAlerts(
-      data.students,
-      data.checkins,
-      data.workouts ?? [],
-      data.nutritionPlans ?? [],
-      data.appointments ?? [],
-      data.invoices ?? [],
-      data.assessments ?? [],
-      { nutritionist: nutritionistUser },
-    ),
-    [data.students, data.checkins, data.workouts, data.nutritionPlans, data.appointments, data.invoices, data.assessments, nutritionistUser],
+    () => [
+      ...(coachAppPlanNotice ? [coachAppPlanNotice] : []),
+      ...buildSmartAlerts(
+        data.students,
+        data.checkins,
+        data.workouts ?? [],
+        data.nutritionPlans ?? [],
+        data.appointments ?? [],
+        data.invoices ?? [],
+        data.assessments ?? [],
+        { nutritionist: nutritionistUser },
+      ),
+      ...buildPlanExpiryAlerts({
+        students: data.students,
+        invoices: data.invoices ?? [],
+        professionalLabel: nutritionistUser ? 'paciente' : 'aluno',
+      }),
+    ],
+    [data.students, data.checkins, data.workouts, data.nutritionPlans, data.appointments, data.invoices, data.assessments, nutritionistUser, coachAppPlanNotice],
   )
   const priorityDashboard = useMemo(
     () => buildPriorityDashboard({
@@ -2095,8 +2178,16 @@ function AppContent() {
   const totalAlertCount = unreadCount + smartAlerts.length
   const coachBillingCycle = getCoachBillingCycle(data.coachSubscription, data.user?.createdAt, billingClock)
   const coachSubscriptionActive = isCoachSubscriptionActive(data.coachSubscription)
+    && !(isNativeIosApp() && isAppleSubscriptionProvider(data.coachSubscription?.provider))
   const professionalAffiliate = Boolean(data.professionalAffiliate)
   const studentAuthSession = data.session?.user?.accountType === 'student'
+  useEffect(() => {
+    if (!supabaseEnabled || !data.user?.id || studentAuthSession) return undefined
+    const timer = window.setTimeout(() => {
+      syncChatPushRegistration({ actorType: 'coach', studentId: '', inviteCode: '' }).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [data.user?.id, studentAuthSession])
   const professionalAccessActive = coachSubscriptionActive || professionalAffiliate || nativeIosEntitlement
   const activeCoachId = data.session?.user?.id || data.user?.id
   const shouldLockCoachTools = Boolean(data.user && supabaseEnabled && !professionalAccessActive && !masterAdmin)
@@ -2322,7 +2413,7 @@ function AppContent() {
     delegatedEntries: nutritionistUser ? delegatedNutritionEntries : delegatedWorkoutEntries,
   }), [activeTeamMember, delegatedNutritionEntries, delegatedWorkoutEntries, nutritionistUser, pendingTeamInvite, shouldLockCoachTools])
   const isProfessionalViewLocked = useCallback((view) => (
-    !['assinatura', 'admin-master', 'configuracoes'].includes(view) && !canOpenProfessionalView(view)
+    !['assinatura', 'configuracoes', 'guia', 'avaliar'].includes(view) && !(__WEB_ADMIN__ && view === 'admin-master') && !canOpenProfessionalView(view)
   ), [canOpenProfessionalView])
   const delegatedNutritionStudentIds = new Set(delegatedNutritionEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
   const delegatedWorkoutStudentIds = new Set(delegatedWorkoutEntries.map((entry) => String(entry.student?.id || '')).filter(Boolean))
@@ -2384,43 +2475,54 @@ function AppContent() {
   const selectedProfessionalWorkoutStudent = professionalWorkoutStudents.find((student) => sameId(student.id, selectedStudent?.id)) || professionalWorkoutStudents[0] || null
 
   const refreshNativeIosEntitlement = useCallback(async () => {
-    if (!isNativeIosApp() || !data.session?.access_token || !data.session?.user?.id) {
+    if (!isNativeIosApp() || studentAuthSession || !data.session?.access_token || !data.session?.user?.id) {
       setNativeIosEntitlement(false)
       return false
     }
+    const verification = nativeIosAccessGuard.current.begin(data.session.user.id)
+    if (!verification) return false
     try {
       const result = await getIosEntitlements(data.session.user.id)
+      if (!nativeIosAccessGuard.current.isCurrent(verification)) return false
       if (result.active) {
         recentVerifiedIosPurchaseUntil.current = 0
         setNativeIosEntitlement(true)
         return true
       }
+      if (result.serverActive) return false
+      if (result.reconciled) recentVerifiedIosPurchaseUntil.current = 0
       // After a signed purchase, StoreKit.currentEntitlements can lag for a
       // few seconds. Do not immediately re-lock the verified buyer on focus.
       if (Date.now() < recentVerifiedIosPurchaseUntil.current) return true
       setNativeIosEntitlement(false)
       return false
     } catch (error) {
+      if (!nativeIosAccessGuard.current.isCurrent(verification)) return false
       if (Date.now() < recentVerifiedIosPurchaseUntil.current) return true
-      setNativeIosEntitlement(false)
       console.warn('Não foi possível validar a assinatura da App Store.', error)
       return false
     }
-  }, [data.session?.user?.id, data.session?.access_token, setNativeIosEntitlement])
+  }, [data.session?.user?.id, data.session?.access_token, studentAuthSession, setNativeIosEntitlement])
 
   useEffect(() => {
-    if (!isNativeIosApp()) return undefined
+    if (!isNativeIosApp() || studentAuthSession) return undefined
     refreshNativeIosEntitlement()
     const refreshOnResume = () => {
       if (document.visibilityState !== 'hidden') refreshNativeIosEntitlement()
     }
     window.addEventListener('focus', refreshOnResume)
     document.addEventListener('visibilitychange', refreshOnResume)
+    const stopWatching = data.session?.user?.id
+      ? watchIosTransactions(data.session.user.id, refreshOnResume) : () => {}
+    // Server access proofs expire after one minute; refresh only while visible.
+    const refreshTimer = window.setInterval(refreshOnResume, 30_000)
     return () => {
+      stopWatching()
+      window.clearInterval(refreshTimer)
       window.removeEventListener('focus', refreshOnResume)
       document.removeEventListener('visibilitychange', refreshOnResume)
     }
-  }, [refreshNativeIosEntitlement])
+  }, [refreshNativeIosEntitlement, studentAuthSession])
   // On app restart, open the workspace when an existing verified App Store
   // entitlement is restored. Do not redirect an already active user who
   // deliberately opens "Assinatura" later to manage purchases.
@@ -2434,12 +2536,16 @@ function AppContent() {
 
   const visibleNavItems = useMemo(() => {
     const professionalItems = navItems.filter((item) => (
-      professionalAffiliate ? item.id !== 'assinatura' : item.id !== 'comissoes'
+      isNativeIosApp()
+        ? item.id !== 'comissoes'
+        : professionalAffiliate ? item.id !== 'assinatura' : item.id !== 'comissoes'
     ))
     const scopedItems = nutritionistUser ? professionalItems
       .filter((item) => nutritionistAvailableViewIds.has(item.id))
       .map((item) => ({ ...item, label: ({ alunos: 'Pacientes', 'aluno-app': 'Área do paciente' })[item.id] || item.label })) : professionalItems
-    return masterAdmin
+    // Áreas administrativas internas existem apenas na operação web da equipe.
+    // O aplicativo distribuído ao cliente não contém rotas de administração.
+    return __WEB_ADMIN__ && masterAdmin && !isNativeIosApp()
       ? [
           ...scopedItems,
           { id: 'admin-affiliate-finance', label: 'Financeiro de afiliados', icon: 'wallet', tone: 'blue' },
@@ -2520,7 +2626,7 @@ function AppContent() {
       return
     }
     if (activeView === 'nutricao' && resolvedView !== activeView && nutritionDraftDirty && !window.confirm('Existem alterações não salvas. Deseja sair e descartá-las?')) return
-    if (nutritionistUser && !nutritionistAvailableViewIds.has(resolvedView) && resolvedView !== 'admin-master') {
+    if (nutritionistUser && !nutritionistAvailableViewIds.has(resolvedView) && !(__WEB_ADMIN__ && resolvedView === 'admin-master')) {
       setActiveView('nutricao')
       return
     }
@@ -2639,18 +2745,18 @@ function AppContent() {
   }, [activeView])
 
   useEffect(() => {
-    if (data.user && !masterAdmin && masterAdminViewIds.has(activeView)) {
+    if (data.user && (!masterAdmin || isNativeIosApp()) && masterAdminViewIds.has(activeView)) {
       setActiveView('visao')
     }
   }, [data.user, masterAdmin, activeView])
 
   useEffect(() => {
     if (shouldLockCoachTools && professionalCollaboration.loading) return
-    if (professionalAffiliate && activeView === 'assinatura') {
+    if (professionalAffiliate && !isNativeIosApp() && activeView === 'assinatura') {
       setActiveView('visao')
       return
     }
-    if (!professionalAffiliate && activeView === 'comissoes') {
+    if ((!professionalAffiliate || isNativeIosApp()) && activeView === 'comissoes') {
       setActiveView('visao')
       return
     }
@@ -2660,7 +2766,7 @@ function AppContent() {
   }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, shouldLockCoachTools])
 
   useEffect(() => {
-    if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && activeView !== 'admin-master') {
+    if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && !(__WEB_ADMIN__ && activeView === 'admin-master')) {
       setActiveView('nutricao')
     }
   }, [activeView, nutritionistAvailableViewIds, nutritionistUser])
@@ -2849,9 +2955,13 @@ function AppContent() {
   // Only called after native StoreKit has verified an active subscription.
   // A newly unlocked professional workspace waits for account and team sync.
   const handleVerifiedIosSubscription = useCallback(async (active) => {
+    if (professionalSessionUserIdRef.current !== data.session?.user?.id) return { active: false, refreshed: false }
     const wasAlreadyActive = professionalAccessActive || nativeIosEntitlement
     setNativeIosEntitlement(active)
-    if (!active) return { active: false, refreshed: false }
+    if (!active) {
+      recentVerifiedIosPurchaseUntil.current = 0
+      return { active: false, refreshed: false }
+    }
     recentVerifiedIosPurchaseUntil.current = Date.now() + 25_000
     if (wasAlreadyActive) {
       setActiveView('visao')
@@ -2859,7 +2969,7 @@ function AppContent() {
       return { active: true, refreshed: true }
     }
     return runProfessionalActivation({ source: 'apple' })
-  }, [nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
+  }, [data.session?.user?.id, nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
 
   useEffect(() => {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined
@@ -2941,6 +3051,7 @@ function AppContent() {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
 
     const params = new URLSearchParams(window.location.search)
+    if (!__WEB_ADMIN__ || isNativeIosApp()) return undefined
     const paymentStatus = params.get('pagamento') || params.get('payment') || params.get('checkout')
     const returnedFromCheckout = ['confirmado', 'aprovado', 'sucesso', 'success', 'paid', 'ok'].includes(normalizeText(paymentStatus || ''))
 
@@ -4566,6 +4677,7 @@ function AppContent() {
   }
 
   async function saveAppAdminSettings(settings) {
+    if (!__WEB_ADMIN__) return
     const normalized = normalizeAdminSettings({ ...settings, publishedAt: new Date().toISOString() })
     saveLocalAdminSettings(normalized)
     setData((current) => ({ ...current, appAdminSettings: normalized }))
@@ -4774,6 +4886,31 @@ function AppContent() {
     return savedMessage
   }
 
+  async function clearStudentConversation(studentId) {
+    if (!studentId) throw new Error('Aluno inválido para apagar a conversa.')
+    let deletedAt = new Date().toISOString()
+    if (supabaseEnabled) {
+      try {
+        const result = await deleteRemoteConversation(studentId)
+        deletedAt = result?.deletedAt || deletedAt
+        setRemoteStatus('Conversa apagada')
+        setRemoteError('')
+      } catch (error) {
+        handleRemoteError(error, 'Erro ao apagar conversa')
+        throw error
+      }
+    }
+    setData((current) => ({
+      ...current,
+      messages: (current.messages ?? []).map((item) => (
+        String(item.studentId) === String(studentId) && !item.deletedAt
+          ? { ...item, body: 'Mensagem apagada', attachmentUrl: '', attachmentType: '', attachmentName: '', deletedAt }
+          : item
+      )),
+    }))
+    return deletedAt
+  }
+
   async function editMessage(message, nextBody) {
     const body = String(nextBody || '').trim()
     if (!message?.id || !body) throw new Error('Digite uma mensagem válida.')
@@ -4817,8 +4954,11 @@ function AppContent() {
 
     if (supabaseEnabled) {
       try {
+        const studentInviteCode = studentAccess?.invite?.code || ''
         deletedMessage = message.sender === 'student'
-          ? await deleteRemoteStudentMessage(studentAccess?.invite?.code || '', message.id)
+          ? studentInviteCode
+            ? await deleteRemoteStudentMessage(studentInviteCode, message.id)
+            : await deleteRemoteConversationMessage(message.id)
           : await deleteRemoteMessage(message.id)
         setRemoteStatus('')
         setRemoteError('')
@@ -5407,7 +5547,7 @@ function AppContent() {
                 className="coach-page-notification-shortcut"
                 theme={uiTheme}
               />
-              {masterAdmin ? (
+              {__WEB_ADMIN__ && masterAdmin ? (
                 <button
                   type="button"
                   onClick={() => setActiveViewSafely('admin-master')}
@@ -5417,7 +5557,7 @@ function AppContent() {
                   <span className="mt-0.5 block">Admin Master</span>
                 </button>
               ) : null}
-              {!professionalAffiliate ? (
+              {!professionalAffiliate || isNativeIosApp() ? (
                 <button
                   type="button"
                   onClick={() => setActiveViewSafely('assinatura')}
@@ -5465,7 +5605,7 @@ function AppContent() {
             <div className="mb-5 rounded-md border border-amber-300/30 bg-amber-300/10 p-4 text-amber-50">
               <p className="text-xs font-black uppercase text-amber-200">Assinatura pendente</p>
               <p className="mt-2 text-sm leading-6 text-amber-50">
-                {isNativeIosApp()
+                {!__WEB_ADMIN__ || isNativeIosApp()
                   ? 'Para liberar o painel no iPhone, escolha um plano na seção Assinatura e confirme a compra pela App Store. A verificação da Apple determinará o acesso.'
                   : 'Conclua o pagamento usando o mesmo e-mail da conta. Ao voltar do checkout, o Coach Fit Pro verifica automaticamente a confirmação e libera o painel assim que a Cartpanda aprovar.'}
               </p>
@@ -5718,13 +5858,22 @@ function AppContent() {
                 nutritionist={nutritionistUser}
               />
             )}
-            {activeView === 'comissoes' && professionalAffiliate && (
+            {__WEB_ADMIN__ && activeView === 'comissoes' && professionalAffiliate && (
               <ProfessionalCommissionsPage
                 professionalType={nutritionistUser ? 'nutritionist' : 'trainer'}
                 appAdminSettings={appAdminSettings}
               />
             )}
             {activeView === 'assinatura' && (
+              !__WEB_ADMIN__ ? <NativeIosSubscriptionPanel
+                key={data.session?.user?.id || ''}
+                accountId={data.session?.user?.id || ''}
+                subscriptionActive={nativeIosEntitlement}
+                subscription={data.coachSubscription}
+                professionalAffiliate={professionalAffiliate}
+                professionalType={nutritionistUser ? 'nutritionist' : 'trainer'}
+                onNativeEntitlementChange={handleVerifiedIosSubscription}
+              /> :
               <CoachSubscription
                 students={data.students}
                 invoices={data.invoices ?? []}
@@ -5740,10 +5889,10 @@ function AppContent() {
                 accountId={data.session?.user?.id || ''}
               />
             )}
-            {activeView === 'admin-affiliate-finance' && masterAdmin && (
+            {__WEB_ADMIN__ && activeView === 'admin-affiliate-finance' && masterAdmin && !isNativeIosApp() && (
               <AffiliateAdminPage />
             )}
-            {activeView === 'admin-master' && masterAdmin && (
+            {__WEB_ADMIN__ && activeView === 'admin-master' && masterAdmin && !isNativeIosApp() && (
               <AdminMaster
                 settings={appAdminSettings}
                 onSave={saveAppAdminSettings}
@@ -5769,6 +5918,7 @@ function AppContent() {
                 onSendMessage={sendMessage}
                 onEditMessage={editMessage}
                 onDeleteMessage={deleteMessage}
+                onClearConversation={clearStudentConversation}
                 onMarkRead={markStudentMessagesRead}
                 onRefreshMessages={refreshCoachConversation}
                 chatSyncError={chatSyncError}
@@ -5794,6 +5944,20 @@ function AppContent() {
                 professionalType={nutritionistUser ? 'nutritionist' : 'trainer'}
                 onRemoteStatus={setRemoteStatus}
                 onRemoteError={setRemoteError}
+                canGenerateInvite
+              />
+            )}
+            {activeView === 'avaliar' && (
+              <AppStoreReviewPanel onBack={() => setActiveViewSafely('visao')} />
+            )}
+            {activeView === 'guia' && (
+              <FeatureGuide
+                onOpenView={(view) => setActiveViewSafely(view)}
+                onOpenLegal={(type) => {
+                  const path = type === 'privacy' ? '/privacidade' : '/termos'
+                  const opened = window.open(path, '_blank', 'noopener,noreferrer')
+                  if (!opened) window.location.assign(path)
+                }}
               />
             )}
             {activeView === 'configuracoes' && (
@@ -5805,7 +5969,7 @@ function AppContent() {
                 onDeleteAccount={requestAccountDeletion}
                 masterAdmin={masterAdmin}
                 nutritionist={nutritionistUser}
-                onOpenAdminMaster={() => setActiveView('admin-master')}
+                onOpenAdminMaster={__WEB_ADMIN__ ? () => setActiveView('admin-master') : undefined}
               />
             )}
           </div>
@@ -5984,7 +6148,7 @@ function StudentFirstPasswordScreen({ email, professionalType = 'trainer', onSav
 }
 
 function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appAdminSettings = defaultAppAdminSettings, uiTheme = DEFAULT_UI_THEME, toggleUiTheme = () => {} }) {
-  const nativeIosApp = isNativeIosApp()
+  const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const isLoginRoute = nativeIosApp || window.location.pathname.toLowerCase() === '/login'
   const accessParams = new URLSearchParams(window.location.search)
   const inviteSignupId = accessParams.get('team_invite') || ''
@@ -6060,7 +6224,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     ? 'Criar conta'
     : mode === 'signup'
     ? signupPlan?.id === 'mensal'
-      ? 'Começar por R$ 9,90'
+      ? WEB_SALES_COPY.signupMonthlyCta
       : `Criar conta para o plano ${signupPlan?.name || 'selecionado'}`
     : mode === 'student'
       ? 'Área do aluno'
@@ -6075,7 +6239,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     ? 'Crie sua conta profissional e escolha a assinatura pela App Store após entrar no aplicativo.'
     : mode === 'signup'
     ? signupPlan?.id === 'mensal'
-      ? 'Crie sua conta e ative o primeiro mês promocional por R$ 9,90 usando o mesmo e-mail no checkout.'
+      ? WEB_SALES_COPY.signupMonthlyDescription
       : `Crie sua conta e siga para o checkout do plano ${signupPlan?.name || 'selecionado'} usando o mesmo e-mail cadastrado.`
     : mode === 'forgot'
       ? 'Enviaremos um link seguro para o e-mail cadastrado.'
@@ -6197,6 +6361,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
   }, [])
 
   useEffect(() => {
+    if (!__WEB_ADMIN__) return undefined
     const timer = window.setInterval(() => {
       setHeroHeadlineIndex((current) => (current + 1) % salesHeroHeadlines.length)
     }, 4200)
@@ -6205,6 +6370,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
   }, [])
 
   useEffect(() => {
+    if (!__WEB_ADMIN__) return undefined
     if (journeyUserInteracted) return undefined
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
 
@@ -6217,6 +6383,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
   useEffect(() => {
     const page = document.getElementById('sales-page')
+    if (!__WEB_ADMIN__) return undefined
     if (!page) return undefined
 
     page.classList.add('sales-motion-ready')
@@ -6308,6 +6475,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
   useEffect(() => {
     const page = document.getElementById('sales-page')
+    if (!__WEB_ADMIN__) return undefined
     if (!page) return undefined
 
     const timer = window.setTimeout(() => {
@@ -6389,7 +6557,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             <BrandLockup compact subtitle="Coach Fit Pro" />
           </button>
 
-          <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
+          {__WEB_ADMIN__ && <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
             {salesHeaderNavItems.map(([label, target]) => (
               <button
                 key={target}
@@ -6400,21 +6568,22 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                 {label}
               </button>
             ))}
-          </nav>
+          </nav>}
 
           <div className="sales-header-actions flex items-center justify-end gap-2">
             <ThemeToggle theme={salesTheme} onToggle={toggleSalesTheme} className="sales-theme-toggle" />
             <button type="button" onClick={() => openAccess('signin')} className="sales-header-login-button rounded-xl px-3 py-2.5 text-sm font-black text-zinc-100 transition hover:bg-white/[0.07] hover:text-white sm:px-4 lg:inline-flex">
               Entrar
             </button>
-            <button type="button" onClick={() => scrollToSalesTarget('precos')} className="hidden rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/20 transition hover:-translate-y-0.5 lg:inline-flex">
+            {__WEB_ADMIN__ && <button type="button" onClick={() => scrollToSalesTarget('precos')} className="hidden rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/20 transition hover:-translate-y-0.5 lg:inline-flex">
               Começar por R$ 9,90
-            </button>
+            </button>}
           </div>
         </div>
       </header>
 
       <main>
+        {__WEB_ADMIN__ && <>
         <section className="sales-hero mx-auto grid max-w-[1500px] items-center gap-5 px-4 pb-7 pt-6 sm:px-6 lg:min-h-[calc(100vh-76px)] lg:grid-cols-[minmax(0,0.44fr)_minmax(560px,0.56fr)] lg:px-10 lg:pb-8 lg:pt-6 xl:gap-8">
           <div className="min-w-0" data-reveal>
             <p className="inline-flex rounded-full border border-emerald-300/25 bg-emerald-300/10 px-4 py-2 text-xs font-black uppercase text-emerald-100">Para personal trainers, treinadores e consultorias on-line</p>
@@ -6489,7 +6658,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
           </div>
         </section>
 
-        {isLoginRoute ? (
+        </>}
+        {!__WEB_ADMIN__ || isLoginRoute ? (
         <section id="acesso" className="mx-auto grid min-h-[calc(100vh-88px)] max-w-4xl place-items-center px-4 py-10 sm:px-6">
           <form data-reveal onSubmit={handleSubmit} className="sales-interactive w-full rounded-2xl border border-white/10 bg-zinc-950/90 p-5 shadow-2xl shadow-black/40 backdrop-blur-xl sm:p-7">
             <p className="text-xs font-black uppercase text-emerald-300">Acesso seguro</p>
@@ -6604,10 +6774,16 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                 {inviteSignupId ? 'Se a confirmação por e-mail estiver ativa, confirme o link recebido. Ele mantém o convite e o perfil; depois, entre com o mesmo endereço para aceitá-lo.' : 'Se a confirmação por e-mail estiver ativa, confirme sua conta antes do primeiro acesso.'}
               </p>
             ) : null}
+            <p className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs font-bold text-zinc-400">
+              <a href="/politica-de-privacidade" className="rounded-full border border-white/10 px-3 py-1.5 transition hover:border-emerald-300/40 hover:text-white">Política de privacidade</a>
+              <a href="/termos-de-uso" className="rounded-full border border-white/10 px-3 py-1.5 transition hover:border-emerald-300/40 hover:text-white">Termos de uso</a>
+              <a href="mailto:sac@coachfitpro.com.br" className="rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-emerald-100 transition hover:bg-emerald-300/20">Suporte</a>
+            </p>
           </form>
         </section>
         ) : null}
 
+        {__WEB_ADMIN__ && <>
         <section className="sales-section border-y border-white/10 bg-[#030712]/82 py-10 backdrop-blur-xl sm:py-14">
           <div className="mx-auto grid max-w-6xl gap-5 px-4 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <div data-reveal>
@@ -7509,6 +7685,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             </button>
           </div>
         </section>
+        </>}
       </main>
 
       <footer className="border-t border-white/10 bg-[#05070d] px-4 py-6 text-center text-xs text-zinc-500">
@@ -7547,7 +7724,9 @@ function getLegalContent(type) {
       ? [
         'Dados tratados: cadastro e contato, credenciais de acesso, treinos, nutrição, anamnese, avaliações, check-ins, fotos, mensagens, áudios, agenda, pagamentos e registros técnicos de segurança.',
         'Finalidades e uso dos dados: autenticar contas, entregar o acompanhamento contratado, sincronizar informações entre profissional e aluno ou paciente, processar pagamentos, prestar suporte, prevenir fraude e manter a segurança do serviço.',
-        'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Cartpanda e seus provedores quando houver checkout. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.',
+        __WEB_ADMIN__
+          ? 'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Cartpanda e seus provedores quando houver checkout. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.'
+          : 'Compartilhamento e operadores: os dados necessários podem ser processados pelo Supabase, responsável por autenticação, banco e armazenamento, e pela Apple para compras pela App Store. O Coach Fit Pro não vende dados pessoais nem os utiliza para publicidade comportamental.',
         'Segurança e controle de acesso: dados privados são protegidos por autenticação, políticas de acesso por usuário e links temporários para arquivos. Cada profissional acessa somente os registros vinculados à sua própria conta.',
         'Retenção e exclusão: dados são mantidos enquanto a conta e o acompanhamento estiverem ativos. A exclusão pode ser iniciada dentro do aplicativo em Conta e privacidade e remove a conta e os dados operacionais vinculados; registros financeiros, antifraude ou de auditoria podem ser preservados somente pelo prazo exigido por lei.',
         'Direitos do titular: solicitações de acesso, correção, portabilidade, oposição ou esclarecimentos podem ser enviadas para sac@coachfitpro.com.br. A exclusão da conta também está disponível diretamente no aplicativo.',
@@ -8468,10 +8647,14 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
   const [generatedCredentials, setGeneratedCredentials] = useState(null)
   const [credentialsSaving, setCredentialsSaving] = useState(false)
   const [credentialsMessage, setCredentialsMessage] = useState('')
+  const [accessEmailStatus, setAccessEmailStatus] = useState(null)
   const anamnesisDialogRef = useModalFocusTrap(anamnesisEditorOpen && Boolean(selectedStudent), () => setAnamnesisEditorOpen(false))
   const credentialsDialogRef = useModalFocusTrap(Boolean(generatedCredentials), () => setGeneratedCredentials(null))
   const clientLabel = nutritionist ? 'paciente' : 'aluno'
   const appLoginUrl = OFFICIAL_APP_LOGIN_URL
+  const currentAccessEmailStatus = accessEmailStatus?.studentId === selectedStudent?.id ? accessEmailStatus : null
+  const accessEmailSending = currentAccessEmailStatus?.state === 'sending'
+  const accessEmailSent = currentAccessEmailStatus?.state === 'sent'
   const selectedAnamnesis = anamneses.find((item) => String(item.studentId) === String(selectedStudent?.id))
   const displayedStudents = useMemo(
     () => students.filter((student) => String(student.id) !== deletingStudentId),
@@ -8514,6 +8697,7 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
     setCredentialsSaving(true)
     setAccessError('')
     setCredentialsMessage('')
+    setAccessEmailStatus(null)
     try {
       const result = await onGenerateCredentials(selectedStudent.id)
       setGeneratedCredentials(result)
@@ -8521,6 +8705,21 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
       setAccessError(error?.message || `Não foi possível gerar o acesso do ${clientLabel}.`)
     } finally {
       setCredentialsSaving(false)
+    }
+  }
+
+  async function sendAccessEmail() {
+    const studentId = selectedStudent?.id
+    if (!studentId || accessEmailSending) return
+    setAccessEmailStatus({ studentId, state: 'sending' })
+    try {
+      const result = await sendRemoteStudentAccessEmail(studentId)
+      if (!result?.sent) throw new Error('Não foi possível enviar o e-mail de acesso.')
+      setAccessEmailStatus((current) => current?.studentId === studentId
+        ? { studentId, state: 'sent', message: 'E-mail de primeiro acesso enviado.' } : current)
+    } catch (error) {
+      setAccessEmailStatus((current) => current?.studentId === studentId
+        ? { studentId, state: 'error', message: error?.message || 'Não foi possível enviar o e-mail de acesso.' } : current)
     }
   }
 
@@ -8885,13 +9084,24 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
                         : `Gere o login e envie ao ${clientLabel}. Após trocar a senha temporária, o acompanhamento estará pronto.`}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={credentialsSaving || !selectedStudent?.email || Boolean(selectedStudent?.authUserId && !selectedStudent?.mustChangePassword)}
-                    onClick={generateCredentials}
-                  >
-                    {credentialsSaving ? 'Gerando...' : selectedStudent?.mustChangePassword ? 'Gerar nova senha' : 'Gerar acesso'}
-                  </button>
+                  <div className="grid gap-2">
+                    <button
+                      type="button"
+                      disabled={credentialsSaving || !selectedStudent?.email || Boolean(selectedStudent?.authUserId && !selectedStudent?.mustChangePassword)}
+                      onClick={generateCredentials}
+                      className="student-wallet-primary-action"
+                    >
+                      {credentialsSaving ? 'Gerando...' : selectedStudent?.mustChangePassword ? 'Gerar nova senha' : 'Gerar acesso'}
+                    </button>
+                    {selectedStudent?.mustChangePassword && (selectedStudent.authUserId || selectedStudent.credentialsGeneratedAt) ? (
+                      <button type="button" onClick={sendAccessEmail} disabled={accessEmailSending} className="student-wallet-secondary-action">
+                        {accessEmailSending ? 'Enviando...' : accessEmailSent ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+                      </button>
+                    ) : null}
+                  </div>
+                  {!generatedCredentials && currentAccessEmailStatus?.message && (
+                    <small role={currentAccessEmailStatus.state === 'error' ? 'alert' : 'status'}>{currentAccessEmailStatus.message}</small>
+                  )}
                   {!selectedStudent?.email ? <small>Cadastre um e-mail válido antes de gerar o acesso.</small> : null}
                   {selectedStudent?.authUserId && !selectedStudent?.mustChangePassword ? <small>Acesso já ativado. Para trocar a senha, use “Esqueci minha senha” no login.</small> : null}
                   {accessError ? <strong className="student-wallet-inline-error">{accessError}</strong> : null}
@@ -8960,7 +9170,7 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
       ) : null}
       {generatedCredentials ? createPortal(
         <div ref={credentialsDialogRef} tabIndex={-1} className="fixed inset-0 z-[120] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={`Dados de acesso do ${clientLabel}`}>
-          <div className="credential-access-modal w-full max-w-md rounded-xl border border-emerald-300/25 bg-zinc-950 p-5 text-zinc-100 shadow-2xl">
+          <div className="credential-access-modal max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-emerald-300/25 bg-zinc-950 p-5 text-zinc-100 shadow-2xl">
             <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-300">Acesso gerado</p>
             <h3 className="mt-2 text-xl font-black text-white">Envie estes dados uma única vez</h3>
             <p className="mt-2 text-sm leading-6 text-zinc-400">A senha temporária não fica salva nesta tela. O {clientLabel} deverá trocar sua senha no primeiro acesso.</p>
@@ -8981,17 +9191,30 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
                 <p className="credential-access-value mt-2 break-all font-mono text-base font-black text-zinc-100">{generatedCredentials.temporaryPassword}</p>
               </div>
             </div>
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={copyCredentials} className="min-h-11 rounded-md bg-emerald-300 px-4 py-2 text-sm font-black text-zinc-950">Copiar acesso</button>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" onClick={copyCredentials} className="col-span-2 min-h-11 rounded-md bg-emerald-300 px-4 py-2 text-sm font-black text-zinc-950">Copiar acesso</button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(getCredentialShareText())}`}
                 target="_blank"
                 rel="noreferrer"
-                className="grid min-h-11 place-items-center rounded-md border border-emerald-200/30 px-4 py-2 text-sm font-black text-emerald-100"
+                className="grid min-h-11 place-items-center rounded-md border border-emerald-200/30 px-2 py-2 text-center text-sm font-black text-emerald-100"
               >
                 Enviar pelo WhatsApp
               </a>
+              <button
+                type="button"
+                onClick={sendAccessEmail}
+                disabled={accessEmailSending}
+                className="min-h-11 rounded-md border border-emerald-200/30 px-2 py-2 text-center text-sm font-black text-emerald-100 disabled:opacity-60"
+              >
+                {accessEmailSending ? 'Enviando...' : accessEmailSent ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+              </button>
             </div>
+            {currentAccessEmailStatus?.message ? (
+              <p role={currentAccessEmailStatus.state === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm font-bold ${currentAccessEmailStatus.state === 'error' ? 'text-rose-200' : 'text-emerald-200'}`}>
+                {currentAccessEmailStatus.message}
+              </p>
+            ) : null}
             {credentialsMessage ? <p className="mt-3 text-sm font-bold text-emerald-200">{credentialsMessage}</p> : null}
             <button type="button" onClick={() => setGeneratedCredentials(null)} className="mt-4 min-h-11 w-full rounded-md border border-white/15 px-4 py-2 text-sm font-black text-zinc-200">Fechar e apagar da tela</button>
           </div>
@@ -10159,8 +10382,12 @@ function sanitizeWorkoutDaysForStorage(days = []) {
     guidance: day.guidance || '',
     exercises: getWorkoutExercisesArray(day.exercises).map((exercise, exerciseIndex) => {
       const safeExercise = normalizeWorkoutExerciseInput(exercise)
+      const detectedCardioMode = safeExercise.cardioMode || (safeExercise.exerciseType === 'cardio' ? 'treadmill' : getCardioModeByName(safeExercise.name))
+      const typedExercise = detectedCardioMode
+        ? normalizeCardioExercise({ ...safeExercise, exerciseType: 'cardio', cardioMode: detectedCardioMode })
+        : safeExercise
       return {
-        ...safeExercise,
+        ...typedExercise,
         id: safeExercise.id || `${normalizeText(safeExercise.name || 'exercicio')}-${exerciseIndex + 1}`,
         videoFile: undefined,
         videoFileName: '',
@@ -10343,7 +10570,8 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
   const baseExerciseLibrary = useMemo(() => getExerciseLibrary(exerciseLibraryItems), [exerciseLibraryItems])
   const [customExerciseLibrary, setCustomExerciseLibrary] = useState(() => {
     try {
-      const stored = JSON.parse(window.localStorage.getItem('coachfitpro-custom-exercise-library') || '[]')
+      const storage = window.localStorage
+      const stored = JSON.parse(storage.getItem('coachfitpro-custom-exercise-library') || '[]')
       return Array.isArray(stored) ? stored.map((exercise) => {
         const durableExercise = { ...exercise }
         delete durableExercise.videoFile
@@ -10424,7 +10652,8 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
         delete durableExercise.videoPreviewUrl
         return durableExercise
       })
-      window.localStorage.setItem('coachfitpro-custom-exercise-library', JSON.stringify(durableLibrary))
+      const storage = window.localStorage
+      storage.setItem('coachfitpro-custom-exercise-library', JSON.stringify(durableLibrary))
     } catch {
       // A biblioteca personalizada continua funcionando na sessão mesmo sem localStorage.
     }
@@ -16211,13 +16440,33 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }))
   }
 
+  function syncNativeCardioActivity(action, cardioName = '', elapsedSeconds = 0) {
+    if (preview || !isNativeWorkoutRestAvailable()) return
+    try {
+      const safeElapsed = Math.max(0, Math.floor(Number(elapsedSeconds) || 0))
+      Promise.resolve()
+        .then(() => syncNativeWorkoutCardio({
+          action,
+          exerciseName: String(cardioName || 'Cardio').slice(0, 80),
+          startedAtMs: action === 'end' ? 0 : Date.now() - safeElapsed * 1000,
+          elapsedSeconds: safeElapsed,
+        }))
+        .catch(() => {})
+    } catch {
+      // A Live Activity e opcional: falha nao bloqueia o treino.
+    }
+  }
+
   function startOrResumeCardio() {
     setError('')
     updateCardioLog({ status: 'running', startedAt: new Date().toISOString(), completed: false })
+    syncNativeCardioActivity('start', exercise?.name, Number(currentCardioLog.elapsedSeconds) || 0)
   }
 
   function pauseCardio() {
-    updateCardioLog({ status: 'paused', elapsedSeconds: getCardioElapsed(), startedAt: '' })
+    const pausedElapsedSeconds = getCardioElapsed()
+    updateCardioLog({ status: 'paused', elapsedSeconds: pausedElapsedSeconds, startedAt: '' })
+    syncNativeCardioActivity('pause', exercise?.name, pausedElapsedSeconds)
   }
 
   function finishCardio() {
@@ -16228,6 +16477,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }
     setError('')
     updateCardioLog({ status: 'completed', completed: true, elapsedSeconds, startedAt: '' })
+    syncNativeCardioActivity('end', exercise?.name, elapsedSeconds)
     if (preview) onPreviewStageChange?.('exercise-complete')
   }
 
@@ -19958,7 +20208,7 @@ function StudentPortalPreview({
   )
 }
 
-function MessageActions({ message, canManage = false, onEdit, onDelete }) {
+function MessageActions({ message, canManage = false, canDelete = false, onEdit, onDelete }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState(message?.body || '')
   const [busy, setBusy] = useState(false)
@@ -19970,7 +20220,7 @@ function MessageActions({ message, canManage = false, onEdit, onDelete }) {
     setActionError('')
   }, [message?.id, message?.body])
 
-  if (!canManage || !message?.id || message.deletedAt) return null
+  if ((!canManage && !canDelete) || !message?.id || message.deletedAt) return null
 
   async function saveEdit() {
     const nextBody = value.trim()
@@ -20011,8 +20261,8 @@ function MessageActions({ message, canManage = false, onEdit, onDelete }) {
         </div>
       ) : (
         <div className="flex items-center gap-3 text-xs">
-          <button type="button" disabled={busy} onClick={() => setEditing(true)} className="font-black text-blue-200 disabled:opacity-50">Editar</button>
-          <button type="button" disabled={busy} onClick={removeMessage} className="font-black text-rose-200 disabled:opacity-50">Apagar</button>
+          {canManage ? <button type="button" disabled={busy} onClick={() => setEditing(true)} className="font-black text-blue-200 disabled:opacity-50">Editar</button> : null}
+          {canManage || canDelete ? <button type="button" disabled={busy} onClick={removeMessage} className="font-black text-rose-200 disabled:opacity-50">Apagar</button> : null}
         </div>
       )}
       {actionError ? <p className="mt-2 text-xs font-bold text-rose-200">{actionError}</p> : null}
@@ -20669,8 +20919,8 @@ function StudentAccessApp({ access, paymentReturnPending = false, checkins, work
   }
 
   async function createStudentActivationCheckout() {
-    if (isNativeIosApp()) {
-      throw new Error('O pagamento externo não é disponibilizado dentro do aplicativo para iPhone. Entre em contato com seu profissional.')
+    if (!__WEB_ADMIN__ || isNativeIosApp()) {
+      throw new Error('Fale com seu profissional para ativar este acesso.')
     }
     const session = await createRemoteStudentCheckoutSessionByInvite(inviteCode)
     const checkoutBaseUrl = resolveAudienceCheckoutUrl({
@@ -20747,7 +20997,20 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [workoutElapsedSeconds, setWorkoutElapsedSeconds] = useState(0)
   const [workoutClock, setWorkoutClock] = useState(Date.now())
   const [installPrompt, setInstallPrompt] = useState(null)
-  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  const [appInstalled, setAppInstalled] = useState(() => isNativeIosPushAvailable() || window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  const [appReviewState, setAppReviewState] = useState('idle')
+  useEffect(() => {
+    if (!supabaseEnabled || !student?.id) return undefined
+    const timer = window.setTimeout(() => {
+      syncChatPushRegistration({ actorType: 'student', studentId: student.id, inviteCode: inviteCode || '' }).catch(() => undefined)
+    }, 1500)
+    return () => window.clearTimeout(timer)
+  }, [student?.id, inviteCode])
+  async function openAppStoreReview() {
+    setAppReviewState('loading')
+    const result = await requestAppStoreReview()
+    setAppReviewState(result.ok ? 'shown' : result.reason === 'unsupported' ? 'unsupported' : 'error')
+  }
   const [workoutStartNotified, setWorkoutStartNotified] = useState(false)
   const [feedbackPrompt, setFeedbackPrompt] = useState(null)
   const [avatarUploading, setAvatarUploading] = useState(false)
@@ -20914,6 +21177,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     .slice()
     .sort((a, b) => new Date(b.dueDate) - new Date(a.dueDate))
   const nextWorkout = patientMode ? null : selectedStudentWorkout
+  const planExpiryNotice = buildStudentPlanExpiryNotice({
+    pendingInvoices: studentInvoices
+      .map((invoice) => ({ ...invoice, status: getInvoiceStatus(invoice) }))
+      .filter((invoice) => ['Pendente', 'Atrasado'].includes(invoice.status)),
+    professionalLabel: getProfessionalBillingLabel(professionalType),
+  })
   const nextAppointment = studentAppointments[0]
   const temporaryAccessOpen = Boolean(student?.accessOverrideUntil && new Date(student.accessOverrideUntil).getTime() > Date.now())
   const financialAccessOpen = typeof serverFinancialAccessOpen === 'boolean'
@@ -21295,6 +21564,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         <StudentHomeDashboard
           student={student}
           patientMode={patientMode}
+          planNotice={planExpiryNotice}
           workoutLogs={studentWorkoutLogs}
           weekProgress={weekProgress}
           completedThisWeek={completedThisWeek}
@@ -21608,6 +21878,24 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
                 )
               })}
             </div>
+            {isNativeIosPushAvailable() ? (
+              <div className="mt-4 rounded-md border border-white/10 bg-white/[0.025] p-3">
+                <ChatPushSettings viewerRole="student" studentId={student?.id || ''} inviteCode={inviteCode || ''} />
+              </div>
+            ) : null}
+            <div className="mt-4 rounded-md border border-white/10 bg-white/[0.025] p-3">
+              <p className="text-xs font-black uppercase text-zinc-400">Gostando do app?</p>
+              {isAppStoreReviewAvailable() ? (
+                <button type="button" disabled={appReviewState === 'loading'} onClick={openAppStoreReview} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-md bg-amber-300 px-3 py-2.5 text-xs font-black text-zinc-950 disabled:opacity-60">
+                  <NavIcon name="star" className="h-4 w-4" /> {appReviewState === 'loading' ? 'Abrindo...' : 'Avaliar o app na App Store'}
+                </button>
+              ) : (
+                <p className="mt-2 text-xs leading-5 text-zinc-400">Abra o Coach Fit Pro no iPhone para avaliar na App Store.</p>
+              )}
+              {appReviewState === 'shown' ? <p role="status" className="mt-2 text-xs font-bold text-emerald-200">Obrigado! A janela de avaliação foi aberta.</p> : null}
+              {appReviewState === 'unsupported' ? <p role="status" className="mt-2 text-xs font-bold text-zinc-300">A avaliação está disponível no app para iPhone.</p> : null}
+              {appReviewState === 'error' ? <p role="alert" className="mt-2 text-xs font-bold text-rose-200">Não foi possível abrir a avaliação agora. Tente novamente.</p> : null}
+            </div>
             {!appInstalled ? (
               <div className="mt-4 rounded-md border border-blue-300/20 bg-blue-400/10 p-3">
                 <p className="text-xs font-black uppercase text-blue-200">Acesso rápido</p>
@@ -21807,7 +22095,7 @@ function StudentProgressCharts({ assessments = [], nutritionPlan = null }) {
   )
 }
 
-function StudentHomeDashboard({ student, patientMode = false, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
+function StudentHomeDashboard({ student, patientMode = false, planNotice = null, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
   const firstName = String(student?.name || (patientMode ? 'paciente' : 'aluno')).split(' ')[0]
   const waterPercent = Math.min(100, Math.round((Number(waterMl || 0) / Math.max(1, Number(waterGoalMl || 2500))) * 100))
   const weeklyPercent = Math.min(100, Math.round((completedThisWeek / Math.max(1, weeklyTarget)) * 100))
@@ -21827,6 +22115,13 @@ function StudentHomeDashboard({ student, patientMode = false, workoutLogs = [], 
   return (
     <StudentAppSection title={'Olá, ' + firstName} action={patientMode ? 'Acompanhamento' : 'Seu plano'} className="student-home-app-section">
       <div className="student-home-dashboard-v2">
+        {planNotice ? (
+          <section role="status" aria-label="Vencimento do plano" className={'student-plan-expiry-v1 rounded-2xl border p-4 ' + (planNotice.tone === 'rose' ? 'border-rose-300/30 bg-rose-400/10' : 'border-amber-300/30 bg-amber-300/10')}>
+            <p className={'text-xs font-black uppercase tracking-wide ' + (planNotice.tone === 'rose' ? 'text-rose-100' : 'text-amber-100')}>{planNotice.title}</p>
+            <p className="mt-1 text-sm leading-5 text-zinc-100">{planNotice.body}</p>
+            <button type="button" onClick={() => onOpenTab('pagamentos')} className="mt-3 rounded-lg bg-white px-3 py-2 text-xs font-black text-zinc-950">Abrir fatura</button>
+          </section>
+        ) : null}
         {priorityQuestionnaire ? (
           <section className={'student-home-priority-v2 ' + (priorityIsAnamnesis && priorityIsRequired ? 'student-anamnesis-priority-card' : '')} aria-label="Questionário pendente">
             <div className="student-home-priority-copy-v2">
@@ -22022,14 +22317,13 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
     return { week: day.toISOString().slice(0, 10), month: dayKey.slice(0, 7) }
   }
   const belongsToStudent = (record) => record && studentId != null && String(record.studentId ?? record.student_id) === String(studentId)
-  const logs = (patientMode ? [] : (Array.isArray(workoutLogs) ? workoutLogs : [])).filter((log) => belongsToStudent(log) && !log?.endedEarly)
-    .slice().sort((a, b) => new Date(a.completedAt ?? a.completed_at) - new Date(b.completedAt ?? b.completed_at))
+  // One XP per completion AND one per workout per day (studentRewardLedger):
+  // the same workout done twice on the same day counts once.
+  const logs = getXpEligibleWorkoutLogs(patientMode ? [] : workoutLogs, studentId)
   for (const log of logs) {
     const at = log.completedAt ?? log.completed_at
     const date = new Date(at)
-    if (!at || !Number.isFinite(date.getTime()) || !log.id) continue
-    const token = log.completionToken || String(log.notes || '').match(/\[coachfitpro-completion:([^\]]+)\]/)?.[1]
-    const id = `workout:${studentId}:${token || log.id}`
+    const id = log.completionId
     if (seen.has(id)) continue
     seen.add(id)
     history.push({ id, kind: 'workout', label: log.title || 'Treino concluído', at, xp: 80 })
@@ -22348,7 +22642,7 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
 }
 
 function StudentPaymentLock({ student, coachSettings, professionalType = 'trainer', paymentReturnPending = false, onActivateAccess, onOpenPayments, onOpenChat }) {
-  const nativeIosApp = isNativeIosApp()
+  const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const billingBrand = getBillingBrand(coachSettings)
   const professionalPaymentCurrent = student?.payment === 'Pago'
   const appPaymentCurrent = student?.appPaymentStatus === 'active'
@@ -22417,7 +22711,7 @@ function StudentPaymentLock({ student, coachSettings, professionalType = 'traine
       {activationError ? <p role="alert" className="mt-3 rounded-md border border-rose-300/30 bg-rose-300/10 p-3 text-sm font-bold text-rose-100">{activationError}</p> : null}
       {paymentReturnPending ? <p role="status" className="mt-3 text-xs leading-5 text-emerald-100">Retorno do checkout identificado. Estamos confirmando a liberação segura do seu acesso.</p> : null}
       {lockState?.canOpenCheckout && !nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">Após o pagamento, volte para esta tela. A liberação é confirmada automaticamente pela Cartpanda, sem novo login.</p> : null}
-      {lockState?.canOpenCheckout && nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">A ativação do acesso do aluno ou paciente não é oferecida para compra dentro do aplicativo iOS. Fale com seu profissional para verificar seu cadastro.</p> : null}
+      {lockState?.canOpenCheckout && nativeIosApp ? <p className="mt-3 text-xs leading-5 text-zinc-400">Fale com seu profissional para verificar seu cadastro.</p> : null}
     </StudentAppSection>
   )
 }
@@ -22534,22 +22828,22 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
   }
 
   return (
-    <StudentAppSection title="Fatura" action={freeAccessGranted ? 'Acesso de teste' : `${visibleInvoices.length} registros`}>
+    <StudentAppSection title="Fatura" action={freeAccessGranted ? FREE_ACCESS_LABELS.invoiceAction : `${visibleInvoices.length} registros`}>
       {freeAccessGranted ? (
         <div className="mb-4 rounded-lg border border-emerald-300/30 bg-emerald-300/10 p-4">
-          <p className="text-xs font-black uppercase tracking-[0.1em] text-emerald-200">Acesso gratuito para testes</p>
-          <h3 className="mt-2 text-xl font-black text-white">Isento pelo Admin Master</h3>
-          <p className="mt-2 text-sm leading-6 text-zinc-300">Nenhuma cobrança do Coach Fit Pro ou do profissional é exigida enquanto esta liberação estiver ativa. Registros anteriores permanecem visíveis apenas como histórico.</p>
+          <p className="text-xs font-black uppercase tracking-[0.1em] text-emerald-200">{FREE_ACCESS_LABELS.bannerEyebrow}</p>
+          <h3 className="mt-2 text-xl font-black text-white">{__WEB_ADMIN__ ? 'Isento pelo Admin Master' : FREE_ACCESS_LABELS.bannerTitle}</h3>
+          <p className="mt-2 text-sm leading-6 text-zinc-300">{FREE_ACCESS_LABELS.bannerBody}</p>
         </div>
       ) : null}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
-        <StudentStatusCard tone={freeAccessGranted || student?.appPaymentStatus === 'active' ? 'success' : 'warning'} label="Coach Fit Pro" value={freeAccessGranted ? 'ACESSO GRATUITO' : formatAppPaymentStatus(student?.appPaymentStatus)} detail={freeAccessGranted ? 'Liberado para validação' : 'Acesso ao aplicativo'} />
-        <StudentStatusCard tone={freeAccessGranted || student?.payment === 'Pago' ? 'professional' : 'warning'} label={professionalLabel} value={freeAccessGranted ? 'ISENTO PARA TESTES' : student?.payment === 'Pago' ? 'ACOMPANHAMENTO EM DIA' : 'PAGAMENTO PENDENTE'} detail={freeAccessGranted ? 'Sem cobrança profissional' : `Mensalidade do ${professionalLabelLower}`} />
+        <StudentStatusCard tone={freeAccessGranted || student?.appPaymentStatus === 'active' ? 'success' : 'warning'} label="Coach Fit Pro" value={freeAccessGranted ? FREE_ACCESS_LABELS.cardValue : formatAppPaymentStatus(student?.appPaymentStatus)} detail={freeAccessGranted ? FREE_ACCESS_LABELS.cardDetail : 'Acesso ao aplicativo'} />
+        <StudentStatusCard tone={freeAccessGranted || student?.payment === 'Pago' ? 'professional' : 'warning'} label={professionalLabel} value={freeAccessGranted ? FREE_ACCESS_LABELS.statusValue : student?.payment === 'Pago' ? 'ACOMPANHAMENTO EM DIA' : 'PAGAMENTO PENDENTE'} detail={freeAccessGranted ? FREE_ACCESS_LABELS.statusDetail : `Mensalidade do ${professionalLabelLower}`} />
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <StudentStatusCard tone="paid" label="Já pago" value={formatCurrency(paidTotal)} detail="Confirmado pelo profissional" />
-        <StudentStatusCard tone={pendingTotal > 0 ? 'warning' : 'neutral'} label="Em aberto" value={formatCurrency(pendingTotal)} detail={freeAccessGranted ? 'Nenhuma cobrança aplicável' : 'Pendentes e atrasados'} />
-        <StudentStatusCard tone="pix" label={freeAccessGranted ? 'Liberação' : 'Pix'} value={freeAccessGranted ? 'ADMIN MASTER' : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? 'Revogável a qualquer momento' : coachSettings?.publicName || professionalLabel} />
+        <StudentStatusCard tone={pendingTotal > 0 ? 'warning' : 'neutral'} label="Em aberto" value={formatCurrency(pendingTotal)} detail={freeAccessGranted ? FREE_ACCESS_LABELS.noCharge : 'Pendentes e atrasados'} />
+        <StudentStatusCard tone="pix" label={freeAccessGranted ? FREE_ACCESS_LABELS.paymentLabel : 'Pix'} value={freeAccessGranted ? (__WEB_ADMIN__ ? 'ADMIN MASTER' : FREE_ACCESS_LABELS.paymentValue) : coachSettings?.pixKey || '-'} detail={freeAccessGranted ? FREE_ACCESS_LABELS.paymentDetail : coachSettings?.publicName || professionalLabel} />
       </div>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row">
@@ -22563,10 +22857,10 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
         ) : null}
       </div>
       <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.035] p-3">
-        <p className="text-xs font-black uppercase text-zinc-400">{freeAccessGranted ? 'Conta de validação' : pendingInvoices.length ? 'Como a liberação funciona' : 'Assinatura em dia'}</p>
+        <p className="text-xs font-black uppercase text-zinc-400">{freeAccessGranted ? FREE_ACCESS_LABELS.footerTitle : pendingInvoices.length ? 'Como a liberação funciona' : 'Assinatura em dia'}</p>
         <p className="mt-1 text-sm leading-6 text-zinc-300">
           {freeAccessGranted
-            ? 'Você pode validar todas as ferramentas do aplicativo. A liberação é sincronizada automaticamente com o acesso desta conta.'
+            ? FREE_ACCESS_LABELS.footerBody
             : pendingInvoices.length
             ? `Pague pelo Pix do ${professionalLabelLower}, envie o comprovante no chat e toque em “Avisei que paguei”. O ${professionalLabelLower} confirma o recebimento e a fatura é atualizada.`
             : 'Nenhuma cobrança em aberto no momento. Quando houver uma nova fatura, ela aparecerá somente nesta área.'}
@@ -22585,7 +22879,7 @@ function StudentPaymentStatement({ student, invoices = [], coachSettings, profes
                   <h4 className="mt-3 break-words font-black">{invoice.description || invoice.planName}</h4>
                   <p className="mt-1 text-sm text-zinc-400">Vencimento: {formatDate(invoice.dueDate)}</p>
                   {invoice.paidAt ? <p className="mt-1 text-xs text-zinc-500">Pago em {formatDateTime(invoice.paidAt)}</p> : null}
-                  {freeAccessGranted ? <p className="mt-2 text-xs font-bold text-emerald-200">Registro histórico, sem cobrança durante a liberação de teste.</p> : null}
+                  {freeAccessGranted ? <p className="mt-2 text-xs font-bold text-emerald-200">{FREE_ACCESS_LABELS.historyNote}</p> : null}
                 </div>
                 <p className="text-xl font-black text-blue-200">{formatCurrency(invoice.amount)}</p>
               </div>
@@ -23027,7 +23321,7 @@ function CoachSubscription({ students = [], invoices = [], subscription, userCre
       const result = await onRefreshSubscription({ status: 'Verificando pagamento', silent: true, goToOverviewOnActive: false })
       if (stopped) return
       if (result?.active) {
-        setPaymentMessage('Pagamento confirmado pelo Admin Master. O painel foi liberado com segurança.')
+        setPaymentMessage('Pagamento confirmado. O painel foi liberado com segurança.')
         recordLeadEvent('payment_confirmed', { planId: selectedCheckoutPlanId })
         stopped = true
       } else if (attempts >= 120) {
@@ -23088,7 +23382,7 @@ function CoachSubscription({ students = [], invoices = [], subscription, userCre
     if (!silent) setPaymentMessage('Verificando pagamento...')
     const result = await onRefreshSubscription({ status: 'Verificando pagamento', silent: true, goToOverviewOnActive: false })
     if (result?.active) {
-      setPaymentMessage('Pagamento confirmado pelo Admin Master. O painel foi liberado com segurança.')
+      setPaymentMessage('Pagamento confirmado. O painel foi liberado com segurança.')
       recordLeadEvent('payment_confirmed', { planId: selectedCheckoutPlanId })
     } else if (!silent) {
       setPaymentMessage('Pagamento ainda não confirmado. Use o mesmo e-mail da conta no checkout e aguarde alguns instantes.')
@@ -24525,7 +24819,7 @@ export function ProfessionalCommissionsPage({
                 Resgatar
               </a>
             ) : (
-              <button type="button" disabled title="Configure o WhatsApp no Admin Master" className="professional-commissions-rescue-button min-h-11 px-5 text-sm font-black opacity-55">
+              <button type="button" disabled title={__WEB_ADMIN__ ? 'Configure o WhatsApp no Admin Master' : 'Contato de suporte indisponível'} className="professional-commissions-rescue-button min-h-11 px-5 text-sm font-black opacity-55">
                 Resgatar
               </button>
             )}
@@ -26648,7 +26942,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
 
   async function handleAccountDeletion() {
     if (masterAdmin) {
-      setError('A conta Admin Master não pode ser excluída por este painel.')
+      setError(__WEB_ADMIN__ ? 'A conta Admin Master não pode ser excluída por este painel.' : 'Esta conta protegida não pode ser excluída por este painel.')
       return
     }
 
@@ -26724,7 +27018,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
 
   return (
     <div className="grid gap-4 lg:gap-6 xl:grid-cols-[1fr_0.8fr]">
-      {masterAdmin ? (
+      {__WEB_ADMIN__ && masterAdmin && !isNativeIosApp() ? (
         <section className="xl:col-span-2 rounded-2xl border border-emerald-300/30 bg-emerald-300/[0.08] p-4 shadow-2xl shadow-emerald-950/10">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -26932,6 +27226,9 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
             Baixar backup dos dados
           </button>
         </Panel>
+        <Panel title="Notificações">
+          <ChatPushSettings viewerRole="coach" />
+        </Panel>
 
         <Panel title="Exclusão definitiva da conta" action="LGPD">
           <div className="rounded-2xl border border-rose-300/25 bg-rose-500/[0.07] p-4">
@@ -26945,7 +27242,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
           </div>
           {masterAdmin ? (
             <p className="mt-4 rounded-xl border border-amber-300/25 bg-amber-300/10 p-3 text-sm font-bold leading-6 text-amber-100">
-              Por segurança, a conta Admin Master não pode ser excluída por este painel.
+              {__WEB_ADMIN__ ? 'Por segurança, a conta Admin Master não pode ser excluída por este painel.' : 'Por segurança, esta conta protegida não pode ser excluída por este painel.'}
             </p>
           ) : (
             <div className="mt-4 grid gap-3">
@@ -26977,7 +27274,7 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
   )
 }
 
-function Messages({ students = [], messages = [], selectedStudent: selectedStudentFromDashboard, professionalType = 'trainer', onSendMessage, onEditMessage, onDeleteMessage, onMarkRead, onRefreshMessages, chatSyncError = '' }) {
+function Messages({ students = [], messages = [], selectedStudent: selectedStudentFromDashboard, professionalType = 'trainer', onSendMessage, onEditMessage, onDeleteMessage, onClearConversation, onMarkRead, onRefreshMessages, chatSyncError = '' }) {
   const [selectedStudentId, setSelectedStudentId] = useState(selectedStudentFromDashboard?.id ?? students[0]?.id ?? '')
   const [mobileConversationOpen, setMobileConversationOpen] = useState(false)
   const [syncError, setSyncError] = useState('')
@@ -27045,6 +27342,7 @@ function Messages({ students = [], messages = [], selectedStudent: selectedStude
     <MessageActions
       message={message}
       canManage={message.sender === 'coach'}
+      canDelete
       onEdit={onEditMessage}
       onDelete={onDeleteMessage}
     />
@@ -27079,6 +27377,7 @@ function Messages({ students = [], messages = [], selectedStudent: selectedStude
           onRetryMessage={retryMessage}
           onBack={() => setMobileConversationOpen(false)}
           onRefresh={refreshConversation}
+          onClearConversation={onClearConversation}
           buildPayload={buildPayload}
           renderActions={renderActions}
           Icon={NavIcon}
@@ -27450,6 +27749,37 @@ function getNavToneClasses(tone) {
   return navToneClasses[tone] || navToneClasses.emerald
 }
 
+function AppStoreReviewPanel({ onBack }) {
+  const [state, setState] = useState('idle')
+  const native = isAppStoreReviewAvailable()
+  async function openReview() {
+    setState('loading')
+    const result = await requestAppStoreReview()
+    setState(result.ok ? 'shown' : result.reason === 'unsupported' ? 'unsupported' : 'error')
+  }
+  return (
+    <Panel title="Avaliar o app" action="App Store">
+      <div className="grid gap-4 rounded-lg border border-white/10 bg-white/[0.025] p-5">
+        <div>
+          <p className="text-lg font-black text-white">Gostando do Coach Fit Pro?</p>
+          <p className="mt-2 text-sm leading-6 text-zinc-300">Sua avaliação na App Store ajuda outros profissionais a encontrar o app.</p>
+        </div>
+        {native ? (
+          <button type="button" disabled={state === 'loading'} onClick={openReview} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-amber-300 px-4 py-3 text-sm font-black text-zinc-950 disabled:opacity-60">
+            <NavIcon name="star" className="h-4 w-4" /> {state === 'loading' ? 'Abrindo...' : 'Avaliar na App Store'}
+          </button>
+        ) : (
+          <p className="text-sm font-bold text-zinc-300">Abra o Coach Fit Pro no iPhone para avaliar na App Store.</p>
+        )}
+        {state === 'shown' ? <p role="status" className="text-sm font-bold text-emerald-200">Obrigado! A janela de avaliação da App Store foi aberta.</p> : null}
+        {state === 'unsupported' ? <p role="status" className="text-sm font-bold text-zinc-300">A avaliação está disponível no app para iPhone.</p> : null}
+        {state === 'error' ? <p role="alert" className="text-sm font-bold text-rose-200">Não foi possível abrir a avaliação agora. Tente novamente.</p> : null}
+        <button type="button" onClick={onBack} className="justify-self-start rounded-md border border-white/15 px-4 py-2 text-sm font-black text-zinc-200">Voltar</button>
+      </div>
+    </Panel>
+  )
+}
+
 function NavIcon({ name, className = '' }) {
   const common = {
     fill: 'none',
@@ -27487,6 +27817,7 @@ function NavIcon({ name, className = '' }) {
     eye: <><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
     download: <><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></>,
     star: <><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9Z" /></>,
+    trash: <><path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></>,
     shield: <><path d="M12 3 19 6v5c0 5-3.2 8.4-7 10-3.8-1.6-7-5-7-10V6l7-3Z" /><path d="m9 12 2 2 4-5" /></>,
     check: <><path d="m20 6-11 11-5-5" /></>,
     activity: <><path d="M22 12h-4l-3 8-6-16-3 8H2" /></>,
@@ -29078,6 +29409,7 @@ function normalizeCheckoutUrl(value) {
 }
 
 function resolveCheckoutUrl(value, fallback = primaryCartpandaCheckoutUrl) {
+  if (!__WEB_ADMIN__) return ''
   const normalized = normalizeCheckoutUrl(value)
   if (!normalized || /lastlink\.com/i.test(normalized)) return fallback
   return normalized

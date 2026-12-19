@@ -12,6 +12,8 @@ const corsHeaders = {
 }
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? ''
 const SERVICE_ROLE_KEY = Deno.env.get('FITCOACH_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+const PASSWORD_SETUP_URL = 'https://app.coachfitpro.com.br/login?mode=recovery'
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 Deno.serve(async (request) => {
@@ -31,12 +33,44 @@ Deno.serve(async (request) => {
 
   const body = await request.json().catch(() => ({}))
   if (body?.action === 'generate') return generateCredentials(admin, caller, String(body?.studentId || ''))
+  if (body?.action === 'send-access-email') {
+    return sendAccessEmail(admin, caller.id, String(body?.studentId || ''))
+  }
   if (body?.action === 'complete-first-password') {
     // Cached clients still send the password; current clients update it through Auth first.
     return completeFirstPassword(admin, caller, String(body?.password || ''))
   }
   return jsonResponse({ error: 'Operação inválida.' }, 400)
 })
+
+async function sendAccessEmail(admin: ReturnType<typeof createClient>, coachId: string, studentId: string) {
+  if (!uuidPattern.test(studentId)) return jsonResponse({ error: 'Aluno ou paciente inválido.' }, 400)
+  const { data: student, error: lookupError } = await admin
+    .from('students')
+    .select('email, auth_user_id, must_change_password')
+    .eq('coach_id', coachId)
+    .eq('id', studentId)
+    .maybeSingle()
+  if (lookupError) return jsonResponse({ error: 'Não foi possível consultar este cadastro.' }, 502)
+  if (!student) return jsonResponse({ error: 'Aluno ou paciente não encontrado.' }, 404)
+  if (!student.auth_user_id || !student.must_change_password) {
+    return jsonResponse({ error: 'O envio está disponível apenas enquanto o primeiro acesso estiver pendente.' }, 409)
+  }
+
+  const { data, error: accountError } = await admin.auth.admin.getUserById(student.auth_user_id)
+  const email = String(student.email || '').trim().toLowerCase()
+  const account = data?.user
+  if (accountError || !email || account?.email?.trim().toLowerCase() !== email || account.app_metadata?.account_type !== 'student') {
+    return jsonResponse({ error: 'O e-mail cadastrado não corresponde ao login vinculado.' }, 409)
+  }
+  if (!ANON_KEY) return jsonResponse({ error: 'O serviço de e-mail está indisponível.' }, 503)
+
+  const auth = createClient(SUPABASE_URL, ANON_KEY, { auth: { autoRefreshToken: false, persistSession: false } })
+  const { error } = await auth.auth.resetPasswordForEmail(email, { redirectTo: PASSWORD_SETUP_URL })
+  if (error?.status === 429) return jsonResponse({ error: 'Aguarde alguns instantes antes de enviar outro e-mail.' }, 429)
+  if (error) return jsonResponse({ error: 'Não foi possível enviar o e-mail de acesso agora.' }, 502)
+  return jsonResponse({ sent: true })
+}
 
 async function generateCredentials(
   admin: ReturnType<typeof createClient>,
@@ -158,13 +192,17 @@ async function completeFirstPassword(
 
   const { data: student, error: studentError } = await admin
     .from('students')
-    .select('id')
+    .select('id, must_change_password')
     .eq('auth_user_id', caller.id)
-    .eq('must_change_password', true)
     .limit(1)
     .maybeSingle()
   if (studentError) return jsonResponse({ error: 'Não foi possível validar o primeiro acesso.' }, 502)
   if (!student) return jsonResponse({ error: 'A troca inicial de senha não está pendente.' }, 409)
+  if (!student.must_change_password) {
+    return password
+      ? jsonResponse({ error: 'A troca inicial de senha não está pendente.' }, 409)
+      : jsonResponse({ mustChangePassword: false })
+  }
 
   if (password) {
     const { error: passwordError } = await admin.auth.admin.updateUserById(caller.id, { password })
