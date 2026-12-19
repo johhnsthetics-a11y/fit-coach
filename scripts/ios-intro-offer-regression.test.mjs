@@ -94,7 +94,7 @@ test('Pending results cannot grant access in the bridge and the pending state is
 const vm = await import('node:vm')
 function workerEnvironment() {
   const handlers = {}, deleted = [], opened = []
-  const current = 'coach-fit-pro-workout-experience-build67-20261219'
+  const current = 'coach-fit-pro-workout-experience-build68-20261219'
   const env = {
     URL, Response,
     self: { location: { origin: 'https://example.test' }, addEventListener: (name, fn) => { handlers[name] = fn }, clients: { claim: async () => {} } },
@@ -127,10 +127,10 @@ test('Offline HTML and assets read only the current build cache, never global le
 })
 
 
-test('workflow manual mantém upload explícito e usa build iOS 67 como default', () => {
+test('workflow manual mantém upload explícito e usa build iOS 68 como default', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   assert.match(workflow, /operation:[\s\S]*?default: verify[\s\S]*?options:[\s\S]*?- verify[\s\S]*?- testflight/)
-  assert.match(workflow, /build_number:[\s\S]*?default: "67"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '67' \}\}/)
-  assert.match(workflow, /IOS_BUILD >= 67/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "68"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '68' \}\}/)
+  assert.match(workflow, /IOS_BUILD >= 68/)
 })

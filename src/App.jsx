@@ -285,7 +285,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build67-20261219'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build68-20261219'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -446,11 +446,11 @@ const salesHeroHeadlines = [
 ]
 
 function normalizeAdminSettings(settings = {}) {
-  const settingsVersion = Number(settings.schemaVersion || 0)
-  const landingPageVersion = Number(settings.landingPageSchemaVersion || 0)
+  const safeSettings = settings && typeof settings === 'object' && !Array.isArray(settings) ? { ...settings } : {}
+  const settingsVersion = Number(safeSettings.schemaVersion || 0)
+  const landingPageVersion = Number(safeSettings.landingPageSchemaVersion || 0)
   const legacySettings = !settingsVersion || settingsVersion < ADMIN_SETTINGS_SCHEMA_VERSION
   const legacyLandingSettings = !landingPageVersion || landingPageVersion < LANDING_PAGE_SCHEMA_VERSION
-  const safeSettings = { ...(settings || {}) }
 
   if (legacySettings) {
     delete safeSettings.salesHeadline
@@ -573,7 +573,7 @@ function normalizeAdminSettings(settings = {}) {
     checkoutPlans,
     featureFlags: {
       ...defaultAppAdminSettings.featureFlags,
-      ...(settings.featureFlags || {}),
+      ...(safeSettings.featureFlags || {}),
     },
   }
 }
@@ -3571,6 +3571,7 @@ function AppContent() {
           anamneses: remoteData.anamneses ?? [],
           coachSettings: remoteData.coachSettings,
           coachSubscription: remoteData.coachSubscription,
+          appAdminSettings: remoteData.appAdminSettings ?? current.appAdminSettings,
         }))
         setRemoteStatus('Supabase conectado')
         setRemoteError('')
