@@ -53,6 +53,7 @@ import {
   sendRemoteProfessionalTeamInviteEmail,
   validateRemoteProfessionalTeamInviteSignup,
   generateRemoteStudentCredentials,
+  sendRemoteStudentAccessEmail,
   deleteRemoteCoachAccount,
   deleteRemoteStudentAccount,
   deleteRemoteConversation,
@@ -147,7 +148,9 @@ import {
   consumePendingChatPushAction,
   storePendingChatPushAction,
   syncChatPushRegistration,
+  isNativeIosPushAvailable,
 } from './chat/chatPushNotifications'
+import { ChatPushSettings } from './chat/ChatPushSettings'
 import { getXpEligibleWorkoutLogs } from './studentRewardLedger.js'
 import { buildPlanExpiryAlerts, buildProfessionalAppPlanNotice, buildStudentPlanExpiryNotice } from './planExpiryAlerts.js'
 import { isAppStoreReviewAvailable, requestAppStoreReview } from './appReview.js'
@@ -282,7 +285,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build66-20261218'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build67-20261219'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -8644,10 +8647,14 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
   const [generatedCredentials, setGeneratedCredentials] = useState(null)
   const [credentialsSaving, setCredentialsSaving] = useState(false)
   const [credentialsMessage, setCredentialsMessage] = useState('')
+  const [accessEmailStatus, setAccessEmailStatus] = useState(null)
   const anamnesisDialogRef = useModalFocusTrap(anamnesisEditorOpen && Boolean(selectedStudent), () => setAnamnesisEditorOpen(false))
   const credentialsDialogRef = useModalFocusTrap(Boolean(generatedCredentials), () => setGeneratedCredentials(null))
   const clientLabel = nutritionist ? 'paciente' : 'aluno'
   const appLoginUrl = OFFICIAL_APP_LOGIN_URL
+  const currentAccessEmailStatus = accessEmailStatus?.studentId === selectedStudent?.id ? accessEmailStatus : null
+  const accessEmailSending = currentAccessEmailStatus?.state === 'sending'
+  const accessEmailSent = currentAccessEmailStatus?.state === 'sent'
   const selectedAnamnesis = anamneses.find((item) => String(item.studentId) === String(selectedStudent?.id))
   const displayedStudents = useMemo(
     () => students.filter((student) => String(student.id) !== deletingStudentId),
@@ -8690,6 +8697,7 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
     setCredentialsSaving(true)
     setAccessError('')
     setCredentialsMessage('')
+    setAccessEmailStatus(null)
     try {
       const result = await onGenerateCredentials(selectedStudent.id)
       setGeneratedCredentials(result)
@@ -8697,6 +8705,21 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
       setAccessError(error?.message || `Não foi possível gerar o acesso do ${clientLabel}.`)
     } finally {
       setCredentialsSaving(false)
+    }
+  }
+
+  async function sendAccessEmail() {
+    const studentId = selectedStudent?.id
+    if (!studentId || accessEmailSending) return
+    setAccessEmailStatus({ studentId, state: 'sending' })
+    try {
+      const result = await sendRemoteStudentAccessEmail(studentId)
+      if (!result?.sent) throw new Error('Não foi possível enviar o e-mail de acesso.')
+      setAccessEmailStatus((current) => current?.studentId === studentId
+        ? { studentId, state: 'sent', message: 'E-mail de primeiro acesso enviado.' } : current)
+    } catch (error) {
+      setAccessEmailStatus((current) => current?.studentId === studentId
+        ? { studentId, state: 'error', message: error?.message || 'Não foi possível enviar o e-mail de acesso.' } : current)
     }
   }
 
@@ -9061,13 +9084,24 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
                         : `Gere o login e envie ao ${clientLabel}. Após trocar a senha temporária, o acompanhamento estará pronto.`}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    disabled={credentialsSaving || !selectedStudent?.email || Boolean(selectedStudent?.authUserId && !selectedStudent?.mustChangePassword)}
-                    onClick={generateCredentials}
-                  >
-                    {credentialsSaving ? 'Gerando...' : selectedStudent?.mustChangePassword ? 'Gerar nova senha' : 'Gerar acesso'}
-                  </button>
+                  <div className="grid gap-2">
+                    <button
+                      type="button"
+                      disabled={credentialsSaving || !selectedStudent?.email || Boolean(selectedStudent?.authUserId && !selectedStudent?.mustChangePassword)}
+                      onClick={generateCredentials}
+                      className="student-wallet-primary-action"
+                    >
+                      {credentialsSaving ? 'Gerando...' : selectedStudent?.mustChangePassword ? 'Gerar nova senha' : 'Gerar acesso'}
+                    </button>
+                    {selectedStudent?.mustChangePassword && (selectedStudent.authUserId || selectedStudent.credentialsGeneratedAt) ? (
+                      <button type="button" onClick={sendAccessEmail} disabled={accessEmailSending} className="student-wallet-secondary-action">
+                        {accessEmailSending ? 'Enviando...' : accessEmailSent ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+                      </button>
+                    ) : null}
+                  </div>
+                  {!generatedCredentials && currentAccessEmailStatus?.message && (
+                    <small role={currentAccessEmailStatus.state === 'error' ? 'alert' : 'status'}>{currentAccessEmailStatus.message}</small>
+                  )}
                   {!selectedStudent?.email ? <small>Cadastre um e-mail válido antes de gerar o acesso.</small> : null}
                   {selectedStudent?.authUserId && !selectedStudent?.mustChangePassword ? <small>Acesso já ativado. Para trocar a senha, use “Esqueci minha senha” no login.</small> : null}
                   {accessError ? <strong className="student-wallet-inline-error">{accessError}</strong> : null}
@@ -9136,7 +9170,7 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
       ) : null}
       {generatedCredentials ? createPortal(
         <div ref={credentialsDialogRef} tabIndex={-1} className="fixed inset-0 z-[120] grid place-items-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-label={`Dados de acesso do ${clientLabel}`}>
-          <div className="credential-access-modal w-full max-w-md rounded-xl border border-emerald-300/25 bg-zinc-950 p-5 text-zinc-100 shadow-2xl">
+          <div className="credential-access-modal max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-emerald-300/25 bg-zinc-950 p-5 text-zinc-100 shadow-2xl">
             <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-300">Acesso gerado</p>
             <h3 className="mt-2 text-xl font-black text-white">Envie estes dados uma única vez</h3>
             <p className="mt-2 text-sm leading-6 text-zinc-400">A senha temporária não fica salva nesta tela. O {clientLabel} deverá trocar sua senha no primeiro acesso.</p>
@@ -9157,17 +9191,30 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
                 <p className="credential-access-value mt-2 break-all font-mono text-base font-black text-zinc-100">{generatedCredentials.temporaryPassword}</p>
               </div>
             </div>
-            <div className="mt-5 grid gap-2 sm:grid-cols-2">
-              <button type="button" onClick={copyCredentials} className="min-h-11 rounded-md bg-emerald-300 px-4 py-2 text-sm font-black text-zinc-950">Copiar acesso</button>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" onClick={copyCredentials} className="col-span-2 min-h-11 rounded-md bg-emerald-300 px-4 py-2 text-sm font-black text-zinc-950">Copiar acesso</button>
               <a
                 href={`https://wa.me/?text=${encodeURIComponent(getCredentialShareText())}`}
                 target="_blank"
                 rel="noreferrer"
-                className="grid min-h-11 place-items-center rounded-md border border-emerald-200/30 px-4 py-2 text-sm font-black text-emerald-100"
+                className="grid min-h-11 place-items-center rounded-md border border-emerald-200/30 px-2 py-2 text-center text-sm font-black text-emerald-100"
               >
                 Enviar pelo WhatsApp
               </a>
+              <button
+                type="button"
+                onClick={sendAccessEmail}
+                disabled={accessEmailSending}
+                className="min-h-11 rounded-md border border-emerald-200/30 px-2 py-2 text-center text-sm font-black text-emerald-100 disabled:opacity-60"
+              >
+                {accessEmailSending ? 'Enviando...' : accessEmailSent ? 'Reenviar e-mail' : 'Enviar por e-mail'}
+              </button>
             </div>
+            {currentAccessEmailStatus?.message ? (
+              <p role={currentAccessEmailStatus.state === 'error' ? 'alert' : 'status'} className={`mt-3 text-sm font-bold ${currentAccessEmailStatus.state === 'error' ? 'text-rose-200' : 'text-emerald-200'}`}>
+                {currentAccessEmailStatus.message}
+              </p>
+            ) : null}
             {credentialsMessage ? <p className="mt-3 text-sm font-bold text-emerald-200">{credentialsMessage}</p> : null}
             <button type="button" onClick={() => setGeneratedCredentials(null)} className="mt-4 min-h-11 w-full rounded-md border border-white/15 px-4 py-2 text-sm font-black text-zinc-200">Fechar e apagar da tela</button>
           </div>
@@ -20950,7 +20997,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [workoutElapsedSeconds, setWorkoutElapsedSeconds] = useState(0)
   const [workoutClock, setWorkoutClock] = useState(Date.now())
   const [installPrompt, setInstallPrompt] = useState(null)
-  const [appInstalled, setAppInstalled] = useState(() => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
+  const [appInstalled, setAppInstalled] = useState(() => isNativeIosPushAvailable() || window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true)
   const [appReviewState, setAppReviewState] = useState('idle')
   useEffect(() => {
     if (!supabaseEnabled || !student?.id) return undefined
@@ -21831,6 +21878,11 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
                 )
               })}
             </div>
+            {isNativeIosPushAvailable() ? (
+              <div className="mt-4 rounded-md border border-white/10 bg-white/[0.025] p-3">
+                <ChatPushSettings viewerRole="student" studentId={student?.id || ''} inviteCode={inviteCode || ''} />
+              </div>
+            ) : null}
             <div className="mt-4 rounded-md border border-white/10 bg-white/[0.025] p-3">
               <p className="text-xs font-black uppercase text-zinc-400">Gostando do app?</p>
               {isAppStoreReviewAvailable() ? (
@@ -27173,6 +27225,9 @@ function CoachSettings({ user, settings, onSave, onExport, onDeleteAccount, mast
           <button onClick={onExport} className="mt-4 w-full rounded-md border border-white/10 px-4 py-3 text-sm font-black text-zinc-100">
             Baixar backup dos dados
           </button>
+        </Panel>
+        <Panel title="Notificações">
+          <ChatPushSettings viewerRole="coach" />
         </Panel>
 
         <Panel title="Exclusão definitiva da conta" action="LGPD">

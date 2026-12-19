@@ -5,14 +5,17 @@ import test from 'node:test'
 const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const fn = read('supabase/functions/chat-message-push/index.ts')
 
+test('push encaminha somente o token Bearer para autenticar o treinador', () => {
+  assert.ok(fn.includes(String.raw`replace(/^Bearer\s+/i, '')`))
+  assert.match(fn, /await admin\.auth\.getUser\(accessToken\)/)
+})
+
 test('push mostra nome de quem enviou e prévia da mensagem (estilo WhatsApp)', () => {
   assert.match(fn, /select\('id, coach_id, student_id, sender, body, attachment_type, deleted_at'\)/)
   assert.match(fn, /const senderName = actor\.actorType === 'student'/)
   assert.match(fn, /getStudentDisplayName\(admin, studentId\)/)
   assert.match(fn, /getCoachDisplayName\(admin, String\(message\.coach_id\)\)/)
-  assert.match(fn, /title: senderName,/)
-  assert.match(fn, /subtitle: 'Coach Fit Pro',/)
-  assert.match(fn, /body: buildMessagePreview\(message\),/)
+  assert.match(fn, /alert: \{\s+title: senderName,\s+body: buildMessagePreview\(message\),\s+\}/)
   assert.match(fn, /badge: unreadCount,/)
   assert.match(fn, /'mutable-content': 1,/)
   assert.match(fn, /sound: 'default',/)
@@ -35,6 +38,7 @@ test('prévia cobre texto, foto, áudio/arquivo e mensagem apagada', () => {
   assert.match(fn, /if \(kind\.includes\('image'\) \|\| kind === 'photo'\) return 'Foto'/)
   assert.match(fn, /if \(kind\.includes\('audio'\) \|\| kind\.includes\('video'\)\) return 'Áudio'/)
   assert.match(fn, /if \(kind\) return 'Arquivo'/)
+  assert.ok(fn.includes(String.raw`replace(/\s+/g, ' ')`))
   assert.match(fn, /text\.length > 140/)
 })
 

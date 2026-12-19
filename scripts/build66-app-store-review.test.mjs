@@ -21,6 +21,9 @@ test('wrapper JS só chama no iPhone e nunca quebra o app', () => {
   assert.match(review, /Capacitor\.isNativePlatform\(\) && Capacitor\.getPlatform\(\) === 'ios'/)
   assert.match(review, /await CoachFitStoreKit\.requestReview\(\)/)
   assert.match(review, /\} catch \{\n {4}return \{ ok: false, reason: 'error' \}/)
+  assert.match(review, /export const APP_STORE_APP_ID = ('\d{6,}'|'')/)
+  assert.match(review, /itms-apps:\/\/apps\.apple\.com\/app\/id\$\{APP_STORE_APP_ID\}\?action=write-review/)
+  assert.match(review, /window\.location\.href = url/)
 })
 
 test('menu do profissional tem atalho Avaliar o app', () => {
@@ -39,4 +42,12 @@ test('menu do aluno/paciente tem botão Avaliar o app na App Store', () => {
   assert.match(app, /async function openAppStoreReview\(\) \{/)
   assert.match(app, /Avaliar o app na App Store/)
   assert.match(app, /Abra o Coach Fit Pro no iPhone para avaliar na App Store\./)
+})
+
+test('app nativo nunca mostra o aviso de adicionar à tela inicial (web/PWA)', () => {
+  const app = read('src/App.jsx')
+  assert.match(app, /const \[appInstalled, setAppInstalled\] = useState\(\(\) => isNativeIosPushAvailable\(\) \|\|/)
+  assert.doesNotMatch(app, /navigator\.standalone !== true/)
+  assert.match(app, /\{!appInstalled \? \(/)
+  assert.match(app, /Adicionar à Tela de Início/)
 })

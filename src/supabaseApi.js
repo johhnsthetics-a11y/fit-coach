@@ -503,7 +503,7 @@ export async function saveRemoteCollaborativeWorkout(workout) {
   return { ...fromWorkoutRow(row), clientRequestId: requestId }
 }
 
-async function functionRequest(functionName, body) {
+async function functionRequest(functionName, body, { accessToken } = {}) {
   const revision = sessionRevision
   if (!supabaseEnabled) {
     throw new Error('Supabase não configurado')
@@ -511,7 +511,10 @@ async function functionRequest(functionName, body) {
 
   const response = await fetchWithTimeout(`${SUPABASE_URL}/functions/v1/${functionName}`, {
     method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    headers: authHeaders({
+      'Content-Type': 'application/json',
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    }),
     body: JSON.stringify(body),
   })
 
@@ -614,6 +617,11 @@ export async function signInCoach({ email, password }) {
 export async function generateRemoteStudentCredentials(studentId) {
   if (!isUuid(studentId)) throw new Error('Selecione um aluno ou paciente válido para gerar o acesso.')
   return functionRequest('student-credentials', { action: 'generate', studentId })
+}
+
+export async function sendRemoteStudentAccessEmail(studentId) {
+  if (!isUuid(studentId)) throw new Error('Selecione um aluno ou paciente válido para enviar o acesso.')
+  return functionRequest('student-credentials', { action: 'send-access-email', studentId })
 }
 
 export async function loadRemoteCurrentStudentAccess() {
@@ -719,7 +727,13 @@ export async function verifyRecoveredPasswordChange(email, password) {
     throw new Error('A nova senha não pôde ser validada.')
   }
 
-  await signOutCoach(payload.access_token).catch(() => {})
+  try {
+    if (payload.user?.app_metadata?.account_type === 'student') {
+      await functionRequest('student-credentials', { action: 'complete-first-password' }, { accessToken: payload.access_token })
+    }
+  } finally {
+    await signOutCoach(payload.access_token).catch(() => {})
+  }
   return true
 }
 

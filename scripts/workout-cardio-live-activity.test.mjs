@@ -72,11 +72,11 @@ test('servidor valida cardio pelo nome em treinos antigos', async () => {
   assert.match(sql, /revoke all on function public\.validate_workout_execution/)
 })
 
-test('build 66 nos marcadores', async () => {
+test('build 67 nos marcadores', async () => {
   const app = await readSource('src/App.jsx')
-  assert.match(app, /coach-fit-pro-workout-experience-build66-20261218/)
+  assert.match(app, /coach-fit-pro-workout-experience-build67-20261219/)
   const project = await readSource('ios/App/App.xcodeproj/project.pbxproj')
-  assert.equal([...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].every((m) => m[1] === '66'), true)
+  assert.equal([...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].every((m) => m[1] === '67'), true)
   const workflow = await readSource('.github/workflows/coachfit-ios-testflight.yml')
-  assert.match(workflow, /IOS_BUILD >= 66/)
+  assert.match(workflow, /IOS_BUILD >= 67/)
 })

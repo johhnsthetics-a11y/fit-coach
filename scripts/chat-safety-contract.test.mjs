@@ -16,10 +16,13 @@ test('Both professional and actual student chat use shared safety controls', () 
   assert.match(chat, /onSend=\{guardedSend\}/)
   assert.match(chat, /onRetryMessage=\{sendingDisabled \? null : guardedRetry\}/)
 })
-test('Message reporting is available only for incoming, non-deleted messages', () => {
+test('Message reporting is only in the contact safety menu, never on individual messages', () => {
   const timeline=read('src/chat/ChatTimeline.jsx')
-  assert.match(timeline, /!own && !message\?\.deletedAt && message\?\.id && onReportMessage/)
-  assert.match(timeline, /aria-label="Denunciar esta mensagem"/)
+  const chat=read('src/chat/ChatConversation.jsx')
+  assert.doesNotMatch(timeline, /Denunciar/i)
+  assert.doesNotMatch(timeline, /onReportMessage/)
+  assert.doesNotMatch(chat, /onReportMessage=/)
+  assert.match(read('src/chat/ChatSafetyControls.jsx'), /Denunciar contato/)
 })
 test('Chat moderation avoids reading medical records and preserves recorder/attachments', () => {
   const chat=read('src/chat/ChatConversation.jsx')

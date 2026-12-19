@@ -4,7 +4,6 @@ import { ChatSafetyMenu, ChatSafetyReportDialog } from './ChatSafetyControls'
 import { AttachmentMessage } from './AttachmentMessage'
 import { ChatComposer } from './ChatComposer'
 import { ChatHeader } from './ChatHeader'
-import { ChatPushControl } from './ChatPushControl'
 import { ChatClearConversationControl } from './ChatClearConversation'
 import { ChatMessageList } from './ChatTimeline'
 import { getChatViewportMetrics } from './chatViewportModel'
@@ -210,7 +209,6 @@ export function ChatConversation({
     >
       <ChatHeader contact={contact} onBack={onBack} Icon={Icon} actions={(
         <>
-          <ChatPushControl viewerRole={viewerRole} studentId={studentId} inviteCode={inviteCode} Icon={Icon} />
           {typeof onClearConversation === 'function' ? (
             <ChatClearConversationControl key={conversationId} studentId={studentId} contactName={contact?.name || ''} onClear={onClearConversation} Icon={Icon} />
           ) : null}
@@ -248,8 +246,6 @@ export function ChatConversation({
         ownSender={ownSender}
         renderAttachment={(message) => <AttachmentMessage message={message} />}
         renderActions={renderActions}
-        onReportMessage={safety.enabled && safety.phase === 'ready'
-          ? (message) => setReportTarget({ messageId: message.id, studentId }) : null}
         onRetryMessage={sendingDisabled ? null : guardedRetry}
         loading={loading}
         loadError={loadError}

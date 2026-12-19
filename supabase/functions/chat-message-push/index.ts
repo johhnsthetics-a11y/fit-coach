@@ -92,7 +92,6 @@ Deno.serve(async (request) => {
     aps: {
       alert: {
         title: senderName,
-        subtitle: 'Coach Fit Pro',
         body: buildMessagePreview(message),
       },
       sound: 'default',
@@ -169,7 +168,7 @@ function buildMessagePreview(message: { body?: string | null; attachment_type?: 
   if (kind.includes('image') || kind === 'photo') return 'Foto'
   if (kind.includes('audio') || kind.includes('video')) return 'Áudio'
   if (kind) return 'Arquivo'
-  const text = String(message.body || '').replace(/s+/g, ' ').trim()
+  const text = String(message.body || '').replace(/\s+/g, ' ').trim()
   if (!text) return 'Nova mensagem'
   return text.length > 140 ? `${text.slice(0, 137)}...` : text
 }
@@ -183,7 +182,7 @@ async function resolveActor(
   if (!actorType) return null
 
   if (actorType === 'coach') {
-    const accessToken = (request.headers.get('authorization') || '').replace(/^Bearer\\s+/i, '').trim()
+    const accessToken = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '').trim()
     if (!accessToken) return null
     const { data, error } = await admin.auth.getUser(accessToken)
     return error || !data?.user?.id ? null : { actorType, id: String(data.user.id), coachId: String(data.user.id) }
