@@ -58,6 +58,16 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
     const showIntro = offer.showIntro && validAppleIntro
     const freeTrialOffer = offer.available && offer.complete && offer.paymentMode === 'freeTrial'
     const trialBadge = freeTrialOffer && offer.eligibility !== 'ineligible' ? `${offer.totalPeriod} grátis` : ''
+    // Build 68: when the offer exists but this Apple Account already used it,
+    // say so plainly instead of silently dropping the badge.
+    const trialUsedNote = freeTrialOffer && offer.eligibility === 'ineligible'
+      ? `O teste gratuito de ${offer.totalPeriod} já foi utilizado nesta conta Apple. Assinando agora, a cobrança segue o valor deste plano.`
+      : ''
+    const introDiagnostic = product
+      ? `${detail.title}: ${offer.available
+        ? `${offer.paymentMode || 'modo ?'} · ${offer.period || 'período ?'} ×${Number.isSafeInteger(offer.periodCount) && offer.periodCount > 0 ? offer.periodCount : '?'} · valor ${offer.amount || '?'} ${currencyCode || '?'} · elegível: ${offer.eligibility}`
+        : `sem oferta retornada pela App Store · ${currencyCode || '?'} · ${storefrontCountryCode || 'loja ?'}`}`
+      : `${detail.title}: não carregado`
     const offerNeedsConfirmation = offer.available
       && (offer.eligibility === 'unknown'
         || (offer.eligibility === 'eligible' && !showIntro))
@@ -102,10 +112,10 @@ export function buildIosSubscriptionCards(products = [], options = {}) {
       introductoryTerms: showIntro ? offer.terms : '',
       introEligibilityNotice: displayBrazilianCatalog ? '' : confirmMonthlyTermsInStore
         ? 'O valor acima é o preço de renovação. Antes de assinar, confirme o valor final e as condições na App Store.'
-        : offer.available && !showIntro ? offer.eligibilityNotice : '',
+        : offer.available && !showIntro && !trialUsedNote ? offer.eligibilityNotice : '',
       introductoryPeriod: showIntro ? offer.totalPeriod : '',
       introAppliedToDisplay,
-      freeTrialOffer, trialBadge,
+      freeTrialOffer, trialBadge, trialUsedNote, introDiagnostic,
     }
   })
 }

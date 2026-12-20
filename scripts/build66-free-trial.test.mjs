@@ -47,7 +47,8 @@ test('teste com elegibilidade desconhecida mostra o selo e não bloqueia a compr
 test('Apple ID que já usou o teste não vê o selo e recebe o aviso certo', () => {
   const cards = all({ introductoryOfferEligible: false })
   assert.ok(cards.every((card) => card.trialBadge === '' && card.freeTrialOffer))
-  assert.ok(cards.every((card) => /já usou o teste gratuito/.test(card.introEligibilityNotice)))
+  // Build 69: the ineligible free-trial case uses one clear note, without a duplicate notice.
+  assert.ok(cards.every((card) => /já foi utilizado nesta conta Apple/.test(card.trialUsedNote) && card.introEligibilityNotice === ''))
   assert.ok(cards.every((card) => card.purchaseAvailable))
 })
 

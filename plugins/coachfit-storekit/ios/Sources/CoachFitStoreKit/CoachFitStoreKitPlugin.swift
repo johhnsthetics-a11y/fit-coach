@@ -278,7 +278,7 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         if let subscription = product.subscription {
             value["subscriptionPeriodValue"] = subscription.subscriptionPeriod.value
-            value["subscriptionPeriodUnit"] = String(describing: subscription.subscriptionPeriod.unit)
+            value["subscriptionPeriodUnit"] = Self.periodUnitName(subscription.subscriptionPeriod.unit)
             value["subscriptionGroupId"] = subscription.subscriptionGroupID
             if let offer = subscription.introductoryOffer {
                 // StoreKit determines eligibility for the Apple Account and
@@ -287,11 +287,11 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
                 value["introductoryOfferAvailable"] = true
                 value["introductoryOfferEligible"] = eligible
                 value["introductoryDisplayPrice"] = offer.displayPrice
-                value["introductoryPriceAmount"] = NSDecimalNumber(decimal: offer.price).stringValue
+                value["introductoryPriceAmount"] = Self.plainAmount(offer.price)
                 value["introductoryPeriodCount"] = offer.periodCount
-                value["introductoryPaymentMode"] = String(describing: offer.paymentMode)
+                value["introductoryPaymentMode"] = Self.paymentModeName(offer.paymentMode)
                 value["introductoryPeriodValue"] = offer.period.value
-                value["introductoryPeriodUnit"] = String(describing: offer.period.unit)
+                value["introductoryPeriodUnit"] = Self.periodUnitName(offer.period.unit)
             } else {
                 value["introductoryOfferAvailable"] = false
                 value["introductoryOfferEligible"] = false
@@ -299,6 +299,31 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         return value
+    }
+
+    // Build 68: explicit names. String(describing:) on StoreKit structs is not a
+    // contract; the JS layer compares these values with fixed tokens.
+    private static func periodUnitName(_ unit: Product.SubscriptionPeriod.Unit) -> String {
+        switch unit {
+        case .day: return "day"
+        case .week: return "week"
+        case .month: return "month"
+        case .year: return "year"
+        @unknown default: return String(describing: unit)
+        }
+    }
+
+    private static func paymentModeName(_ mode: Product.SubscriptionOffer.PaymentMode) -> String {
+        if mode == .freeTrial { return "freeTrial" }
+        if mode == .payUpFront { return "payUpFront" }
+        if mode == .payAsYouGo { return "payAsYouGo" }
+        return String(describing: mode)
+    }
+
+    // Plain dot-decimal string ("0", "49.90") without grouping or locale symbols.
+    private static func plainAmount(_ amount: Decimal) -> String {
+        let number = NSDecimalNumber(decimal: amount)
+        return number.stringValue
     }
 
     private func purchaseTermsChanged(_ expected: JSObject, _ current: [String: Any]) -> Bool {
@@ -323,7 +348,11 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
 
-        let booleanFields = ["introductoryOfferAvailable", "introductoryOfferEligible"]
+        // Build 68: eligibility belongs to the Apple Account and can change
+        // between the displayed quote and the purchase (Sandbox/TestFlight,
+        // another device). It must not cancel a purchase: Apple charges the
+        // account's own terms and the transaction is verified afterwards.
+        let booleanFields = ["introductoryOfferAvailable"]
         for key in booleanFields {
             if (expected[key] as? Bool ?? false) != (current[key] as? Bool ?? false) { return true }
         }

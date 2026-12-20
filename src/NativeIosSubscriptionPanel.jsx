@@ -357,6 +357,7 @@ export default function NativeIosSubscriptionPanel({
             <p className="subscription-selection-terms">{selectedPlan?.summaryTerms}</p>
             {selectedPlan?.applePriceNotice && <p className="subscription-small-print">{selectedPlan.applePriceNotice}</p>}
             {selectedPlan?.introEligibilityNotice && <p className="subscription-small-print">{selectedPlan.introEligibilityNotice}</p>}
+            {selectedPlan?.trialUsedNote && <p className="subscription-small-print">{selectedPlan.trialUsedNote}</p>}
             {message && <p className="native-ios-feedback subscription-operation-message" role="status" aria-live="polite">{message}</p>}
             {!selectedPlan?.available && !loading && <p className="subscription-purchase-blocked" role="status">Este ciclo não foi carregado pela App Store. Atualize os planos antes de tentar assinar.</p>}
             {selectedPlan?.available && !selectedPlan.purchaseAvailable && !loading && <p className="subscription-purchase-blocked" role="status">{selectedPlan.purchaseBlockReason}</p>}
@@ -368,6 +369,13 @@ export default function NativeIosSubscriptionPanel({
           </div>
         </section>
       ))}
+      {!loading && !loadError && cards.some(card => card.available) && (
+        <details className="subscription-technical-details">
+          <summary>Detalhes técnicos da oferta</summary>
+          <ul>{cards.map(card => <li key={card.planId}>{card.introDiagnostic}</li>)}</ul>
+          <p>Informações retornadas diretamente pela App Store para esta conta Apple.</p>
+        </details>
+      )}
       </div>
       </div>
       <details className="subscription-secondary-details">
