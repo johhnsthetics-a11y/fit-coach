@@ -1,0 +1,97 @@
+/* Build 70 - abertura "Traço". Igual à tela de abertura do iOS (fundo escuro + ponto verde). */
+.cafp-launch {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  background: radial-gradient(120% 80% at 50% 45%, #0a1f19 0%, #05070d 60%);
+  animation: cafpLaunchOut 0.45s 2.1s ease forwards;
+}
+.cafp-launch__glow,
+.cafp-launch__dot,
+.cafp-launch__logo {
+  grid-area: 1 / 1;
+}
+.cafp-launch__glow {
+  width: 330px;
+  height: 330px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 185, 129, 0.35), rgba(16, 185, 129, 0) 62%);
+  opacity: 0;
+  animation: cafpLaunchGlow 1.4s 0.2s ease forwards;
+}
+.cafp-launch__dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 24px 6px rgba(52, 211, 153, 0.55);
+  animation: cafpLaunchDot 0.35s ease forwards;
+}
+.cafp-launch__logo {
+  width: 210px;
+  height: 210px;
+  overflow: visible;
+  animation: cafpLaunchSettle 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cafp-launch__ring {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: cafpLaunchDraw 1s 0.15s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.cafp-launch__arrow {
+  opacity: 0;
+  transform-origin: 420px 150px;
+  animation: cafpLaunchPop 0.35s 1s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+.cafp-launch__f {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  opacity: 0;
+  transform: translateY(14px);
+  animation: cafpLaunchRise 0.5s 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cafp-launch__pro {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  opacity: 0;
+  transform: translateX(-18px);
+  animation: cafpLaunchSlide 0.55s 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.cafp-launch--reduced {
+  animation: cafpLaunchOut 0.3s 0.4s ease forwards;
+}
+.cafp-launch--reduced .cafp-launch__glow,
+.cafp-launch--reduced .cafp-launch__dot,
+.cafp-launch--reduced .cafp-launch__logo,
+.cafp-launch--reduced .cafp-launch__ring,
+.cafp-launch--reduced .cafp-launch__arrow,
+.cafp-launch--reduced .cafp-launch__f,
+.cafp-launch--reduced .cafp-launch__pro {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+.cafp-launch--reduced .cafp-launch__ring {
+  stroke-dashoffset: 0;
+}
+.cafp-launch--reduced .cafp-launch__dot {
+  display: none;
+}
+@keyframes cafpLaunchDraw { to { stroke-dashoffset: 0; } }
+@keyframes cafpLaunchDot { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(0.4); } }
+@keyframes cafpLaunchPop { 0% { opacity: 0; transform: scale(0.4); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes cafpLaunchRise { 0% { opacity: 0; transform: translateY(14px); } 100% { opacity: 1; transform: none; } }
+@keyframes cafpLaunchSlide { 0% { opacity: 0; transform: translateX(-18px); } 100% { opacity: 1; transform: none; } }
+@keyframes cafpLaunchGlow { 0% { opacity: 0; } 60% { opacity: 0.55; } 100% { opacity: 1; } }
+@keyframes cafpLaunchSettle {
+  0% { transform: scale(0.96); opacity: 1; }
+  60% { transform: scale(1.04); opacity: 1; }
+  78% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.08); opacity: 0; }
+}
+@keyframes cafpLaunchOut { 0% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .cafp-launch { animation: cafpLaunchOut 0.3s 0.4s ease forwards; }
+}

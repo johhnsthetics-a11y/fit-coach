@@ -285,7 +285,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build70-20261220'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build71-20261221'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -1935,6 +1935,7 @@ export default function App() {
   )
 }
 
+const ERROR_RECOVERY_KEY = 'coachfitpro-error-recovery-stage'
 class AppErrorBoundary extends Component {
   constructor(props) {
     super(props)
@@ -1945,14 +1946,26 @@ class AppErrorBoundary extends Component {
     return { error }
   }
 
-  componentDidCatch() {
+  componentDidCatch(error) {
     try {
       window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
         message: 'Erro inesperado',
+        type: String(error?.name || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 40) || 'Error',
+        screen: (typeof window !== 'undefined' ? String(window.location.hash || window.location.pathname || '').slice(0, 40) : ''),
         createdAt: new Date().toISOString(),
       }))
     } catch {
       // A tela de contingência continua funcionando mesmo se o navegador bloquear storage.
+    }
+    // Uma tentativa por sessão evita ciclos de recarga sem apagar rascunhos locais.
+    try {
+      const stage = window.sessionStorage.getItem(ERROR_RECOVERY_KEY) || '0'
+      if (stage === '0') {
+        window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '1')
+        window.location.reload()
+      }
+    } catch {
+      // Sem storage, o botão manual abaixo continua disponível.
     }
   }
 
