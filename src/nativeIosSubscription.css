@@ -957,3 +957,17 @@
   .native-ios-subscription-screen *::before,
   .native-ios-subscription-screen *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Build 66: 7-day free trial shown from StoreKit on every cycle. */
+.subscription-cycle-trial { width: fit-content; padding: .16rem .46rem; border-radius: 100px; background: var(--ios-accent); color: #07130d; font-size: .6rem; font-weight: 900; line-height: 1.25; letter-spacing: .01em; white-space: nowrap; }
+.subscription-trial-promo { color: var(--ios-accent) !important; font-weight: 850; }
+.subscription-trial-pill { display: inline-block; margin-left: .45rem; padding: .14rem .5rem; border-radius: 100px; background: var(--ios-accent); color: #07130d; font-size: .66rem; font-weight: 900; vertical-align: middle; }
+
+/* Build 68: App Store offer diagnostics for TestFlight/Sandbox checks. */
+.subscription-technical-details { margin-top: .35rem; padding: .1rem .85rem; border: 1px dashed var(--ios-border); border-radius: 12px; background: transparent; }
+.subscription-technical-details > summary { display: flex; min-height: 40px; align-items: center; list-style: none; cursor: pointer; color: var(--ios-muted); font-size: .7rem; font-weight: 700; }
+.subscription-technical-details > summary::-webkit-details-marker { display: none; }
+.subscription-technical-details > summary::after { content: '+'; margin-left: auto; font-size: 1rem; }
+.subscription-technical-details[open] > summary::after { content: '\2212'; }
+.subscription-technical-details ul { margin: 0 0 .4rem; padding-left: 1rem; color: var(--ios-muted); font-size: .68rem; line-height: 1.55; overflow-wrap: anywhere; }
+.subscription-technical-details p { margin: 0 0 .6rem; color: var(--ios-muted); font-size: .66rem; }

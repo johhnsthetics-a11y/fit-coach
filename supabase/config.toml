@@ -1,5 +1,9 @@
 project_id = "zrlcisuuekudczkbapil"
 
+[auth.email.template.recovery]
+subject = "Coach Fit Pro | Defina sua senha"
+content_path = "./supabase/templates/password-recovery.html"
+
 [functions.cartpanda-webhook]
 verify_jwt = false
 

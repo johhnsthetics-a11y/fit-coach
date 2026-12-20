@@ -12,7 +12,8 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getCapabilities", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestNotificationPermission", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openNotificationSettings", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "syncRest", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "syncRest", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncCardio", returnType: CAPPluginReturnPromise)
     ]
 
     private static let notificationIdentifier = "coachfit.workout-rest.finished"
@@ -213,6 +214,51 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
                     return
                 }
                 finishSync(error == nil)
+            }
+        }
+    }
+
+    @objc public func syncCardio(_ call: CAPPluginCall) {
+        guard let action = call.getString("action"), ["start", "pause", "end"].contains(action) else {
+            call.reject("Ação inválida para sincronizar o cardio.")
+            return
+        }
+
+        let generation = beginSynchronization()
+        let resolveSuperseded: () -> Void = {
+            DispatchQueue.main.async {
+                call.resolve(["liveActivityEnabled": false])
+            }
+        }
+        let exerciseName = String((call.getString("exerciseName") ?? "").prefix(80))
+        let startedAtMilliseconds = call.getDouble("startedAtMs") ?? 0
+        let elapsedSeconds = max(0, call.getInt("elapsedSeconds") ?? 0)
+        let startedAt = startedAtMilliseconds > 0
+            ? Date(timeIntervalSince1970: startedAtMilliseconds / 1000)
+            : Date().addingTimeInterval(-TimeInterval(elapsedSeconds))
+        let state = CoachFitWorkoutRestAttributes.ContentState(
+            exerciseName: exerciseName,
+            nextSetNumber: 1,
+            totalSets: 1,
+            endsAt: Date().addingTimeInterval(60 * 60 * 8),
+            remainingSeconds: elapsedSeconds,
+            isPaused: action == "pause",
+            isCardio: true,
+            cardioStartedAt: startedAt,
+            cardioPausedSeconds: elapsedSeconds
+        )
+        Task { @MainActor in
+            guard self.isCurrentSynchronization(generation) else {
+                resolveSuperseded()
+                return
+            }
+            let activityUpdated = await Self.enqueueActivityMutation(action: action, state: state)
+            DispatchQueue.main.async {
+                guard self.isCurrentSynchronization(generation) else {
+                    resolveSuperseded()
+                    return
+                }
+                call.resolve(["liveActivityEnabled": activityUpdated])
             }
         }
     }

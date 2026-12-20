@@ -11,8 +11,74 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getProducts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "purchase", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "restorePurchases", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "getEntitlements", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "getEntitlements", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPendingTransactions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "finishTransaction", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestReview", returnType: CAPPluginReturnPromise)
     ]
+
+    private var transactionUpdates: Task<Void, Never>?
+    private let coachFitProductIds: Set<String> = [
+        "br.com.coachfitpro.ios.profissional.mensal",
+        "br.com.coachfitpro.ios.profissional.semestral",
+        "br.com.coachfitpro.ios.profissional.anual"
+    ]
+
+    public override func load() {
+        transactionUpdates = Task { [weak self] in
+            for await result in Transaction.updates {
+                guard !Task.isCancelled else { return }
+                guard case .verified(let transaction) = result,
+                      let self = self,
+                      self.coachFitProductIds.contains(transaction.productID) else { continue }
+                // Delivery and acknowledgement happen after authenticated server sync.
+                await MainActor.run {
+                    self.notifyListeners("entitlementsChanged", data: [
+                        "accountId": transaction.appAccountToken?.uuidString.lowercased() ?? ""
+                    ], retainUntilConsumed: true)
+                }
+            }
+        }
+    }
+
+    deinit { transactionUpdates?.cancel() }
+
+    @objc func getPendingTransactions(_ call: CAPPluginCall) {
+        guard let rawAccountId = call.getString("accountId"), let accountToken = UUID(uuidString: rawAccountId) else {
+            call.reject("Entre na sua conta antes de verificar compras pendentes.")
+            return
+        }
+        Task {
+            var transactions: [[String: Any]] = []
+            for await result in Transaction.unfinished {
+                guard case .verified(let transaction) = result,
+                      coachFitProductIds.contains(transaction.productID),
+                      transaction.appAccountToken == accountToken else { continue }
+                transactions.append(transactionDictionary(transaction))
+            }
+            call.resolve(["transactions": transactions])
+        }
+    }
+
+    @objc func finishTransaction(_ call: CAPPluginCall) {
+        guard let rawAccountId = call.getString("accountId"), let accountToken = UUID(uuidString: rawAccountId),
+              let rawId = call.getString("transactionId"), let transactionId = UInt64(rawId) else {
+            call.reject("Conta ou transação inválida.")
+            return
+        }
+        Task {
+            for await result in Transaction.unfinished {
+                guard case .verified(let transaction) = result,
+                      transaction.id == transactionId,
+                      coachFitProductIds.contains(transaction.productID),
+                      transaction.appAccountToken == accountToken else { continue }
+                await transaction.finish()
+                call.resolve(["finished": true])
+                return
+            }
+            call.resolve(["finished": false])
+        }
+    }
 
     @objc func getProducts(_ call: CAPPluginCall) {
         let productIds = call.getArray("productIds", String.self) ?? []
@@ -117,11 +183,9 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
                         let expiry = transaction.expirationDate
                         if !(expiry.map { $0 > Date() } ?? false) {
                             guard let entitlement = await currentEntitlement(for: productId, accountToken: accountToken) else {
-                                await transaction.finish()
                                 call.reject("A App Store não confirmou uma assinatura ativa para este plano. Atualize o status ou restaure a compra antes de tentar novamente.")
                                 return
                             }
-                            await transaction.finish()
                             call.resolve([
                                 "verified": true,
                                 "purchased": true,
@@ -133,7 +197,6 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
                             return
                         }
 
-                        await transaction.finish()
                         call.resolve([
                             "verified": true,
                             "purchased": true,
@@ -184,6 +247,7 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard case .verified(let transaction) = result else { continue }
                 guard acceptedProductIds.isEmpty || acceptedProductIds.contains(transaction.productID) else { continue }
                 guard transaction.appAccountToken == accountToken else { continue }
+                guard !transaction.isUpgraded, transaction.revocationDate == nil else { continue }
                 entitlements.append(entitlementDictionary(transaction))
             }
             call.resolve(["entitlements": entitlements])
@@ -194,6 +258,7 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
                   transaction.productID == productId,
+                  !transaction.isUpgraded,
                   transaction.revocationDate == nil else { continue }
             guard transaction.appAccountToken == accountToken else { continue }
             return transaction
@@ -213,7 +278,7 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         ]
         if let subscription = product.subscription {
             value["subscriptionPeriodValue"] = subscription.subscriptionPeriod.value
-            value["subscriptionPeriodUnit"] = String(describing: subscription.subscriptionPeriod.unit)
+            value["subscriptionPeriodUnit"] = Self.periodUnitName(subscription.subscriptionPeriod.unit)
             value["subscriptionGroupId"] = subscription.subscriptionGroupID
             if let offer = subscription.introductoryOffer {
                 // StoreKit determines eligibility for the Apple Account and
@@ -222,11 +287,11 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
                 value["introductoryOfferAvailable"] = true
                 value["introductoryOfferEligible"] = eligible
                 value["introductoryDisplayPrice"] = offer.displayPrice
-                value["introductoryPriceAmount"] = NSDecimalNumber(decimal: offer.price).stringValue
+                value["introductoryPriceAmount"] = Self.plainAmount(offer.price)
                 value["introductoryPeriodCount"] = offer.periodCount
-                value["introductoryPaymentMode"] = String(describing: offer.paymentMode)
+                value["introductoryPaymentMode"] = Self.paymentModeName(offer.paymentMode)
                 value["introductoryPeriodValue"] = offer.period.value
-                value["introductoryPeriodUnit"] = String(describing: offer.period.unit)
+                value["introductoryPeriodUnit"] = Self.periodUnitName(offer.period.unit)
             } else {
                 value["introductoryOfferAvailable"] = false
                 value["introductoryOfferEligible"] = false
@@ -234,6 +299,31 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         return value
+    }
+
+    // Build 68: explicit names. String(describing:) on StoreKit structs is not a
+    // contract; the JS layer compares these values with fixed tokens.
+    private static func periodUnitName(_ unit: Product.SubscriptionPeriod.Unit) -> String {
+        switch unit {
+        case .day: return "day"
+        case .week: return "week"
+        case .month: return "month"
+        case .year: return "year"
+        @unknown default: return String(describing: unit)
+        }
+    }
+
+    private static func paymentModeName(_ mode: Product.SubscriptionOffer.PaymentMode) -> String {
+        if mode == .freeTrial { return "freeTrial" }
+        if mode == .payUpFront { return "payUpFront" }
+        if mode == .payAsYouGo { return "payAsYouGo" }
+        return String(describing: mode)
+    }
+
+    // Plain dot-decimal string ("0", "49.90") without grouping or locale symbols.
+    private static func plainAmount(_ amount: Decimal) -> String {
+        let number = NSDecimalNumber(decimal: amount)
+        return number.stringValue
     }
 
     private func purchaseTermsChanged(_ expected: JSObject, _ current: [String: Any]) -> Bool {
@@ -258,7 +348,11 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
 
-        let booleanFields = ["introductoryOfferAvailable", "introductoryOfferEligible"]
+        // Build 68: eligibility belongs to the Apple Account and can change
+        // between the displayed quote and the purchase (Sandbox/TestFlight,
+        // another device). It must not cancel a purchase: Apple charges the
+        // account's own terms and the transaction is verified afterwards.
+        let booleanFields = ["introductoryOfferAvailable"]
         for key in booleanFields {
             if (expected[key] as? Bool ?? false) != (current[key] as? Bool ?? false) { return true }
         }
@@ -272,15 +366,39 @@ public class CoachFitStoreKitPlugin: CAPPlugin, CAPBridgedPlugin {
         return false
     }
 
+    // Build 66: App Store review prompt from the in-app menu.
+    @objc func requestReview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            guard let scene = self?.currentWindowScene() else {
+                call.resolve(["shown": false])
+                return
+            }
+            if #available(iOS 16.4, *) {
+                Task { @MainActor in
+                    StoreKit.AppStore.requestReview(in: scene)
+                    call.resolve(["shown": true])
+                }
+            } else {
+                SKStoreReviewController.requestReview(in: scene)
+                call.resolve(["shown": true])
+            }
+        }
+    }
+
+    private func currentWindowScene() -> UIWindowScene? {
+        if let scene = self.bridge?.viewController?.view.window?.windowScene { return scene }
+        return UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+    }
+
     private func hasActiveCoachFitSubscriptionLinkedToAnotherAccount(_ accountToken: UUID) async -> Bool {
-        let now = Date()
         for await result in Transaction.currentEntitlements {
             guard case .verified(let transaction) = result,
-                  transaction.productID.hasPrefix("br.com.coachfitpro.ios.profissional."),
+                  coachFitProductIds.contains(transaction.productID),
                   transaction.appAccountToken != accountToken,
-                  transaction.revocationDate == nil,
-                  let expiry = transaction.expirationDate,
-                  expiry > now else { continue }
+                  !transaction.isUpgraded,
+                  transaction.revocationDate == nil else { continue }
             return true
         }
         return false

@@ -13,7 +13,8 @@ test('resposta de uma sessão encerrada não retorna dados para a próxima conta
   const protocolTasksSource = await readFile(new URL('../src/protocolTasks.js', import.meta.url), 'utf8')
   const protocolTasksModuleUrl = 'data:text/javascript;base64,' + Buffer.from(protocolTasksSource).toString('base64')
   const firstPasswordModuleUrl = new URL('../src/studentFirstPassword.js', import.meta.url).href
-  const source = (await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8'))
+  // O define de build não existe fora do Vite: simula o build web.
+  const source = 'globalThis.__WEB_ADMIN__ = true\n' + (await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8'))
     .replaceAll('import.meta.env.', '({VITE_SUPABASE_URL:"https://qa.invalid",VITE_SUPABASE_ANON_KEY:"qa-public-key"}).')
     .replace("'./professionalReferral'", `'${referralModuleUrl}'`)
     .replace("'./protocolTasks'", `'${protocolTasksModuleUrl}'`)

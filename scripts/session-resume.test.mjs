@@ -51,6 +51,12 @@ test('carteira profissional nao renderiza vazia antes da hidratacao remota', () 
   assert.match(appSource, /if \(professionalWorkspaceLoading && data\.session\?\.access_token && data\.session\?\.user\?\.accountType !== 'student'\) return <AppLoading \/>/)
 })
 
+test('cadastro novo tolera configuracao visual ausente no banco', () => {
+  assert.match(appSource, /const safeSettings = settings && typeof settings === 'object' && !Array\.isArray\(settings\) \? \{ \.\.\.settings \} : \{\}/)
+  assert.match(appSource, /const settingsVersion = Number\(safeSettings\.schemaVersion \|\| 0\)/)
+  assert.match(appSource, /appAdminSettings: remoteData\.appAdminSettings \?\? current\.appAdminSettings/)
+})
+
 test('cabecalho de vendas respeita safe area e mantem Entrar visivel no mobile', () => {
   assert.match(appSource, /sales-header-login-button/)
   assert.match(cssSource, /\.sales-page \.sales-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top/s)
