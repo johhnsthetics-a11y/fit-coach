@@ -1946,16 +1946,7 @@ class AppErrorBoundary extends Component {
     return { error }
   }
 
-  componentDidMount() {
-    // App carregou sem erro: zera o contador de recuperação.
-    try {
-      window.setTimeout(() => window.sessionStorage.removeItem(ERROR_RECOVERY_KEY), 8000)
-    } catch {
-      // Storage opcional.
-    }
-  }
-
-  componentDidCatch(error, info) {
+  componentDidCatch(error) {
     try {
       window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
         message: 'Erro inesperado',
@@ -1966,16 +1957,11 @@ class AppErrorBoundary extends Component {
     } catch {
       // A tela de contingência continua funcionando mesmo se o navegador bloquear storage.
     }
-    // Build 71: recupera sozinho. Primeiro recarrega; se a tela falhar de novo,
-    // descarta o cache local gravado por outra versão do app e recarrega uma vez.
+    // Uma tentativa por sessão evita ciclos de recarga sem apagar rascunhos locais.
     try {
       const stage = window.sessionStorage.getItem(ERROR_RECOVERY_KEY) || '0'
       if (stage === '0') {
         window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '1')
-        window.location.reload()
-      } else if (stage === '1') {
-        window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '2')
-        window.localStorage.clear()
         window.location.reload()
       }
     } catch {
@@ -1996,30 +1982,13 @@ class AppErrorBoundary extends Component {
           <p className="mt-3 text-sm leading-6 text-zinc-400">
             O Coach Fit Pro registrou o erro localmente para diagnóstico. Atualize a página para tentar novamente.
           </p>
-          <div className="mt-6 grid gap-3">
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/30"
-            >
-              Atualizar aplicativo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  window.sessionStorage.removeItem(ERROR_RECOVERY_KEY)
-                  window.localStorage.clear()
-                } catch {
-                  // A recarga ainda acontece.
-                }
-                window.location.reload()
-              }}
-              className="rounded-xl border border-white/15 px-5 py-3 text-sm font-bold text-zinc-200"
-            >
-              Limpar dados do app e recarregar
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-6 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/30"
+          >
+            Atualizar aplicativo
+          </button>
         </section>
       </main>
     )

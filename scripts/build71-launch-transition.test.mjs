@@ -51,3 +51,18 @@ test('build 71: versão 1.0.3 / build 71 nos marcadores', () => {
   assert.match(read('src/App.jsx'), new RegExp(APP_MARK))
   assert.match(read('.github/workflows/coachfit-ios-testflight.yml'), /default: "71"/)
 })
+
+test('build 71: recuperação tenta recarregar uma vez e preserva dados locais', () => {
+  const app = read('src/App.jsx')
+  const main = read('src/main.jsx')
+  const innerBoundary = app.slice(app.indexOf('const ERROR_RECOVERY_KEY'), app.indexOf('function sameId('))
+  const outerBoundary = main.slice(main.indexOf('const RECOVERY_KEY'), main.indexOf('function CoachFitRoot('))
+
+  for (const boundary of [innerBoundary, outerBoundary]) {
+    assert.match(boundary, /if \(stage === '0'\)/)
+    assert.match(boundary, /sessionStorage\.setItem\([^,]+, '1'\)/)
+    assert.doesNotMatch(boundary, /localStorage\.clear\(|sessionStorage\.removeItem\(/)
+    assert.doesNotMatch(boundary, /stage === '1'|Limpar dados do app/)
+    assert.match(boundary, /Atualizar aplicativo/)
+  }
+})

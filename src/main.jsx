@@ -42,10 +42,6 @@ function recoverFromUnexpectedError(error, source) {
     if (stage === '0') {
       window.sessionStorage.setItem(RECOVERY_KEY, '1')
       window.location.reload()
-    } else if (stage === '1') {
-      window.sessionStorage.setItem(RECOVERY_KEY, '2')
-      window.localStorage.clear()
-      window.location.reload()
     }
   } catch {
     // Sem storage, o botao manual continua disponivel.
@@ -74,22 +70,9 @@ class AppErrorBoundary extends React.Component {
             <p className="text-xs font-black uppercase text-emerald-300">Coach Fit Pro</p>
             <h1 className="mt-3 text-2xl font-black">Não foi possível exibir esta tela</h1>
             <p className="mt-3 text-sm leading-6 text-zinc-400">Seus dados salvos não foram apagados. Atualize o aplicativo para tentar novamente.</p>
-            <div className="mt-6 grid gap-3">
-              <button type="button" onClick={() => window.location.reload()} className="w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-black text-zinc-950">
-                Atualizar aplicativo
-              </button>
-              <button type="button" onClick={() => {
-                try {
-                  window.sessionStorage.removeItem(RECOVERY_KEY)
-                  window.localStorage.clear()
-                } catch {
-                  // A recarga ainda acontece.
-                }
-                window.location.reload()
-              }} className="w-full rounded-md border border-white/15 px-4 py-3 text-sm font-bold text-zinc-200">
-                Limpar dados do app e recarregar
-              </button>
-            </div>
+            <button type="button" onClick={() => window.location.reload()} className="mt-6 w-full rounded-md bg-emerald-500 px-4 py-3 text-sm font-black text-zinc-950">
+              Atualizar aplicativo
+            </button>
           </section>
         </main>
       )
