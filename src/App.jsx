@@ -285,7 +285,7 @@ const WORKOUT_TRAINING_LEVEL_OPTIONS = ['Adaptação', 'Iniciante', 'Intermediá
 const WORKOUT_OBJECTIVE_OPTIONS = ['Hipertrofia', 'Redução de gordura + hipertrofia', 'Definição muscular', 'Condicionamento físico', 'Qualidade de vida']
 const NUTRITION_TAB_IDS = ['dieta', 'questionario', 'prescritas']
 const EMPTY_PROFESSIONAL_COLLABORATORS = Object.freeze([])
-const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build70-20261220'
+const COACH_FIT_PRO_BUILD_MARKER = 'coach-fit-pro-workout-experience-build71-20261221'
 const DEFAULT_UI_THEME = 'dark'
 const OFFICIAL_BRAND_LOGO = fitCoachLogo
 
@@ -1935,6 +1935,7 @@ export default function App() {
   )
 }
 
+const ERROR_RECOVERY_KEY = 'coachfitpro-error-recovery-stage'
 class AppErrorBoundary extends Component {
   constructor(props) {
     super(props)
@@ -1945,14 +1946,40 @@ class AppErrorBoundary extends Component {
     return { error }
   }
 
-  componentDidCatch() {
+  componentDidMount() {
+    // App carregou sem erro: zera o contador de recuperação.
+    try {
+      window.setTimeout(() => window.sessionStorage.removeItem(ERROR_RECOVERY_KEY), 8000)
+    } catch {
+      // Storage opcional.
+    }
+  }
+
+  componentDidCatch(error, info) {
     try {
       window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
         message: 'Erro inesperado',
+        type: String(error?.name || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 40) || 'Error',
+        screen: (typeof window !== 'undefined' ? String(window.location.hash || window.location.pathname || '').slice(0, 40) : ''),
         createdAt: new Date().toISOString(),
       }))
     } catch {
       // A tela de contingência continua funcionando mesmo se o navegador bloquear storage.
+    }
+    // Build 71: recupera sozinho. Primeiro recarrega; se a tela falhar de novo,
+    // descarta o cache local gravado por outra versão do app e recarrega uma vez.
+    try {
+      const stage = window.sessionStorage.getItem(ERROR_RECOVERY_KEY) || '0'
+      if (stage === '0') {
+        window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '1')
+        window.location.reload()
+      } else if (stage === '1') {
+        window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '2')
+        window.localStorage.clear()
+        window.location.reload()
+      }
+    } catch {
+      // Sem storage, o botão manual abaixo continua disponível.
     }
   }
 
@@ -1969,13 +1996,30 @@ class AppErrorBoundary extends Component {
           <p className="mt-3 text-sm leading-6 text-zinc-400">
             O Coach Fit Pro registrou o erro localmente para diagnóstico. Atualize a página para tentar novamente.
           </p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="mt-6 rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/30"
-          >
-            Atualizar aplicativo
-          </button>
+          <div className="mt-6 grid gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/30"
+            >
+              Atualizar aplicativo
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  window.sessionStorage.removeItem(ERROR_RECOVERY_KEY)
+                  window.localStorage.clear()
+                } catch {
+                  // A recarga ainda acontece.
+                }
+                window.location.reload()
+              }}
+              className="rounded-xl border border-white/15 px-5 py-3 text-sm font-bold text-zinc-200"
+            >
+              Limpar dados do app e recarregar
+            </button>
+          </div>
         </section>
       </main>
     )

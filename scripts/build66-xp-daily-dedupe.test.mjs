@@ -116,5 +116,5 @@ test('App usa o ledger diário dentro de buildStudentRewardStats', () => {
   assert.match(app, /import \{ getXpEligibleWorkoutLogs \} from '\.\/studentRewardLedger\.js'/)
   assert.match(app, /const logs = getXpEligibleWorkoutLogs\(patientMode \? \[\] : workoutLogs, studentId\)/)
   assert.doesNotMatch(app, /const id = `workout:\$\{studentId\}:\$\{token \|\| log\.id\}`\n {4}if \(seen\.has\(id\)\) continue/)
-  assert.match(app, /coach-fit-pro-workout-experience-build70-20261220/)
+  assert.match(app, /coach-fit-pro-workout-experience-build71-20261221/)
 })
