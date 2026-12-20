@@ -369,13 +369,6 @@ export default function NativeIosSubscriptionPanel({
           </div>
         </section>
       ))}
-      {!loading && !loadError && cards.some(card => card.available) && (
-        <details className="subscription-technical-details">
-          <summary>Detalhes técnicos da oferta</summary>
-          <ul>{cards.map(card => <li key={card.planId}>{card.introDiagnostic}</li>)}</ul>
-          <p>Informações retornadas diretamente pela App Store para esta conta Apple.</p>
-        </details>
-      )}
       </div>
       </div>
       <details className="subscription-secondary-details">

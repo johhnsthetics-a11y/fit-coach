@@ -6,7 +6,6 @@ import { buildIosSubscriptionCards } from '../src/iosProductPresentation.js'
 const read = (path) => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const swift = read('plugins/coachfit-storekit/ios/Sources/CoachFitStoreKit/CoachFitStoreKitPlugin.swift')
 const panel = read('src/NativeIosSubscriptionPanel.jsx')
-const css = read('src/nativeIosSubscriptionCss.css'.replace('Css.css', '.css'))
 const locale = { locale: 'pt-BR' }
 const PLAN = {
   mensal: { amount: '49.90', unit: 'month', count: 1 },
@@ -72,12 +71,9 @@ test('build 69: diagnóstico mostra o que a App Store devolveu em cada plano', (
   assert.ok(buildIosSubscriptionCards([], locale).every((card) => /não carregado/.test(card.introDiagnostic)))
 })
 
-test('build 69: painel exibe aviso e detalhes técnicos com responsividade', () => {
+test('painel mantém o aviso da oferta sem exibir detalhes técnicos', () => {
   assert.match(panel, /\{selectedPlan\?\.trialUsedNote && <p className="subscription-small-print">\{selectedPlan\.trialUsedNote\}<\/p>\}/)
-  assert.match(panel, /<details className="subscription-technical-details">/)
-  assert.match(panel, /<summary>Detalhes técnicos da oferta<\/summary>/)
-  assert.match(css, /\.subscription-technical-details \{/)
-  assert.match(css, /overflow-wrap: anywhere; \}/)
+  assert.doesNotMatch(panel, /Detalhes técnicos da oferta|subscription-technical-details|introDiagnostic/)
 })
 
 test('build 69: textos legados removidos não voltam', () => {
