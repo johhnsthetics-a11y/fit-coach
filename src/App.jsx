@@ -6403,6 +6403,29 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
           </nav>
 
           <div className="sales-header-actions flex items-center justify-end gap-2">
+            {!nativeIosApp && (
+              <>
+                <a
+                  href={COACH_FIT_PRO_APP_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="appstore-cta"
+                  aria-label="Baixar o Coach Fit Pro na App Store"
+                >
+                  <AppStoreAppleIcon className="h-4 w-4" />
+                  <span>Baixar o app</span>
+                </a>
+                <a
+                  href={COACH_FIT_PRO_APP_STORE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="appstore-icon"
+                  aria-label="Baixar o Coach Fit Pro na App Store"
+                >
+                  <AppStoreAppleIcon className="h-5 w-5" />
+                </a>
+              </>
+            )}
             <ThemeToggle theme={salesTheme} onToggle={toggleSalesTheme} className="sales-theme-toggle" />
             <button type="button" onClick={() => openAccess('signin')} className="sales-header-login-button rounded-xl px-3 py-2.5 text-sm font-black text-zinc-100 transition hover:bg-white/[0.07] hover:text-white sm:px-4 lg:inline-flex">
               Entrar
@@ -6439,6 +6462,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                 Ver como funciona
               </button>
             </div>
+            {!nativeIosApp && <AppStoreBadge className="mt-6" />}
             <div className="mt-5 flex flex-wrap items-center gap-3 text-xs font-bold text-zinc-300">
               <span className="text-emerald-300">✓</span>
               <span>Mais alunos com organização</span>
@@ -7231,6 +7255,12 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
               <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-zinc-300 sm:text-lg">
                 Escolha o ciclo ideal, veja a oferta na hora e libere uma estrutura completa para vender, acompanhar e reter alunos.
               </p>
+              {!nativeIosApp && (
+                <div className="mt-7 flex flex-col items-center gap-2">
+                  <AppStoreBadge />
+                  <span className="text-xs font-bold text-zinc-400">Disponível também no iPhone</span>
+                </div>
+              )}
 
               <div className="sales-plan-tabs mx-auto mt-7" role="tablist" aria-label="Selecionar ciclo do plano">
                 {orderedSalesPlans.map((plan) => {
@@ -27338,6 +27368,34 @@ function ThemeToggle({ theme, onToggle, className = '' }) {
         <span className={`theme-toggle-lamp ${isDark ? 'is-off' : 'is-on'} ${studentToggle ? 'theme-toggle-student-icon' : ''}`}><NavIcon key={iconName} name={iconName} className="h-5 w-5" /></span>
       </span>
     </button>
+  )
+}
+
+const COACH_FIT_PRO_APP_STORE_URL = 'https://apps.apple.com/br/app/coach-fit-pro/id6827708756'
+
+function AppStoreAppleIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M17.05 12.54c-.03-2.5 2.04-3.7 2.13-3.76-1.16-1.7-2.97-1.93-3.61-1.96-1.54-.16-3 .9-3.78.9-.78 0-1.98-.88-3.26-.86-1.68.03-3.22.98-4.08 2.48-1.74 3.02-.44 7.49 1.25 9.94.83 1.2 1.82 2.55 3.12 2.5 1.25-.05 1.72-.81 3.24-.81 1.51 0 1.94.81 3.26.79 1.35-.03 2.2-1.23 3.02-2.43.95-1.4 1.34-2.75 1.36-2.82-.03-.01-2.61-1-2.64-3.97zM14.57 5.2c.69-.83 1.15-1.99 1.02-3.14-.99.04-2.18.66-2.89 1.49-.64.74-1.2 1.92-1.05 3.05 1.1.09 2.23-.56 2.92-1.4z" />
+    </svg>
+  )
+}
+
+function AppStoreBadge({ className = '' }) {
+  return (
+    <a
+      href={COACH_FIT_PRO_APP_STORE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`appstore-badge ${className}`}
+      aria-label="Baixar o Coach Fit Pro na App Store"
+    >
+      <AppStoreAppleIcon className="h-8 w-8" />
+      <span>
+        <small>Disponível na</small>
+        <strong>App Store</strong>
+      </span>
+    </a>
   )
 }
 

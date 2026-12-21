@@ -1,0 +1,242 @@
+/* Cabeçalho em pílula + botões de download da App Store (página de vendas web) */
+
+.sales-page .sales-header {
+  border-bottom: 0;
+  background: transparent;
+  padding: 10px 12px 0;
+}
+
+@media (min-width: 640px) {
+  .sales-page .sales-header {
+    padding: 12px 20px 0;
+  }
+}
+
+.sales-page .sales-header .sales-header-inner {
+  max-width: 1280px;
+  padding: 7px 8px 7px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(18, 22, 30, 0.82), rgba(7, 10, 16, 0.86));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.04) inset,
+    0 18px 50px -24px rgba(0, 0, 0, 0.85),
+    0 0 0 6px rgba(255, 255, 255, 0.012);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+@media (min-width: 1024px) {
+  .sales-page .sales-header .sales-header-inner {
+    padding: 8px 10px 8px 22px;
+  }
+}
+
+.sales-page[data-theme="light"] .sales-header .sales-header-inner {
+  border-color: rgba(5, 7, 13, 0.08);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(244, 247, 250, 0.92));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 18px 40px -26px rgba(5, 7, 13, 0.35);
+}
+
+/* Botão "Baixar o app" (desktop) */
+.appstore-cta {
+  display: none;
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  overflow: hidden;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  text-decoration: none;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background:
+    radial-gradient(120% 90% at 50% 118%, rgba(52, 211, 153, 0.42) 0%, rgba(16, 185, 129, 0.16) 42%, rgba(0, 0, 0, 0) 70%),
+    linear-gradient(180deg, rgba(24, 30, 38, 0.95), rgba(8, 12, 18, 0.98));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 -1px 0 rgba(110, 231, 183, 0.35) inset,
+    0 12px 30px -14px rgba(16, 185, 129, 0.55);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  white-space: nowrap;
+}
+
+.appstore-cta::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -9px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.85);
+  filter: blur(10px);
+  opacity: 0.55;
+  z-index: -1;
+}
+
+@media (min-width: 640px) {
+  .appstore-cta {
+    display: inline-flex;
+  }
+}
+
+.appstore-cta:hover {
+  transform: translateY(-1px);
+  border-color: rgba(110, 231, 183, 0.6);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.1) inset,
+    0 -1px 0 rgba(167, 243, 208, 0.55) inset,
+    0 16px 34px -14px rgba(16, 185, 129, 0.75);
+}
+
+.appstore-cta svg {
+  flex-shrink: 0;
+}
+
+/* Botão de ícone (mobile), no estilo da referência */
+.appstore-icon {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  overflow: hidden;
+  color: #ffffff;
+  text-decoration: none;
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  background:
+    radial-gradient(120% 95% at 50% 120%, rgba(52, 211, 153, 0.55) 0%, rgba(16, 185, 129, 0.18) 45%, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(180deg, rgba(22, 27, 35, 0.96), rgba(8, 12, 18, 0.98));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 -1px 0 rgba(110, 231, 183, 0.35) inset,
+    0 10px 24px -12px rgba(16, 185, 129, 0.6);
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.appstore-icon::after {
+  content: '';
+  position: absolute;
+  left: 18%;
+  right: 18%;
+  bottom: -8px;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.9);
+  filter: blur(9px);
+  opacity: 0.6;
+  z-index: -1;
+}
+
+.appstore-icon:hover,
+.appstore-icon:focus-visible {
+  transform: translateY(-1px);
+  border-color: rgba(110, 231, 183, 0.6);
+}
+
+.appstore-icon {
+  display: inline-flex;
+}
+
+@media (min-width: 640px) {
+  .appstore-icon {
+    display: none;
+  }
+}
+
+/* Selo de download na página de vendas */
+.appstore-badge {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 9px 22px 9px 18px;
+  border-radius: 16px;
+  color: #ffffff;
+  text-decoration: none;
+  background:
+    radial-gradient(120% 100% at 50% 125%, rgba(52, 211, 153, 0.38) 0%, rgba(16, 185, 129, 0.12) 45%, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(180deg, rgba(20, 25, 33, 0.96), rgba(6, 9, 14, 0.98));
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.07) inset,
+    0 -1px 0 rgba(110, 231, 183, 0.3) inset,
+    0 18px 40px -18px rgba(16, 185, 129, 0.55);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.appstore-badge::after {
+  content: '';
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -10px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.8);
+  filter: blur(12px);
+  opacity: 0.45;
+  z-index: -1;
+}
+
+.appstore-badge:hover {
+  transform: translateY(-2px);
+  border-color: rgba(110, 231, 183, 0.55);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.1) inset,
+    0 -1px 0 rgba(167, 243, 208, 0.5) inset,
+    0 22px 44px -18px rgba(16, 185, 129, 0.75);
+}
+
+.appstore-badge svg {
+  flex-shrink: 0;
+}
+
+.appstore-badge small {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: rgba(226, 232, 240, 0.82);
+}
+
+.appstore-badge strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+@media (max-width: 639px) {
+  .appstore-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+  }
+
+  .appstore-badge {
+    min-height: 56px;
+    padding: 8px 18px 8px 15px;
+  }
+
+  .appstore-badge strong {
+    font-size: 18px;
+  }
+}
