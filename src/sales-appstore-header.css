@@ -43,6 +43,31 @@
 }
 
 /* Selo oficial "Baixar na App Store" no cabeçalho (todos os tamanhos de tela) */
+.sales-page .sales-header-app-icon {
+  display: block;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.1),
+    0 8px 18px -8px rgba(16, 185, 129, 0.55);
+}
+
+.sales-page[data-theme="light"] .sales-header-app-icon {
+  box-shadow:
+    0 0 0 1px rgba(5, 7, 13, 0.12),
+    0 8px 18px -10px rgba(16, 185, 129, 0.45);
+}
+
+@media (min-width: 1024px) {
+  .sales-page .sales-header-app-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+  }
+}
+
 .sales-page .appstore-header-link {
   position: relative;
   isolation: isolate;
@@ -237,6 +262,12 @@
 
   .sales-page .sales-header-logo-link .fit-brand-lockup img {
     max-height: 36px;
+  }
+
+  .sales-page .sales-header-app-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
   }
 
   .sales-page .appstore-header-badge {

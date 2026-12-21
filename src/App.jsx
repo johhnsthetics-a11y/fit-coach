@@ -30,6 +30,7 @@ import {
   validateQuestionnaireDraft,
 } from './questionnaireModel'
 import fitCoachLogo from './fit-coach-logo.png'
+import coachFitAppIcon from './app-icon-dark.png'
 import appStoreBadgeSvg from './app-store-badge-pt-br.svg'
 import {
   buildNutritionPlanNotesWithMetadata,
@@ -6387,7 +6388,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             className="sales-header-logo-link"
             aria-label="Ir para o início da página Coach Fit Pro"
           >
-            <BrandLockup compact subtitle="Coach Fit Pro" />
+            <img className="sales-header-app-icon" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
           </button>
 
           <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
