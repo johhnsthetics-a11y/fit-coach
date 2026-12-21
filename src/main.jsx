@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import LaunchTransition from './LaunchTransition'
 import PasswordRecoveryFlow, { isPasswordRecoveryRoute } from './PasswordRecoveryFlow'
 import { installChatWallpaperEnhancements } from '../chatWallpaperEnhancements'
 import './index.css'
@@ -83,6 +84,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <AppErrorBoundary>
       <CoachFitRoot />
+      <LaunchTransition />
     </AppErrorBoundary>
   </React.StrictMode>,
 )
