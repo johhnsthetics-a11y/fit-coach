@@ -6233,6 +6233,9 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     }
     const revealMutations = new MutationObserver(() => window.requestAnimationFrame(sweepRemountedReveals))
     revealMutations.observe(page, { childList: true, subtree: true })
+    window.requestAnimationFrame(sweepRemountedReveals)
+    window.setTimeout(sweepRemountedReveals, 400)
+    window.setTimeout(sweepRemountedReveals, 1500)
     const benefitLine = page.querySelector('.sales-hero-benefit-line')
     let benefitFallback = null
     const interactiveItems = [...page.querySelectorAll('.sales-feature-card, .sales-interactive, .sales-faq')]
