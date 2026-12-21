@@ -30,6 +30,7 @@ import {
   validateQuestionnaireDraft,
 } from './questionnaireModel'
 import fitCoachLogo from './fit-coach-logo.png'
+import appStoreBadgeSvg from './app-store-badge-pt-br.svg'
 import {
   buildNutritionPlanNotesWithMetadata,
   canPatientDownloadNutritionPdf,
@@ -6404,27 +6405,15 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
           <div className="sales-header-actions flex items-center justify-end gap-2">
             {!nativeIosApp && (
-              <>
-                <a
-                  href={COACH_FIT_PRO_APP_STORE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="appstore-cta"
-                  aria-label="Baixar o Coach Fit Pro na App Store"
-                >
-                  <AppStoreAppleIcon className="h-4 w-4" />
-                  <span>Baixar o app</span>
-                </a>
-                <a
-                  href={COACH_FIT_PRO_APP_STORE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="appstore-icon"
-                  aria-label="Baixar o Coach Fit Pro na App Store"
-                >
-                  <AppStoreAppleIcon className="h-5 w-5" />
-                </a>
-              </>
+              <a
+                href={COACH_FIT_PRO_APP_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="appstore-header-link"
+                aria-label="Baixar o Coach Fit Pro na App Store"
+              >
+                <img src={appStoreBadgeSvg} alt="Baixar na App Store" className="appstore-header-badge" width="120" height="40" draggable="false" />
+              </a>
             )}
             <ThemeToggle theme={salesTheme} onToggle={toggleSalesTheme} className="sales-theme-toggle" />
             <button type="button" onClick={() => openAccess('signin')} className="sales-header-login-button rounded-xl px-3 py-2.5 text-sm font-black text-zinc-100 transition hover:bg-white/[0.07] hover:text-white sm:px-4 lg:inline-flex">
@@ -7321,11 +7310,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                       </span>
                       <span className="relative mt-5 block">
                         {plan.oldPrice ? <span className="block text-sm font-bold text-zinc-500 line-through">De {plan.oldPrice}</span> : null}
-                        <span className="mt-1 flex flex-wrap items-end gap-2">
-                          <span className="text-5xl font-black leading-none text-white">{plan.price}</span>
-                          <span className="pb-1 text-sm font-bold text-zinc-400">{plan.suffix}</span>
-                        </span>
-                        <span className="mt-2 block text-sm font-black text-emerald-100">{plan.total}</span>
+                        <SalesPrice className="mt-1" price={plan.price} suffix={plan.suffix} />
+                        <span className="sales-plan-price-total mt-2 block text-emerald-100">{plan.total}</span>
                       </span>
                       <span className="relative mt-4 block min-h-20 rounded-2xl border border-white/10 bg-zinc-950/50 p-4">
                         <span className="block text-xs font-black uppercase text-emerald-200">Melhor para</span>
@@ -7397,10 +7383,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
                   <div className="mt-5">
                     {selectedOfferPlan.oldPrice ? <p className="text-base font-bold text-zinc-500 line-through">De {selectedOfferPlan.oldPrice}</p> : null}
-                    <div className="mt-1 flex flex-wrap items-end gap-3">
-                      <span className="text-5xl font-black leading-none text-white sm:text-6xl">{selectedOfferPlan.price}</span>
-                      <span className="pb-2 text-base font-bold text-zinc-400">{selectedOfferPlan.suffix}</span>
-                    </div>
+                    <SalesPrice large className="mt-1" price={selectedOfferPlan.price} suffix={selectedOfferPlan.suffix} />
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
                         <p className="text-xs font-black uppercase text-emerald-100">Comparativo</p>
@@ -27390,12 +27373,24 @@ function AppStoreBadge({ className = '' }) {
       className={`appstore-badge ${className}`}
       aria-label="Baixar o Coach Fit Pro na App Store"
     >
-      <AppStoreAppleIcon className="h-8 w-8" />
-      <span>
-        <small>Disponível na</small>
-        <strong>App Store</strong>
-      </span>
+      <img src={appStoreBadgeSvg} alt="Baixar na App Store" className="appstore-badge-img" width="180" height="60" draggable="false" />
     </a>
+  )
+}
+
+function SalesPrice({ price, suffix, large = false, className = '' }) {
+  const raw = String(price ?? '').trim()
+  const match = raw.match(/^(R\$)\s*(.+)$/)
+  const currency = match ? match[1] : ''
+  const value = match ? match[2] : raw
+  return (
+    <span className={`sales-plan-price ${large ? 'sales-plan-price-large' : ''} ${className}`}>
+      <span className="sales-plan-price-main">
+        {currency ? <span className="sales-plan-price-currency">{currency}</span> : null}
+        <span className="sales-plan-price-value">{value}</span>
+      </span>
+      {suffix ? <span className="sales-plan-price-suffix">{suffix}</span> : null}
+    </span>
   )
 }
 
