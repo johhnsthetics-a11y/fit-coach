@@ -7789,195 +7789,112 @@ function SalesStat({ value, label }) {
   )
 }
 
+function SalesPhoneStatusBar() {
+  return (
+    <div className="cfa-statusbar" aria-hidden="true">
+      <span className="cfa-status-time">9:41</span>
+      <span className="cfa-status-icons">
+        <svg className="cfa-icon-signal" viewBox="0 0 18 12" fill="currentColor">
+          <rect x="0" y="8" width="3" height="4" rx="0.8" />
+          <rect x="5" y="5.5" width="3" height="6.5" rx="0.8" />
+          <rect x="10" y="3" width="3" height="9" rx="0.8" />
+          <rect x="15" y="0" width="3" height="12" rx="0.8" />
+        </svg>
+        <svg className="cfa-icon-wifi" viewBox="0 0 16 12" fill="currentColor">
+          <path d="M8 11.2a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Z" />
+          <path d="M3.9 6.9a5.8 5.8 0 0 1 8.2 0l-1.2 1.2a4.1 4.1 0 0 0-5.8 0Z" />
+          <path d="M1.4 4.4a9.3 9.3 0 0 1 13.2 0l-1.2 1.2a7.6 7.6 0 0 0-10.8 0Z" />
+        </svg>
+        <svg className="cfa-icon-battery" viewBox="0 0 27 12" fill="none">
+          <rect x="0.6" y="0.6" width="22.8" height="10.8" rx="3.2" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+          <rect x="2.4" y="2.4" width="17.5" height="7.2" rx="1.8" fill="currentColor" />
+          <path d="M25.2 4.2v3.6a2 2 0 0 0 0-3.6Z" fill="currentColor" fillOpacity="0.5" />
+        </svg>
+      </span>
+    </div>
+  )
+}
+
 function SalesPhoneShowcase() {
   const [screenPositions, setScreenPositions] = useState(['left', 'center', 'right'])
   const screens = [
     {
-      kicker: 'Central profissional',
-      title: 'Bom dia, Marina',
-      subtitle: 'Visão geral do acompanhamento',
-      type: 'home',
-      imageDark: '/assets/sales-screens/overview-dark.png',
-      imageLight: '/assets/sales-screens/overview-light.png',
+      title: 'Visão geral',
+      scrolled: false,
+      imageDark: '/assets/sales-screens/iphone-overview-dark.png',
+      imageLight: '/assets/sales-screens/iphone-overview-light.png',
     },
     {
-      kicker: 'Prescrição de treinos',
-      title: 'Treinos dos alunos',
-      subtitle: 'Organize e acompanhe as rotinas',
-      type: 'workout',
-      imageDark: '/assets/sales-screens/workouts-dark.png',
-      imageLight: '/assets/sales-screens/workouts-light.png',
+      title: 'Seus planos de treino',
+      scrolled: true,
+      imageDark: '/assets/sales-screens/iphone-plans-dark.png',
+      imageLight: '/assets/sales-screens/iphone-plans-light.png',
     },
     {
-      kicker: 'Acompanhamento nutricional',
-      title: 'Pacientes',
-      subtitle: 'Dietas e evolução organizadas',
-      type: 'nutrition',
-      imageDark: '/assets/sales-screens/nutrition-dark.png',
-      imageLight: '/assets/sales-screens/nutrition-light.png',
+      title: 'Alunos e evolução',
+      scrolled: true,
+      imageDark: '/assets/sales-screens/iphone-ranking-dark.png',
+      imageLight: '/assets/sales-screens/iphone-ranking-light.png',
     },
   ]
   return (
-    <div className="sales-hero-phone-wrap sales-app-modern-showcase-v1 sales-showcase-static-v2 sales-showcase-professional-v3 sales-showcase-interactive" role="group" aria-label="Prévia mobile das áreas profissionais de visão geral, treinos e nutrição do Coach Fit Pro">
+    <div className="sales-hero-phone-wrap sales-showcase-iphone-v4" role="group" aria-label="Prévia do Coach Fit Pro no iPhone: visão geral, planos de treino e alunos">
       <div className="sales-hero-phone-glow" aria-hidden="true" />
-      {screens.map(({ kicker, title, subtitle, type, imageDark, imageLight }, index) => {
-        const position = screenPositions[index]
-        const isActive = position === 'center'
-        const selectScreen = () => setScreenPositions((current) => swapShowcasePositions(current, index))
-        return (
-        <article
-          key={title}
-          className={`sales-phone-mockup sales-hero-phone-${index + 1} position-${position} ${isActive ? 'is-active' : ''}`}
-          role="button"
-          tabIndex={0}
-          aria-pressed={isActive}
-          aria-label={`Exibir prévia: ${title}`}
-          onClick={selectScreen}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              selectScreen()
-            }
-          }}
-        >
-          <div className="sales-phone-screen">
-            <img
-              className="sales-phone-screenshot-v0 sales-phone-screenshot-dark-v0"
-              src={imageDark}
-              alt={`Captura real do Coach Fit Pro — ${title}, tema escuro, dados demonstrativos.`}
-              width="390"
-              height="844"
-              loading={isActive ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-            <img
-              className="sales-phone-screenshot-v0 sales-phone-screenshot-light-v0"
-              src={imageLight}
-              alt={`Captura real do Coach Fit Pro — ${title}, tema claro, dados demonstrativos.`}
-              width="390"
-              height="844"
-              loading={isActive ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-            <div className="sales-phone-safe-area-v0" aria-hidden="true" />
-            <div className="sales-phone-statusbar" aria-hidden="true">
-              <span>09:30</span>
-              <span className="sales-phone-status-icons">
-                <span className="sales-signal" />
-                <span className="sales-wifi" />
-                <span className="sales-battery" />
-              </span>
-            </div>
-            <div className="sales-phone-notch" />
-            <div className="sales-app-mini-header flex items-center">
-              <span className="text-[10px] font-black uppercase text-emerald-200">{kicker}</span>
-            </div>
-            <h3 className="mt-4 text-lg font-black text-white">{title}</h3>
-            <p className="mt-1 text-xs text-zinc-400">{subtitle}</p>
-            {type === 'home' ? (
-              <div className="sales-current-home mt-3 grid gap-2">
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    ['users', type === 'nutrition' ? 'Pacientes ativos' : 'Alunos ativos', '24'],
-                    ['chart', 'Constância média', '82%'],
-                    ['calendar', 'Agenda', '3 próximas'],
-                    ['bell', 'Notificações', '2 alertas'],
-                  ].map(([icon, label, value]) => (
-                    <div key={label} className="sales-professional-stat rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                      <div className="flex items-center gap-1.5 text-emerald-200">
-                        <NavIcon name={icon} className="h-3.5 w-3.5 shrink-0" />
-                        <small className="truncate text-[8px] font-bold text-zinc-400">{label}</small>
-                      </div>
-                      <strong className="mt-1 block truncate text-[11px] text-zinc-100">{value}</strong>
-                    </div>
-                  ))}
-                </div>
-                <div className="sales-professional-list rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                  <strong className="block text-[9px] text-zinc-100">Prioridades do dia</strong>
-                  {[
-                    ['Rafael Costa', 'Treino atualizado'],
-                    ['Camila Alves', 'Check-in recebido'],
-                  ].map(([name, status]) => (
-                    <div key={name} className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-300/20 text-[7px] font-black text-emerald-200">{name.split(' ').map((part) => part[0]).join('')}</span>
-                      <span className="min-w-0">
-                        <strong className="block truncate text-[8px] text-zinc-100">{name}</strong>
-                        <small className="block truncate text-[7px] text-zinc-400">{status}</small>
-                      </span>
-                    </div>
-                  ))}
+      <div className="cfa-stage">
+        {screens.map(({ title, scrolled, imageDark, imageLight }, index) => {
+          const position = screenPositions[index]
+          const isActive = position === 'center'
+          const selectScreen = () => setScreenPositions((current) => swapShowcasePositions(current, index))
+          return (
+            <article
+              key={title}
+              className={`cfa-phone cfa-phone-${index + 1} position-${position} ${isActive ? 'is-active' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              aria-label={`Exibir prévia: ${title}`}
+              onClick={selectScreen}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  selectScreen()
+                }
+              }}
+            >
+              <div className="cfa-frame">
+                <span className="cfa-btn cfa-btn-action" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-volup" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-voldown" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-power" aria-hidden="true" />
+                <div className="cfa-screen">
+                  <img
+                    className={`cfa-shot cfa-shot-dark ${scrolled ? 'cfa-shot-scrolled' : ''}`}
+                    src={imageDark}
+                    alt={`Captura real do app Coach Fit Pro no iPhone — ${title}, tema escuro.`}
+                    width="390"
+                    height="844"
+                    loading={isActive ? 'eager' : 'lazy'}
+                    decoding="async"
+                  />
+                  <img
+                    className={`cfa-shot cfa-shot-light ${scrolled ? 'cfa-shot-scrolled' : ''}`}
+                    src={imageLight}
+                    alt=""
+                    aria-hidden="true"
+                    width="390"
+                    height="844"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <SalesPhoneStatusBar />
+                  <span className="cfa-island" aria-hidden="true" />
+                  <span className="cfa-home-indicator" aria-hidden="true" />
                 </div>
               </div>
-            ) : null}
-            {type === 'workout' ? (
-              <div className="sales-current-workout mt-3 grid gap-2">
-                <div className="sales-app-preview-card flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-2.5">
-                  <span className="text-[9px] font-bold text-zinc-100">Treinos ativos</span>
-                  <strong className="text-[11px] text-emerald-200">18</strong>
-                </div>
-                {[
-                  ['Rafael Costa', 'Treino A • Peito e tríceps', '5 exercícios'],
-                  ['Camila Alves', 'Treino B • Inferiores', '6 exercícios'],
-                  ['Bruno Lima', 'Treino C • Costas', '4 exercícios'],
-                ].map(([name, focus, count]) => (
-                  <div key={name} className="sales-professional-row flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-300/15 text-emerald-200"><NavIcon name="dumbbell" className="h-3.5 w-3.5" /></span>
-                    <span className="min-w-0 flex-1">
-                      <strong className="block truncate text-[9px] text-zinc-100">{name}</strong>
-                      <small className="block truncate text-[7px] text-zinc-400">{focus}</small>
-                    </span>
-                    <small className="shrink-0 text-[7px] font-bold text-emerald-200">{count}</small>
-                  </div>
-                ))}
-                <span className="block rounded-lg bg-emerald-300 px-2 py-2 text-center text-[9px] font-black text-emerald-950">Novo treino</span>
-              </div>
-            ) : null}
-            {type === 'nutrition' ? (
-              <div className="sales-current-nutrition mt-3 grid gap-2">
-                <div className="sales-app-preview-card flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-2.5">
-                  <span className="text-[9px] font-bold text-zinc-100">Pacientes ativos</span>
-                  <strong className="text-[11px] text-emerald-200">16</strong>
-                </div>
-                <div className="sales-professional-list rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-[9px] text-zinc-100">Dietas prescritas</strong>
-                    <small className="text-[7px] font-bold text-emerald-200">Ver todas</small>
-                  </div>
-                  {[
-                    ['Ana Ribeiro', 'Fase 2 • Definição'],
-                    ['Lucas Nunes', 'Plano alimentar • Atual'],
-                    ['Beatriz Costa', 'Revisão pendente'],
-                  ].map(([name, status]) => (
-                    <div key={name} className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-orange-300/20 text-[7px] font-black text-orange-200">{name.split(' ').map((part) => part[0]).join('')}</span>
-                      <span className="min-w-0">
-                        <strong className="block truncate text-[8px] text-zinc-100">{name}</strong>
-                        <small className="block truncate text-[7px] text-zinc-400">{status}</small>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <span className="block rounded-lg bg-emerald-300 px-2 py-2 text-center text-[9px] font-black text-emerald-950">Nova dieta</span>
-              </div>
-            ) : null}
-            <div className={`sales-phone-bottom-nav ${type === 'nutrition' ? 'is-nutritionist' : ''}`}>
-              {[
-                ['dashboard', 'Início', 'emerald'],
-                ['users', type === 'nutrition' ? 'Pacientes' : 'Alunos', 'cyan'],
-                ...(type === 'nutrition' ? [] : [['dumbbell', 'Treino', 'lime']]),
-                ['nutrition', 'Dieta', 'emerald'],
-                ['menu', 'Menu', 'emerald'],
-              ].map(([icon, label, tone]) => (
-                <span key={label} className={`sales-phone-nav-item tone-${tone} ${label === (type === 'home' ? 'Início' : type === 'workout' ? 'Treino' : type === 'nutrition' ? 'Dieta' : '') ? 'is-active' : ''}`}>
-                  <NavIcon name={icon} className="h-3.5 w-3.5" />
-                  {label}
-                </span>
-              ))}
-            </div>
-          </div>
-        </article>
-        )
-      })}
+            </article>
+          )
+        })}
+      </div>
     </div>
   )
 }

@@ -1,0 +1,345 @@
+﻿/* Mockups de iPhone (página de vendas): moldura realista, prints reais do app e pulsação em mobile e desktop */
+
+.sales-page .sales-hero-phone-wrap.sales-showcase-iphone-v4 {
+  position: relative;
+  isolation: isolate;
+  display: block !important;
+  width: 100%;
+  max-width: 100%;
+  min-height: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 10px 0 6px;
+  overflow: visible !important;
+}
+
+.sales-page .sales-showcase-iphone-v4 .sales-hero-phone-glow {
+  position: absolute !important;
+  inset: 6% -4% 4% !important;
+  z-index: 0;
+  border-radius: 50% !important;
+  filter: blur(46px) !important;
+  pointer-events: none;
+}
+
+.sales-page .sales-showcase-iphone-v4::before {
+  content: none !important;
+  display: none !important;
+}
+
+.sales-page .cfa-stage {
+  --cfa-pw: clamp(150px, 45vw, 286px);
+  --cfa-gap: 47%;
+  --cfa-side-scale: 0.94;
+  --cfa-side-shift: 6.5%;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: calc(var(--cfa-pw) * 2.42 + 14px);
+  margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+  .sales-page .cfa-stage {
+    --cfa-gap: 56%;
+  }
+}
+
+@media (min-width: 1024px) {
+  .sales-page .cfa-stage {
+    --cfa-gap: 62%;
+  }
+}
+
+/* Posição e troca (clique) */
+.sales-page .cfa-phone {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: var(--cfa-pw);
+  aspect-ratio: 100 / 224.7;
+  transform-origin: 50% 80%;
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cfaPhonePulse 4.6s ease-in-out infinite;
+  will-change: translate, scale;
+}
+
+.sales-page .cfa-phone-2 {
+  animation-delay: -1.53s;
+}
+
+.sales-page .cfa-phone-3 {
+  animation-delay: -3.07s;
+}
+
+.sales-page .cfa-phone.position-left {
+  z-index: 2;
+  transform: translate3d(calc(-50% - var(--cfa-gap)), var(--cfa-side-shift), 0) scale(var(--cfa-side-scale)) rotate(-3.5deg);
+}
+
+.sales-page .cfa-phone.position-center {
+  z-index: 3;
+  transform: translate3d(-50%, 0, 0) scale(1) rotate(0deg);
+}
+
+.sales-page .cfa-phone.position-right {
+  z-index: 2;
+  transform: translate3d(calc(-50% + var(--cfa-gap)), var(--cfa-side-shift), 0) scale(var(--cfa-side-scale)) rotate(3.5deg);
+}
+
+/* Pulsação: sobe e volta suavemente com brilho verde, sem desalinhar as posições */
+@keyframes cfaPhonePulse {
+  0%,
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+
+  50% {
+    translate: 0 -9px;
+    scale: 1.022;
+  }
+}
+
+@keyframes cfaFrameGlow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+      0 0 0 2px #05060a,
+      0 26px 50px -18px rgba(0, 0, 0, 0.75),
+      0 0 0 0 rgba(16, 185, 129, 0);
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+      0 0 0 2px #05060a,
+      0 32px 60px -18px rgba(0, 0, 0, 0.8),
+      0 0 44px -4px rgba(16, 185, 129, 0.38);
+  }
+}
+
+/* Moldura do iPhone */
+.sales-page .cfa-frame {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--cfa-pw) * 0.158);
+  padding: calc(var(--cfa-pw) * 0.03);
+  background: linear-gradient(
+    135deg,
+    #4a4d54 0%,
+    #17181c 18%,
+    #2b2d33 42%,
+    #0d0e11 62%,
+    #34373d 86%,
+    #1a1b1f 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 0 0 2px #05060a,
+    0 26px 50px -18px rgba(0, 0, 0, 0.75);
+  animation: cfaFrameGlow 4.6s ease-in-out infinite;
+  animation-delay: inherit;
+  transition: box-shadow 250ms ease;
+}
+
+.sales-page .cfa-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 calc(var(--cfa-pw) * 0.006) rgba(0, 0, 0, 0.92);
+  pointer-events: none;
+}
+
+.sales-page .cfa-btn {
+  position: absolute;
+  width: calc(var(--cfa-pw) * 0.018);
+  border-radius: 2px;
+  background: linear-gradient(90deg, #0b0c0f, #3c3f45 60%, #1d1f23);
+}
+
+.sales-page .cfa-btn-action {
+  left: calc(var(--cfa-pw) * -0.012);
+  top: 17%;
+  height: 4.5%;
+}
+
+.sales-page .cfa-btn-volup {
+  left: calc(var(--cfa-pw) * -0.012);
+  top: 24.5%;
+  height: 7.5%;
+}
+
+.sales-page .cfa-btn-voldown {
+  left: calc(var(--cfa-pw) * -0.012);
+  top: 34%;
+  height: 7.5%;
+}
+
+.sales-page .cfa-btn-power {
+  right: calc(var(--cfa-pw) * -0.012);
+  top: 27%;
+  height: 12%;
+  background: linear-gradient(270deg, #0b0c0f, #3c3f45 60%, #1d1f23);
+}
+
+.sales-page .cfa-screen {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--cfa-pw) * 0.128);
+  overflow: hidden;
+  background: #05070d;
+  transform: translateZ(0);
+}
+
+.sales-theme-light .cfa-screen {
+  background: #f5f7fa;
+}
+
+.sales-page .cfa-shot {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+.sales-page .cfa-shot-light {
+  display: none;
+}
+
+.sales-theme-light .cfa-shot-dark {
+  display: none;
+}
+
+.sales-theme-light .cfa-shot-light {
+  display: block;
+}
+
+/* Suaviza a transição entre a área da barra de status e o conteúdo rolado */
+.sales-page .cfa-screen > .cfa-shot.cfa-shot-scrolled {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, transparent 5.7%, #000 11.5%);
+  mask-image: linear-gradient(180deg, transparent 0, transparent 5.7%, #000 11.5%);
+}
+
+/* Barra de status do iPhone */
+.sales-page .cfa-statusbar {
+  position: absolute;
+  top: calc(var(--cfa-pw) * 0.052);
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 calc(var(--cfa-pw) * 0.058) 0 calc(var(--cfa-pw) * 0.13);
+  color: #ffffff;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Plus Jakarta Sans', sans-serif;
+  font-size: calc(var(--cfa-pw) * 0.045);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  pointer-events: none;
+}
+
+.sales-theme-light .cfa-statusbar {
+  color: #05070d;
+}
+
+.sales-page .cfa-status-time {
+  min-width: 3.2em;
+  text-align: center;
+}
+
+.sales-page .cfa-status-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--cfa-pw) * 0.016);
+}
+
+.sales-page .cfa-status-icons svg {
+  height: calc(var(--cfa-pw) * 0.036);
+  width: auto;
+  display: block;
+}
+
+.sales-page .cfa-status-icons .cfa-icon-battery {
+  height: calc(var(--cfa-pw) * 0.042);
+}
+
+/* Dynamic Island e indicador de início */
+.sales-page .cfa-island {
+  position: absolute;
+  top: calc(var(--cfa-pw) * 0.036);
+  left: 50%;
+  z-index: 4;
+  width: calc(var(--cfa-pw) * 0.305);
+  height: calc(var(--cfa-pw) * 0.084);
+  border-radius: 999px;
+  background: #000;
+  transform: translateX(-50%);
+  box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.05) inset;
+  pointer-events: none;
+}
+
+.sales-page .cfa-home-indicator {
+  position: absolute;
+  bottom: calc(var(--cfa-pw) * 0.022);
+  left: 50%;
+  z-index: 4;
+  width: 34%;
+  height: calc(var(--cfa-pw) * 0.013);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.sales-theme-light .cfa-home-indicator {
+  background: rgba(5, 7, 13, 0.65);
+}
+
+/* Telefones atrás ficam levemente escurecidos */
+.sales-page .cfa-phone:not(.position-center) .cfa-screen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgba(3, 5, 9, 0.22);
+  pointer-events: none;
+}
+
+.sales-page .cfa-phone.position-center .cfa-screen::after {
+  content: none;
+}
+
+.sales-page .cfa-phone:focus-visible .cfa-frame {
+  outline: 3px solid #34d399;
+  outline-offset: 5px;
+}
+
+@media (max-width: 359px) {
+  .sales-page .cfa-stage {
+    --cfa-pw: 138px;
+    --cfa-gap: 44%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sales-page .cfa-phone,
+  .sales-page .cfa-frame {
+    animation: none !important;
+  }
+
+  .sales-page .cfa-phone {
+    transition: none !important;
+  }
+}
