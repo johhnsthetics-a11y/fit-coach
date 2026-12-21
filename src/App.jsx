@@ -11262,7 +11262,7 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
       dropSet: { sets: '3', reps: '10 + drop', load: 'Reduzir 20% na última série', rest: '75s' },
       falhaUltima: { sets: '3', reps: '10-12', load: 'Falha técnica apenas na última série', rest: '90s' },
     }
-    const changes = presets[preset] || {}
+    const changes = preset === 'none' ? (presets[preset] || {}) : { ...(presets[preset] || {}), seriesBlocks: [] }
     setDraft((current) => ({
       ...current,
       days: current.days.map((day, index) => index === dayIndex
@@ -12714,6 +12714,70 @@ function MobileWorkoutDayScreen({ day, dayIndex, expandedExerciseKey, setExpande
   )
 }
 
+function getExerciseSeriesBlocks(exercise) {
+  const blocks = Array.isArray(exercise?.seriesBlocks) ? exercise.seriesBlocks : []
+  return blocks
+    .filter((block) => block && typeof block === 'object')
+    .map((block, index) => ({
+      id: String(block.id || `sb-${index}`),
+      sets: String(block.sets ?? ''),
+      reps: String(block.reps ?? ''),
+      kind: block.kind === 'warmup' ? 'warmup' : 'work',
+      rest: String(block.rest ?? ''),
+    }))
+}
+function getExerciseSeriesBlocksBySet(exercise) {
+  const blocks = getExerciseSeriesBlocks(exercise)
+  const perSet = []
+  blocks.forEach((block) => {
+    const count = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
+    for (let index = 0; index < count; index += 1) perSet.push(block)
+  })
+  return perSet
+}
+function getWorkoutSetSeriesBlock(exercise, setNumber) {
+  const perSet = getExerciseSeriesBlocksBySet(exercise)
+  if (!perSet.length) return null
+  const index = Math.max(0, (Number.parseInt(setNumber, 10) || 1) - 1)
+  return perSet[Math.min(index, perSet.length - 1)] || null
+}
+function getWorkoutSetRestSeconds(exercise, setNumber) {
+  const block = getWorkoutSetSeriesBlock(exercise, setNumber)
+  const value = String(block?.rest || '').trim() || String(exercise?.rest || '').trim()
+  return Math.max(0, Number.parseInt(value, 10) || 0)
+}
+function getWorkoutSetSeriesLabel(exercise, setNumber) {
+  const block = getWorkoutSetSeriesBlock(exercise, setNumber)
+  return block?.kind === 'warmup' ? 'Aquecimento' : ''
+}
+function deriveSeriesFromBlocks(blocks = []) {
+  const valid = blocks.filter((block) => (Number.parseInt(String(block?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0) > 0)
+  const totalSets = valid.reduce((total, block) => total + (Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0), 0)
+  const repsList = []
+  valid.forEach((block) => {
+    const count = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
+    const reps = String(block.reps ?? '').trim()
+    for (let index = 0; index < count; index += 1) repsList.push(reps)
+  })
+  const distinct = Array.from(new Set(repsList.filter(Boolean)))
+  return {
+    sets: String(Math.max(totalSets, 1)),
+    reps: !distinct.length ? '' : distinct.length === 1 ? distinct[0] : repsList.join('/'),
+  }
+}
+function formatSeriesBlocksSummary(exercise) {
+  const blocks = getExerciseSeriesBlocks(exercise)
+  if (!blocks.length) return ''
+  return blocks
+    .map((block) => `${block.sets || '?'}×${block.reps || '?'}${block.kind === 'warmup' ? ' aq.' : ''}`)
+    .join(' + ')
+}
+function formatStrengthPrescription(exercise, emptyReps = 'livre') {
+  const summary = formatSeriesBlocksSummary(exercise)
+  if (summary) return summary
+  return `${exercise?.sets || '—'} × ${exercise?.reps || emptyReps}`
+}
+// coach-fit-pro-series-blocks-build72-20261221
 function MobileWorkoutEditableDay({
   day,
   dayIndex,
@@ -12779,16 +12843,90 @@ function MobileWorkoutEditableDay({
               <span className="workout-exercise-order" aria-hidden="true">{String(exerciseIndex + 1).padStart(2, '0')}</span>
               <span>
                 <strong>{exercise.name || 'Novo exercício'}</strong>
-                <small>{isCardioExercise(exercise) ? formatCardioPrescription(exercise) : `${exercise.sets || '-'} × ${exercise.reps || '-'} · ${exercise.rest || 'descanso livre'}`}</small>
+                <small>{isCardioExercise(exercise) ? formatCardioPrescription(exercise) : `${formatStrengthPrescription(exercise, '-')} · ${exercise.rest || 'descanso livre'}`}</small>
                 {exercise.muscleGroup || exercise.group ? <em>{exercise.muscleGroup || exercise.group}</em> : null}
               </span>
               <NavIcon name={expandedExerciseKey === `${dayIndex}-${exerciseIndex}` ? 'chevronDown' : 'chevronRight'} className="h-4 w-4" />
             </button>
-            {!isCardioExercise(exercise) ? <div className="workout-exercise-core">
-              <label>Séries<input inputMode="numeric" value={exercise.sets || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
-              <label>Repetições<input value={exercise.reps || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
-              <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
-            </div> : null}
+            {!isCardioExercise(exercise) ? (() => {
+              const seriesBlocks = getExerciseSeriesBlocks(exercise)
+              const blockDerived = deriveSeriesFromBlocks(seriesBlocks)
+              const saveBlocks = (nextBlocks) => {
+                const cleanBlocks = nextBlocks.map((block, index) => ({
+                  id: String(block.id || `sb-${Date.now()}-${index}`),
+                  sets: String(block.sets ?? '').replace(/[^\d]/g, ''),
+                  reps: String(block.reps ?? ''),
+                  kind: block.kind === 'warmup' ? 'warmup' : 'work',
+                  rest: String(block.rest ?? '').replace(/[^\d]/g, ''),
+                }))
+                const derived = deriveSeriesFromBlocks(cleanBlocks)
+                updateDraftExercise(dayIndex, exerciseIndex, 'sets', derived.sets)
+                updateDraftExercise(dayIndex, exerciseIndex, 'reps', derived.reps)
+                updateDraftExercise(dayIndex, exerciseIndex, 'seriesBlocks', cleanBlocks)
+              }
+              const startBlocks = () => {
+                if (seriesBlocks.length) {
+                  const lastBlock = seriesBlocks[seriesBlocks.length - 1]
+                  saveBlocks([...seriesBlocks, { id: `sb-${Date.now()}-${seriesBlocks.length}`, sets: '1', reps: lastBlock?.reps || '', kind: 'work', rest: lastBlock?.rest || '' }])
+                  return
+                }
+                const currentSets = String(exercise.sets || '3').trim() || '3'
+                const currentReps = String(exercise.reps || '').trim()
+                const stamp = Date.now()
+                saveBlocks([
+                  { id: `sb-${stamp}-0`, sets: currentSets, reps: currentReps, kind: 'work', rest: '' },
+                  { id: `sb-${stamp}-1`, sets: '1', reps: currentReps, kind: 'work', rest: '' },
+                ])
+              }
+              const updateBlock = (blockIndex, field, value) => {
+                saveBlocks(seriesBlocks.map((block, index) => (index === blockIndex ? { ...block, [field]: value } : block)))
+              }
+              const removeBlock = (blockIndex) => {
+                const nextBlocks = seriesBlocks.filter((_, index) => index !== blockIndex)
+                if (!nextBlocks.length) {
+                  updateDraftExercise(dayIndex, exerciseIndex, 'seriesBlocks', [])
+                  return
+                }
+                saveBlocks(nextBlocks)
+              }
+              return (
+            <div className={`workout-exercise-core${seriesBlocks.length ? ' has-series-blocks' : ''}`}>
+              {seriesBlocks.length ? (
+                <div className="workout-series-blocks" role="group" aria-label="Séries prescritas">
+                  {seriesBlocks.map((block, blockIndex) => (() => {
+                    const firstSet = seriesBlocks.slice(0, blockIndex).reduce((total, item) => total + (Number.parseInt(String(item.sets).replace(/[^\d]/g, ''), 10) || 0), 0) + 1
+                    const blockCount = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
+                    const blockLabel = blockCount > 1 ? `Séries ${firstSet}–${firstSet + blockCount - 1}` : `Série ${firstSet}`
+                    return (
+                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : ''}`}>
+                      <div className="workout-series-block-head">
+                        <span>{blockLabel}</span>
+                        <button type="button" className="workout-series-block-kind" aria-pressed={block.kind === 'warmup'} onClick={() => updateBlock(blockIndex, 'kind', block.kind === 'warmup' ? 'work' : 'warmup')}>{block.kind === 'warmup' ? 'Aquecimento' : 'Trabalho'}</button>
+                        <button type="button" className="workout-series-block-remove" aria-label={`Remover ${blockLabel.toLowerCase()}`} onClick={() => removeBlock(blockIndex)}><span aria-hidden="true">×</span></button>
+                      </div>
+                      <label>Séries<input inputMode="numeric" value={block.sets} onChange={(event) => updateBlock(blockIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
+                      <label>Repetições<input value={block.reps} onChange={(event) => updateBlock(blockIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
+                      <label className="workout-series-block-rest">Descanso (s)<input inputMode="numeric" value={block.rest} onChange={(event) => updateBlock(blockIndex, 'rest', event.target.value)} placeholder={exercise.rest ? `${exercise.rest} (padrão)` : 'Padrão'} /></label>
+                    </div>
+                    )
+                  })())}
+                  <div className="workout-series-blocks-footer">
+                    <span>{formatSeriesBlocksSummary(exercise)} · {blockDerived.sets} {blockDerived.sets === '1' ? 'série' : 'séries'}</span>
+                    <button type="button" className="workout-series-block-add" onClick={startBlocks}><b aria-hidden="true">+</b> Adicionar série</button>
+                  </div>
+                  <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
+                </div>
+              ) : (
+                <>
+                  <label>Séries<input inputMode="numeric" value={exercise.sets || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
+                  <label>Repetições<input value={exercise.reps || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
+                  <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
+                  <button type="button" className="workout-series-block-add is-core" aria-label="Adicionar séries diferentes" onClick={startBlocks}><b aria-hidden="true">+</b> Adicionar série</button>
+                </>
+              )}
+            </div>
+              )
+            })() : null}
             {expandedExerciseKey === `${dayIndex}-${exerciseIndex}` ? (
               <div className="mobile-workout-exercise-fields">
                 <ExerciseMedia exercise={exercise} compact />
@@ -16411,7 +16549,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }))
     if (nextCompleted) {
       const nextPendingAfterCompletion = currentSets.find((item) => item.key !== setItem.key && !item.completed)
-      const prescribedRestSeconds = Math.max(0, Number.parseInt(exercise?.rest, 10) || 0)
+      const prescribedRestSeconds = getWorkoutSetRestSeconds(exercise, nextPendingAfterCompletion?.number || setItem.number)
       setExerciseCompleteDismissedKey('')
       setSeriesFeedback({ exerciseKey: currentCardioKey, number: setItem.number, nextNumber: nextPendingAfterCompletion?.number || null })
       if (nextPendingAfterCompletion && prescribedRestSeconds > 0) {
@@ -16796,7 +16934,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
 
   const previewRestStage = preview && previewModeStage === 'rest'
   const displayedRestSeconds = previewRestStage && restRemaining === 0 && !previewRestStartedRef.current ? 48 : restRemaining
-  const restTotalSeconds = Math.max(1, Number.parseInt(exercise?.rest, 10) || 75)
+  const restTotalSeconds = Math.max(1, getWorkoutSetRestSeconds(exercise, nextPendingSet?.number || 1) || 75)
   const restNotificationAllowed = Boolean(restNativeCapabilities?.notificationAllowed)
   const restNotificationStatus = restNativeCapabilities?.notificationAuthorizationStatus || 'unknown'
   const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && !restNotificationAllowed
@@ -16841,7 +16979,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <button type="button" onClick={() => adjustRestTimer(15)}>+15 s</button>
         </div>
         <div className="student-workout-figma-next-set">
-          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}</p>
+          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1) ? <em className="workout-set-warmup-badge">AQUECIMENTO</em> : null}</p>
           <strong>{exercise?.name || 'Próximo exercício'}</strong>
           <span>{nextPendingSet?.targetReps || exercise?.reps ? `Meta prescrita: ${nextPendingSet?.targetReps || exercise?.reps} reps` : 'Sem meta de reps'}{previousSetRecords.get(nextPendingSet?.number)?.load ? ` • Última carga: ${previousSetRecords.get(nextPendingSet?.number)?.load} kg` : ''}</span>
         </div>
@@ -17003,7 +17141,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   <h4>{currentExercise.name}</h4>
                   <small>{currentExercise.equipment || profile.primaryLabel || 'Treino personalizado'}</small>
                 </div>
-                <div className="student-workout-figma-sequence-target"><strong>{isCardioExercise(currentExercise) ? 'Cardio' : `${currentExercise.sets || '—'} × ${currentExercise.reps || 'livre'}`}</strong><small>{isCardioExercise(currentExercise) ? formatCardioPrescription(currentExercise) : `${currentExercise.rest || 'Livre'} descanso`}</small></div>
+                <div className="student-workout-figma-sequence-target"><strong>{isCardioExercise(currentExercise) ? 'Cardio' : formatStrengthPrescription(currentExercise)}</strong><small>{isCardioExercise(currentExercise) ? formatCardioPrescription(currentExercise) : `${currentExercise.rest || 'Livre'} descanso`}</small></div>
               </article>
             )
           })}
@@ -17049,12 +17187,12 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         <div className="student-workout-figma-complete-chip"><NavIcon name="check" className="h-4 w-4" /><span>Exercício concluído</span></div>
         <div className="student-workout-figma-exercise-complete-title"><h3>{exercise?.name}, feito.</h3><p>{exerciseCompleteDescription}</p></div>
         <section className="student-workout-figma-record-card" aria-label="Registros do exercício">
-          <header><strong>Seus registros</strong><span>Meta: {exercise?.reps || '—'} reps/série</span></header>
+          <header><strong>Seus registros</strong><span>Meta: {formatSeriesBlocksSummary(exercise) || `${exercise?.reps || '—'} reps/série`}</span></header>
           {!visibleSets.length ? <p className="student-workout-figma-empty-records">{preview ? 'Conclua uma série nesta prévia para exibir seus registros reais.' : 'Ainda não há séries registradas.'}</p> : null}
           {visibleSets.map((setItem) => (
             <div key={setItem.key} className="student-workout-figma-set-record">
               <span className="student-workout-figma-record-check"><NavIcon name="check" className="h-3 w-3" /></span>
-              <strong>Série {setItem.number}</strong>
+              <strong>Série {setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
               {expandedSetKey === setItem.key ? (
                 <div className="student-workout-figma-record-edit">
                   <label>Carga<input inputMode="decimal" value={setRecordDraft?.load ?? setItem.load} onChange={(event) => setSetRecordDraft({ ...setRecordDraft, load: event.target.value })} placeholder="kg" /></label>
@@ -17068,7 +17206,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <small>{preview ? 'Prévia: estes registros não serão salvos.' : 'Toque no lápis para revisar um registro.'}</small>
         </section>
         {isLastExercise ? <details className="student-workout-figma-session-notes"><summary>Adicionar observação do treino</summary><label>Como foi o esforço?<select value={effort} onChange={(event) => setEffort(event.target.value)}>{['Leve', 'Moderado', 'Forte', 'Muito forte'].map((option) => <option key={option}>{option}</option>)}</select></label><label>Observação para o treinador<textarea value={sessionNotes} onChange={(event) => setSessionNotes(event.target.value)} rows={2} placeholder="Dor, dificuldade ou evolução percebida (opcional)" /></label></details> : null}
-        {nextExercise ? <article className="student-workout-figma-next-exercise"><p>PRÓXIMO • EXERCÍCIO {safeExerciseIndex + 2} DE {exercises.length}</p><strong>{nextExercise.name}</strong><span>{nextExercise.equipment || getExerciseMuscleProfile(nextExercise).primaryLabel}</span><small>{nextExercise.sets || '—'} séries × {nextExercise.reps || '—'} reps • descanso de {nextExercise.rest || 'livre'}</small></article> : null}
+        {nextExercise ? <article className="student-workout-figma-next-exercise"><p>PRÓXIMO • EXERCÍCIO {safeExerciseIndex + 2} DE {exercises.length}</p><strong>{nextExercise.name}</strong><span>{nextExercise.equipment || getExerciseMuscleProfile(nextExercise).primaryLabel}</span><small>{formatSeriesBlocksSummary(nextExercise) || `${nextExercise.sets || '—'} séries × ${nextExercise.reps || '—'} reps`} • descanso de {nextExercise.rest || 'livre'}</small></article> : null}
         {error ? <p className="mobile-workout-student-error-v2" role="alert">{error}</p> : null}
         <div className="student-workout-figma-bottom-actions">
           <button type="button" className="student-workout-figma-primary" disabled={saving || (setRecordDraft?.key === expandedSetKey)} onClick={() => {
@@ -17111,7 +17249,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
               <div>
                 <p>{getExerciseMuscleProfile(exercise).primaryLabel || exercise.muscleGroup || 'Exercício atual'}</p>
                 <h4>{exercise.name}</h4>
-                <span>{[exercise.equipment, currentExerciseIsCardio ? formatCardioPrescription(exercise) : `${exercise.sets || '—'} séries de ${exercise.reps || '—'} reps · Descanso ${exercise.rest || 'livre'}`].filter(Boolean).join(' • ')}</span>
+                <span>{[exercise.equipment, currentExerciseIsCardio ? formatCardioPrescription(exercise) : `${formatSeriesBlocksSummary(exercise) || `${exercise.sets || '—'} séries de ${exercise.reps || '—'} reps`} · Descanso ${exercise.rest || 'livre'}`].filter(Boolean).join(' • ')}</span>
               </div>
             </div>
             <div className="student-workout-figma-media"><ExerciseMedia exercise={exercise} compact label="Assistir vídeo do exercício" /></div>
@@ -17166,7 +17304,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
             </>
           ) : (
             <>
-              <p className="student-workout-figma-prescription-line">{exercise.equipment || 'Treino de força'} • {exercise.sets || '—'} séries · {exercise.reps ? `${exercise.reps} reps prescritas` : 'repetições livres'} • Descanso {exercise.rest || 'livre'}</p>
+              <p className="student-workout-figma-prescription-line">{exercise.equipment || 'Treino de força'} • {formatSeriesBlocksSummary(exercise) || `${exercise.sets || '—'} séries · ${exercise.reps ? `${exercise.reps} reps prescritas` : 'repetições livres'}`} • Descanso {exercise.rest || 'livre'}</p>
               <div className="mobile-workout-student-series-v2">
                 <div className="mobile-workout-student-series-head-v2">
                   <strong>Série {nextPendingSet?.number || exerciseSetCount} de {exerciseSetCount}</strong>
@@ -17192,7 +17330,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   return (
                     <div key={setItem.key} className={`mobile-workout-set-card-v11 mobile-workout-set-card-v29 ${setItem.completed ? 'is-complete' : 'is-pending'} ${isCurrent ? 'is-current' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}`} aria-current={isCurrent ? 'step' : undefined}>
                       <div className="mobile-workout-set-label-v4">
-                        <strong>{'Série ' + setItem.number}</strong>
+                        <strong>{'Série ' + setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
                         <span className={'mobile-workout-set-state-v29 ' + (setItem.completed ? 'is-complete' : isCurrent ? 'is-current' : 'is-pending')}>{setItem.completed ? 'Concluída' : isCurrent ? 'Série atual' : 'Pendente'}</span>
                         <small id={'workout-set-target-' + setItem.key}>{setItem.targetReps ? 'Meta prescrita: ' + setItem.targetReps + ' reps' : 'Sem meta prescrita'}</small>
                         {previous ? <em>{'Último registro: ' + (previous.load || '0') + ' kg × ' + (previous.reps || '-') + ' reps'}</em> : null}
