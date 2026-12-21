@@ -51,6 +51,12 @@ test('carteira profissional nao renderiza vazia antes da hidratacao remota', () 
   assert.match(appSource, /if \(professionalWorkspaceLoading && data\.session\?\.access_token && data\.session\?\.user\?\.accountType !== 'student'\) return <AppLoading \/>/)
 })
 
+test('recarregar preserva a area profissional ate concluir a verificacao de acesso', () => {
+  assert.match(appSource, /if \(sessionRestoring \|\| professionalWorkspaceLoading\) return\s+if \(shouldLockCoachTools && professionalCollaboration\.loading\) return/)
+  assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive \|\| masterAdmin\) return undefined/)
+  assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive\) return undefined/)
+})
+
 test('cabecalho de vendas respeita safe area e mantem Entrar visivel no mobile', () => {
   assert.match(appSource, /sales-header-login-button/)
   assert.match(cssSource, /\.sales-page \.sales-header\s*\{[^}]*padding-top:\s*env\(safe-area-inset-top/s)

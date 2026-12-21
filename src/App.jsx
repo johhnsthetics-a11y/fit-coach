@@ -2647,6 +2647,7 @@ function AppContent() {
   }, [data.user, masterAdmin, activeView])
 
   useEffect(() => {
+    if (sessionRestoring || professionalWorkspaceLoading) return
     if (shouldLockCoachTools && professionalCollaboration.loading) return
     if (professionalAffiliate && activeView === 'assinatura') {
       setActiveView('visao')
@@ -2659,7 +2660,7 @@ function AppContent() {
     if (shouldLockCoachTools && isProfessionalViewLocked(activeView)) {
       setActiveView(canOpenProfessionalView('equipe') ? 'equipe' : 'assinatura')
     }
-  }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, shouldLockCoachTools])
+  }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, professionalWorkspaceLoading, sessionRestoring, shouldLockCoachTools])
 
   useEffect(() => {
     if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && activeView !== 'admin-master') {
@@ -2864,7 +2865,7 @@ function AppContent() {
   }, [nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
 
   useEffect(() => {
-    if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined
+    if (!supabaseEnabled || sessionRestoring || professionalWorkspaceLoading || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined
 
     let active = true
     let pending = false
@@ -2914,10 +2915,10 @@ function AppContent() {
       window.removeEventListener('focus', refreshProfessionalAffiliateAccess)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, masterAdmin])
+  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, masterAdmin, professionalWorkspaceLoading, sessionRestoring])
 
   useEffect(() => {
-    if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
+    if (!supabaseEnabled || sessionRestoring || professionalWorkspaceLoading || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
 
     async function checkSubscriptionOnReturn() {
       if (document.visibilityState === 'hidden') return
@@ -2937,7 +2938,7 @@ function AppContent() {
       window.removeEventListener('focus', checkSubscriptionOnReturn)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, syncCoachWorkspace])
+  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, professionalWorkspaceLoading, sessionRestoring, syncCoachWorkspace])
 
   useEffect(() => {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
