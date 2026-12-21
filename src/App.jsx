@@ -6223,7 +6223,18 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
     page.classList.add('sales-motion-ready')
     const revealItems = [...page.querySelectorAll('[data-reveal]')]
+    function sweepRemountedReveals() {
+      page.querySelectorAll('[data-reveal]:not(.is-visible)').forEach((node) => {
+        const rect = node.getBoundingClientRect()
+        if (rect.bottom < 0 || rect.top > window.innerHeight * 0.96) return
+        node.classList.add('is-visible')
+        if (node.classList.contains('sales-hero-benefit-line') && !node.classList.contains('is-played')) playBenefitLine(node)
+      })
+    }
+    const revealMutations = new MutationObserver(() => window.requestAnimationFrame(sweepRemountedReveals))
+    revealMutations.observe(page, { childList: true, subtree: true })
     const benefitLine = page.querySelector('.sales-hero-benefit-line')
+    let benefitFallback = null
     const interactiveItems = [...page.querySelectorAll('.sales-feature-card, .sales-interactive, .sales-faq')]
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -6234,16 +6245,42 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
       })
     }, { threshold: 0.14, rootMargin: '0px 0px -8% 0px' })
 
+    function playBenefitLine(node = benefitLine) {
+      const spans = [...node.querySelectorAll(':scope > span')]
+      const mobile = window.matchMedia('(max-width: 767px)').matches
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      spans.forEach((span) => span.getAnimations().forEach((anim) => anim.cancel()))
+      node.classList.add('is-visible', 'is-played')
+      if (reduce) return
+      spans.forEach((span, index) => {
+        const frames = mobile
+          ? [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }]
+          : [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }]
+        span.animate(frames, {
+          duration: mobile ? 500 : 780 + index * 120,
+          delay: index * (mobile ? 260 : 650),
+          easing: mobile ? 'ease-out' : 'steps(18, end)',
+          fill: 'both',
+        })
+      })
+    }
     const benefitObserver = benefitLine ? new IntersectionObserver((entries) => {
-      if (!entries[0]?.isIntersecting) return
-      benefitLine.classList.add('is-visible')
-      benefitObserver.disconnect()
-    }, { threshold: 0.1, rootMargin: window.matchMedia('(min-width: 1024px)').matches ? '0px 0px -8% 0px' : '0px 0px -35% 0px' }) : null
-
-    revealItems.forEach((item) => {
-      if (item !== benefitLine) observer.observe(item)
-    })
-    if (benefitLine) benefitObserver.observe(benefitLine)
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) {
+          benefitLine.classList.remove('is-visible', 'is-played')
+          return
+        }
+        if (benefitLine.classList.contains('is-played')) return
+        benefitLine.classList.add('is-visible')
+        window.setTimeout(playBenefitLine, 120)
+      })
+    }, { threshold: 0.35, rootMargin: '0px 0px -4% 0px' }) : null
+    if (benefitLine) {
+      benefitObserver.observe(benefitLine)
+      benefitFallback = window.setTimeout(() => {
+        if (!benefitLine.classList.contains('is-played')) playBenefitLine()
+      }, 1200)
+    }
 
     function moveSurface(event) {
       if (window.matchMedia('(pointer: coarse)').matches) return
@@ -6296,6 +6333,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     return () => {
       observer.disconnect()
       benefitObserver?.disconnect()
+      revealMutations.disconnect()
+      if (benefitFallback) window.clearTimeout(benefitFallback)
       interactiveItems.forEach((item) => {
         item.removeEventListener('pointermove', moveSurface)
         item.removeEventListener('pointerleave', resetSurface)
