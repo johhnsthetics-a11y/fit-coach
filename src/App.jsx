@@ -31,6 +31,9 @@ import {
   validateQuestionnaireDraft,
 } from './questionnaireModel'
 import fitCoachLogo from './fit-coach-logo.png'
+// coach-fit-pro-header-app-logo-build74-20261221
+import appLogoDark from './app-logo-dark.png'
+import appLogoLight from './app-logo-light.png'
 import {
   buildNutritionPlanNotesWithMetadata,
   canPatientDownloadNutritionPdf,
@@ -10580,7 +10583,24 @@ function useModalFocusTrap(isOpen, onClose) {
   return dialogRef
 }
 
+// coach-fit-pro-treinos-mobile-build73-20261221
 function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutritionPlans = [], workoutLogs = [], progressionDecisions = [], studentWorkouts = [], exerciseLibraryItems = [], exerciseLibrarySync = null, onSaveWorkout, onSaveNutritionPlan, onArchiveWorkout, onApproveProgression, onIgnoreProgression, onUndoProgression, onSaveStudent, uiTheme = DEFAULT_UI_THEME }) {
+  const workoutTabsNavRef = useRef(null)
+  const [workoutTabsScrollHint, setWorkoutTabsScrollHint] = useState('right')
+  const updateWorkoutTabsScrollHint = (event) => {
+    const target = event?.currentTarget
+    const el = target && typeof target.scrollWidth === 'number' ? target : workoutTabsNavRef.current
+    if (!el) return
+    const max = el.scrollWidth - el.clientWidth
+    const next = max <= 6 ? 'none' : el.scrollLeft >= max - 6 ? 'none' : 'right'
+    setWorkoutTabsScrollHint((current) => (current === next ? current : next))
+  }
+  useEffect(() => {
+    updateWorkoutTabsScrollHint()
+    const handleResize = () => updateWorkoutTabsScrollHint()
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
   const baseExerciseLibrary = useMemo(() => getExerciseLibrary(exerciseLibraryItems), [exerciseLibraryItems])
   const [customExerciseLibrary, setCustomExerciseLibrary] = useState(() => {
     try {
@@ -11680,6 +11700,42 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
     [evolutionStudentId, progressionDecisions],
   )
 
+  // coach-fit-pro-treinos-mobile-build75-20261221
+  const renderTrainerAreaTabs = (withScrollRef) => (
+    <nav
+      ref={withScrollRef ? (node) => { workoutTabsNavRef.current = node; if (node) window.requestAnimationFrame(() => updateWorkoutTabsScrollHint()) } : undefined}
+      onScroll={withScrollRef ? updateWorkoutTabsScrollHint : undefined}
+      className="trainer-workout-area-nav mobile-workout-tabs"
+      role="tablist"
+      aria-label="Áreas de treinos"
+    >
+      {[
+        ['plans', 'Planos', 'Ativos', 'layers'],
+        ['drafts', 'Rascunhos', 'Continuar', 'edit'],
+        ['exercises', 'Exercícios', 'Biblioteca', 'dumbbell'],
+        ['students', 'Alunos', 'Carteira', 'users'],
+        ['evolution', 'Evolução', 'Histórico', 'activity'],
+      ].map(([id, label, hint, icon]) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={tab === id}
+          aria-controls={`trainer-workout-panel-${id}`}
+          onClick={() => changeManagerTab(id)}
+          className={tab === id ? 'is-active' : ''}
+        >
+          {/* coach-fit-pro-treinos-cards-build76-20261221 */}
+          <span className="trainer-area-card-ic" aria-hidden="true"><NavIcon name={icon} /></span>
+          <span className="trainer-area-card-copy">
+            <strong>{label}</strong>
+            <small>{hint}</small>
+          </span>
+        </button>
+      ))}
+    </nav>
+  )
+
   return (
     <section className="mobile-workout-manager">
       {!showCreator ? (
@@ -11694,30 +11750,14 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
               <NavIcon name="plus" className="h-4 w-4" />
               Criar treino
             </button>
+            <div className="trainer-workout-tabs-wrap trainer-workout-tabs-inline" data-scroll-hint="none">
+              {renderTrainerAreaTabs(false)}
+            </div>
           </header>
 
-          <nav className="trainer-workout-area-nav mobile-workout-tabs" role="tablist" aria-label="Áreas de treinos">
-            {[
-              ['plans', 'Planos', 'Ativos'],
-              ['drafts', 'Rascunhos', 'Continuar'],
-              ['exercises', 'Exercícios', 'Biblioteca'],
-              ['students', 'Alunos', 'Carteira'],
-              ['evolution', 'Evolução', 'Histórico'],
-            ].map(([id, label, hint]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                aria-controls={`trainer-workout-panel-${id}`}
-                onClick={() => changeManagerTab(id)}
-                className={tab === id ? 'is-active' : ''}
-              >
-                <strong>{label}</strong>
-                <small>{hint}</small>
-              </button>
-            ))}
-          </nav>
+          <div className="trainer-workout-tabs-wrap trainer-workout-tabs-standalone" data-scroll-hint={workoutTabsScrollHint}>
+            {renderTrainerAreaTabs(true)}
+          </div>
 
           {['plans', 'drafts', 'students'].includes(tab) ? (
             <div className="trainer-workout-toolbar">
@@ -27793,25 +27833,29 @@ function ThemeToggle({ theme, onToggle, className = '' }) {
 }
 
 function BrandLockup({ subtitle = '', large = false, compact = false }) {
-  const logoSrc = OFFICIAL_BRAND_LOGO
   return (
     <div
-      className={`fit-brand-lockup grid aspect-[400/71] shrink-0 place-items-center ${
-        large
-          ? 'w-[min(88vw,34rem)]'
-          : compact
-            ? 'w-32 sm:w-36'
-            : 'w-48 max-w-[72vw] sm:w-56 lg:w-48 xl:w-56'
-      }`}
+      className={`fit-brand-lockup fit-brand-header-brand shrink-0 ${large ? 'is-large' : compact ? 'is-compact' : 'is-header'}`}
       title={subtitle}
     >
+      <span className="fit-brand-app-icon">
       <img
-        src={logoSrc}
+        src={appLogoDark}
         alt="Coach Fit Pro"
-        className="h-full w-full object-contain drop-shadow-[0_10px_24px_rgba(0,0,0,0.48)]"
+        className="fit-brand-app-icon__dark"
         decoding="async"
         draggable="false"
       />
+      <img
+        src={appLogoLight}
+        alt=""
+        aria-hidden="true"
+        className="fit-brand-app-icon__light"
+        decoding="async"
+        draggable="false"
+      />
+      </span>
+      {!large ? <span className="fit-brand-name">Coach Fit <b>Pro</b></span> : null}
     </div>
   )
 }
