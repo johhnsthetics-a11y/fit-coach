@@ -24,7 +24,7 @@ const productIds = new Set([
   'br.com.coachfitpro.ios.profissional.anual',
 ])
 const entitlementTable = 'professional_apple_subscription_entitlements'
-const activeCacheMs = 60_000
+const maxReconciliationIds = 20
 const rootsPromise = Promise.all([
   Deno.readFile(new URL('./AppleRootCA-G2.cer', import.meta.url)),
   Deno.readFile(new URL('./AppleRootCA-G3.cer', import.meta.url)),
@@ -55,24 +55,35 @@ Deno.serve(async (request) => {
   if (!isProfessionalRole(profile?.role)) return jsonResponse({ error: 'Esta verificação é exclusiva de contas profissionais.' }, 403)
 
   const body = await request.json().catch(() => ({}))
-  const originalTransactionId = String(body?.originalTransactionId || '').trim()
-  if (!/^[0-9]{1,32}$/.test(originalTransactionId)) {
+  const requestedId = body?.originalTransactionId
+  const originalTransactionId = typeof requestedId === 'string' ? requestedId.trim() : ''
+  if ((requestedId != null && typeof requestedId !== 'string')
+    || (originalTransactionId && !/^[0-9]{1,32}$/.test(originalTransactionId))) {
     return jsonResponse({ error: 'Transação Apple inválida.' }, 400)
   }
-  if (!issuerId || !keyId || !privateKey || !Number.isSafeInteger(appAppleId) || appAppleId <= 0) {
-    return jsonResponse({ error: 'A validação Apple do servidor ainda não foi configurada.' }, 503)
-  }
-
-  const cached = await hasFreshActiveAppleEntitlement(admin, user.id)
-  if (cached) return jsonResponse({ ok: true, active: true, cached: true })
 
   try {
-    const lookup = await lookupAppleSubscription(originalTransactionId)
-    if (!lookup) return jsonResponse({ ok: true, active: false, environment: null })
+    const originalIds = originalTransactionId
+      ? [originalTransactionId]
+      : await loadOwnedOriginalTransactionIds(admin, user.id)
+    if (originalIds.length && (!issuerId || !keyId || !privateKey || !Number.isSafeInteger(appAppleId) || appAppleId <= 0)) {
+      return jsonResponse({ error: 'A validação Apple do servidor ainda não foi configurada.' }, 503)
+    }
 
-    const verifier = await verifierFor(lookup.environment)
-    const verifiedRows = await verifyStatusRows(lookup.response, lookup.environment, verifier, user.id)
-    let active = false
+    // Validate every lookup before writing: an incomplete aggregate must not clear known access.
+    const verifiedRows: VerifiedStatusRow[] = []
+    for (const originalId of originalIds) {
+      const lookup = await lookupAppleSubscription(originalId)
+      if (!lookup) throw new Error('Apple subscription status is unknown (404).')
+      const verifier = await verifierFor(lookup.environment)
+      const rows = await verifyStatusRows(lookup.response, lookup.environment, verifier, user.id)
+      const row = rows.find((candidate) => candidate.originalTransactionId === originalId)
+      if (!row) throw new Error('No verified owned status for the requested Apple original transaction.')
+      verifiedRows.push(row)
+    }
+
+    const reconciledOriginalTransactionIds: string[] = []
+    const activeOriginalTransactionIds: string[] = []
     const verifiedAt = new Date().toISOString()
 
     for (const row of verifiedRows) {
@@ -92,21 +103,22 @@ Deno.serve(async (request) => {
           updated_at: verifiedAt,
         }, { onConflict: 'original_transaction_id' })
       if (saveError) {
-        if (/already linked to another account|vinculada a outra conta/i.test(saveError.message || '')) {
+        if (saveError.code === '42501' || /already linked to another account|vinculada a outra conta/i.test(saveError.message || '')) {
           return jsonResponse({ error: 'Esta assinatura Apple está vinculada a outra conta Coach Fit Pro.' }, 409)
         }
         console.error('Falha ao salvar entitlement Apple validado.', saveError.message)
         return jsonResponse({ error: 'Não foi possível registrar a confirmação da App Store.' }, 502)
       }
-      active ||= row.active
+      reconciledOriginalTransactionIds.push(row.originalTransactionId)
+      if (row.active) activeOriginalTransactionIds.push(row.originalTransactionId)
     }
 
     return jsonResponse({
       ok: true,
-      active,
-      cached: false,
-      environment: lookup.environment === Environment.PRODUCTION ? 'Production' : 'Sandbox',
+      active: activeOriginalTransactionIds.length > 0,
       checkedAt: verifiedAt,
+      reconciledOriginalTransactionIds,
+      activeOriginalTransactionIds,
     })
   } catch (error) {
     console.error('Falha na verificação server-side da App Store.', error instanceof Error ? error.message : 'unknown')
@@ -119,22 +131,22 @@ function isProfessionalRole(value: unknown) {
   return role.includes('nutri') || /trainer|treinador|coach|personal/.test(role)
 }
 
-async function hasFreshActiveAppleEntitlement(admin: ReturnType<typeof createClient<any>>, userId: string) {
-  const cutoff = new Date(Date.now() - activeCacheMs).toISOString()
-  const { data, error } = await admin
+async function loadOwnedOriginalTransactionIds(admin: ReturnType<typeof createClient<any>>, userId: string) {
+  const { data, count, error } = await admin
     .from(entitlementTable)
-    .select('status_code, expires_at, grace_expires_at, revoked_at')
+    .select('original_transaction_id', { count: 'exact' })
     .eq('owner_professional_id', userId)
-    .in('status_code', [1, 4])
-    .is('revoked_at', null)
-    .gt('last_verified_at', cutoff)
-  if (error || !Array.isArray(data)) return false
-  const now = Date.now()
-  return data.some((row) => {
-    const expiry = Date.parse(row.expires_at || '')
-    const graceExpiry = Date.parse(row.grace_expires_at || '')
-    return (row.status_code === 1 && Number.isFinite(expiry) && expiry > now)
-      || (row.status_code === 4 && Number.isFinite(graceExpiry) && graceExpiry > now)
+    .order('original_transaction_id')
+    .limit(maxReconciliationIds + 1)
+  if (error || !Array.isArray(data)) throw new Error('Could not load owned Apple subscriptions.')
+  // Exact count also detects truncation by a lower PostgREST row cap.
+  if (count !== data.length || data.length > maxReconciliationIds) {
+    throw new Error('Owned Apple subscriptions exceed the complete reconciliation limit.')
+  }
+  return data.map((row) => {
+    const id = row.original_transaction_id
+    if (typeof id !== 'string' || !/^[0-9]{1,32}$/.test(id)) throw new Error('Invalid stored Apple original transaction.')
+    return id
   })
 }
 
@@ -166,9 +178,22 @@ async function verifierFor(environment: Environment) {
   return new SignedDataVerifier(certificates, true, environment, bundleId, appId)
 }
 
+type VerifiedStatusRow = {
+  originalTransactionId: string
+  transactionId: string
+  productId: string
+  environment: string
+  status: number
+  expiresAt: string | null
+  graceExpiresAt: string | null
+  revokedAt: string | null
+  active: boolean
+  signedDate: number
+}
+
 async function verifyStatusRows(response: unknown, environment: Environment, verifier: SignedDataVerifier, userId: string) {
   const now = Date.now()
-  const rows = new Map<string, Record<string, unknown> & { active: boolean; signedDate: number }>()
+  const rows = new Map<string, VerifiedStatusRow>()
   const responseData = (response as { data?: unknown })?.data
   const groups = Array.isArray(responseData) ? responseData : []
 

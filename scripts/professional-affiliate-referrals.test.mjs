@@ -46,7 +46,7 @@ test('API usa somente as RPCs autenticadas do fluxo profissional', async () => {
 
   assert.match(source, /export async function createRemoteProfessionalReferral\(\{ email, professionalType \} = \{\}\)/)
   assert.match(source, /rpcRequest\('create_affiliate_professional_referral',\s*\{\s*p_referred_email: normalizedEmail,\s*p_professional_type: normalizedType/)
-  assert.match(source, /export async function claimRemoteProfessionalReferral\(token\)/)
+  assert.match(source, /export const claimRemoteProfessionalReferral = __WEB_ADMIN__\s*\?\s*async function claimRemoteProfessionalReferral\(token\)/)
   assert.match(source, /rpcRequest\('claim_affiliate_professional_referral',\s*\{ p_token: normalizedToken \}\)/)
   assert.match(source, /export async function cancelRemoteProfessionalReferral\(referralId\)/)
   assert.match(source, /rpcRequest\('cancel_affiliate_professional_referral',\s*\{ p_referral_id: referralId \}\)/)

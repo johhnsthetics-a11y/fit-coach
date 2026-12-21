@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict'
+﻿import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
@@ -33,7 +33,7 @@ test('nao tenta renovar sem refresh token e recupera sessoes legadas incompletas
   assert.equal(shouldRefreshPersistedSession(null), false)
 })
 
-test('falha temporária de renovação preserva a sessão e agenda nova tentativa', () => {
+test('falha temporÃ¡ria de renovaÃ§Ã£o preserva a sessÃ£o e agenda nova tentativa', () => {
   assert.equal(isPermanentRefreshError({ status: 503 }), false)
   assert.match(appSource, /if \(!isPermanentRefreshError\(error\)\)/)
   assert.match(appSource, /window\.setTimeout\(attemptRefresh, 30_000\)/)
@@ -55,6 +55,11 @@ test('recarregar preserva a area profissional ate concluir a verificacao de aces
   assert.match(appSource, /if \(sessionRestoring \|\| professionalWorkspaceLoading\) return\s+if \(shouldLockCoachTools && professionalCollaboration\.loading\) return/)
   assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive \|\| masterAdmin\) return undefined/)
   assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive\) return undefined/)
+
+test('cadastro novo tolera configuracao visual ausente no banco', () => {
+  assert.match(appSource, /const safeSettings = settings && typeof settings === 'object' && !Array\.isArray\(settings\) \? \{ \.\.\.settings \} : \{\}/)
+  assert.match(appSource, /const settingsVersion = Number\(safeSettings\.schemaVersion \|\| 0\)/)
+  assert.match(appSource, /appAdminSettings: remoteData\.appAdminSettings \?\? current\.appAdminSettings/)
 })
 
 test('cabecalho de vendas respeita safe area e mantem Entrar visivel no mobile', () => {

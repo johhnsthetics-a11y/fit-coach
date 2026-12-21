@@ -83,7 +83,7 @@
 .workout-editor-compact .workout-exercise-order { color: var(--trainer-workspace-muted); font-size: 12px; flex: 0 0 20px; }
 .workout-editor-compact .mobile-workout-exercise-accordion strong { font-size: 14px !important; line-height: 1.4 !important; overflow-wrap: anywhere; }
 .workout-editor-compact .mobile-workout-exercise-accordion :is(small, em) { font-size: 11px !important; line-height: 1.5; font-style: normal; color: var(--trainer-workspace-muted); }
-.workout-editor-compact .mobile-workout-exercise-editor:has(.workout-exercise-core) .mobile-workout-exercise-accordion small { display: none; }
+.workout-editor-compact .mobile-workout-exercise-editor:has(.workout-exercise-core:not(.has-series-blocks)) .mobile-workout-exercise-accordion small { display: none; }
 .workout-editor-compact .workout-exercise-core { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: end; }
 .workout-editor-compact label { min-width: 0; display: grid; gap: 6px; font-size: 12px !important; font-weight: 500 !important; text-transform: none !important; color: var(--trainer-workspace-muted) !important; }
 .workout-editor-compact :is(input:not([type=file]), textarea, select) { width: 100% !important; min-width: 0; min-height: 44px; padding: 10px !important; border: 1px solid var(--trainer-workspace-border) !important; border-radius: 6px !important; background: var(--trainer-workspace-panel) !important; color: var(--trainer-workspace-text) !important; box-shadow: none !important; font-size: 16px !important; font-weight: 500 !important; }
@@ -192,4 +192,162 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .workout-builder-focused *, .workout-focus-session * { transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* series-blocks-build72-20261221 */
+.workout-editor-compact .workout-exercise-core.has-series-blocks { grid-template-columns: minmax(0, 1fr); }
+.workout-editor-compact .workout-series-blocks { grid-column: 1/-1; display: grid; gap: 10px; }
+.workout-editor-compact .workout-series-block { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 10px; border: 1px solid var(--trainer-workspace-border); border-radius: 10px; background: var(--trainer-workspace-soft); }
+.workout-editor-compact .workout-series-block.is-warmup { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.08); }
+.workout-editor-compact .workout-series-block-head { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; }
+.workout-editor-compact .workout-series-block-head > span { font-size: 12px; font-weight: 700; color: var(--trainer-workspace-text); }
+.workout-editor-compact .workout-series-block-kind { margin-left: auto; min-height: 34px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--trainer-workspace-border); background: transparent; color: var(--trainer-workspace-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+.workout-editor-compact .workout-series-block-kind[aria-pressed="true"] { border-color: rgba(245, 158, 11, 0.6); color: #f5b74f; background: rgba(245, 158, 11, 0.14); }
+.workout-editor-compact .workout-series-block-remove { width: 34px; height: 34px; min-height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--trainer-workspace-border); background: transparent; color: var(--trainer-workspace-muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.workout-editor-compact .workout-series-blocks-footer { grid-column: 1/-1; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.workout-editor-compact .workout-series-blocks-footer > span { font-size: 12px; font-weight: 600; color: var(--trainer-workspace-muted); }
+.workout-editor-compact .workout-series-block-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px dashed var(--trainer-workspace-border); background: transparent; color: var(--trainer-workspace-text); font-size: 13px; font-weight: 600; cursor: pointer; }
+.workout-editor-compact .workout-series-block-add > b { font-size: 18px; line-height: 1; font-weight: 700; color: #22c55e; }
+.workout-editor-compact .workout-exercise-core > .workout-series-block-add.is-core { grid-column: 1/-1; }
+@media (max-width: 520px) {
+  .workout-editor-compact .workout-series-block-add { width: 100%; }
+}
+.workout-editor-compact .workout-series-block-rest { grid-column: 1/-1; }
+.workout-set-warmup-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(245, 158, 11, 0.55); background: rgba(245, 158, 11, 0.14); color: #f5b74f; font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; line-height: 1.6; vertical-align: middle; text-transform: uppercase; }
+strong > .workout-set-warmup-badge { font-size: 9px; padding: 1px 6px; }
+
+/* treinos-mobile-build73-20261221 */
+.trainer-workout-tabs-wrap { position: relative; min-width: 0; }
+.trainer-workout-tabs-wrap > .trainer-workout-area-nav { scrollbar-width: none; }
+.trainer-workout-tabs-wrap > .trainer-workout-area-nav::-webkit-scrollbar { display: none; }
+.trainer-workout-tabs-hint { display: none; }
+@container (max-width: 619px) {
+  .mobile-workout-manager { display: flex; flex-direction: column; }
+  .mobile-workout-manager > .trainer-workout-tabs-wrap { order: -1; margin-bottom: 0.95rem; }
+  .trainer-workout-tabs-wrap::after { content: ""; position: absolute; inset: 0 0 0 auto; width: 8.4rem; border-radius: 0 14px 14px 0; background: linear-gradient(90deg, rgba(11, 21, 22, 0) 0%, rgba(11, 21, 22, 0.55) 34%, rgba(11, 21, 22, 0.94) 66%, #0B1516 100%); pointer-events: none; opacity: 1; transition: opacity 180ms ease; }
+  .trainer-workout-tabs-wrap[data-scroll-hint="none"]::after { opacity: 0; }
+  .trainer-workout-tabs-hint { position: absolute; top: 50%; right: 8px; z-index: 1; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0; border: 0; border-radius: 999px; background: transparent; cursor: pointer; transform: translateY(-50%); transition: opacity 180ms ease; }
+  .trainer-workout-tabs-hint > span { display: none; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--trainer-build30-muted, #A7BDBA); }
+  .trainer-workout-tabs-hint > b { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 999px; background: var(--trainer-build30-accent, #4EE9D0); color: var(--trainer-build30-accent-ink, #0B1516); font-size: 18px; font-weight: 800; line-height: 1; padding-bottom: 2px; box-shadow: 0 4px 12px rgba(78, 233, 208, 0.28); animation: trainer-workout-tabs-nudge 1.4s ease-in-out infinite; }
+  .trainer-workout-tabs-wrap[data-scroll-hint="none"] .trainer-workout-tabs-hint { opacity: 0; pointer-events: none; }
+}
+@container (max-width: 619px) { .app-theme-light .trainer-workout-tabs-wrap::after { background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.6) 34%, rgba(255, 255, 255, 0.95) 66%, #FFFFFF 100%); } }
+@keyframes trainer-workout-tabs-nudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .trainer-workout-tabs-hint > b { animation: none; } }
+
+/* header-app-logo-build74-20261221 */
+.fit-brand-app-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; aspect-ratio: 1 / 1; }
+.fit-brand-app-icon.is-compact { width: 2.4rem; height: 2.4rem; }
+.fit-brand-app-icon.is-large { width: min(30vw, 7.5rem); height: auto; aspect-ratio: 1 / 1; }
+.fit-brand-app-icon > img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; border-radius: 24%; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38); }
+.fit-brand-app-icon > .fit-brand-app-icon__light { display: none; }
+.app-theme-light .fit-brand-app-icon > .fit-brand-app-icon__light,
+[data-theme="light"] .fit-brand-app-icon > .fit-brand-app-icon__light { display: block; }
+.app-theme-light .fit-brand-app-icon > .fit-brand-app-icon__dark,
+[data-theme="light"] .fit-brand-app-icon > .fit-brand-app-icon__dark { display: none; }
+.app-theme-light .fit-brand-app-icon > img,
+[data-theme="light"] .fit-brand-app-icon > img { box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16); }
+.fit-brand-header-brand { display: inline-flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.fit-brand-header-brand.is-compact { gap: 0.5rem; }
+.fit-brand-name { font-family: inherit; font-size: 1.08rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; color: inherit; }
+.fit-brand-name > b { font-weight: 800; color: #22c55e; }
+.fit-brand-header-brand.is-compact .fit-brand-name { font-size: 1rem; }
+.app-theme-light .fit-brand-name > b,
+[data-theme="light"] .fit-brand-name > b { color: #16a34a; }
+@media (max-width: 359px) { .fit-brand-header-brand.is-compact .fit-brand-name { display: none; } }
+
+/* treinos-mobile-build75-20261221 — áreas de Treinos dentro do cabeçalho da Central do treinador, em grade (todos os boxes visíveis) */
+.trainer-workout-tabs-inline { display: none; }
+@container (max-width: 619px) {
+  .mobile-workout-manager > .trainer-workout-tabs-wrap.trainer-workout-tabs-standalone { display: none; }
+  .trainer-workout-shell-head > .trainer-workout-tabs-inline { display: block; width: 100%; min-width: 0; margin-top: 0.35rem; }
+  .trainer-workout-tabs-inline::after { display: none; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-bottom: 0;
+    padding: 0.35rem;
+    overflow: visible;
+    border-radius: 16px;
+    scroll-snap-type: none;
+  }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button { flex: initial; grid-column: span 2; min-width: 0; min-height: 3.6rem; padding: 0.6rem 0.55rem; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button:nth-child(n + 4) { grid-column: span 3; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button strong { font-size: 0.9rem; line-height: 1.12; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button small { font-size: 0.7rem; }
+}
+
+/* treinos-mobile-build76-20261221 — cards no estilo da página inicial e fundo preto no tema dark (página de Treinos) */
+.app-theme-dark main.coach-auth-main:has(.mobile-workout-manager) .coach-mobile-page-header,
+[data-theme="dark"] main.coach-auth-main:has(.mobile-workout-manager) .coach-mobile-page-header { background: #000; border-color: rgba(255, 255, 255, 0.1); }
+.app-theme-dark .mobile-workout-manager,
+[data-theme="dark"] .mobile-workout-manager { --trainer-build30-bg: #000; --trainer-build30-panel: #080808; background: #000 !important; box-shadow: none !important; }
+.app-theme-dark .mobile-workout-manager .trainer-workout-shell-head,
+[data-theme="dark"] .mobile-workout-manager .trainer-workout-shell-head { background: #000; border-color: rgba(255, 255, 255, 0.1); }
+.app-theme-dark .mobile-workout-manager .mobile-workout-search,
+.app-theme-dark .mobile-workout-manager .trainer-workout-toolbar,
+.app-theme-dark .mobile-workout-manager .mobile-workout-filters button:not(.is-active),
+.app-theme-dark .mobile-workout-manager .mobile-workout-filters button:not([aria-pressed="true"]) { background-color: #0a0a0a; }
+[data-theme="dark"] .mobile-workout-manager .mobile-workout-search,
+[data-theme="dark"] .mobile-workout-manager .mobile-workout-filters button:not(.is-active) { background-color: #0a0a0a; }
+.app-theme-dark .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav,
+[data-theme="dark"] .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav { background: transparent; border-color: rgba(255, 255, 255, 0.08); }
+
+.mobile-workout-manager .trainer-area-card-ic { display: none; }
+.mobile-workout-manager .trainer-area-card-copy { display: grid; gap: 0.12rem; min-width: 0; }
+
+@container (max-width: 619px) {
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button,
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button:nth-child(n + 4) {
+    grid-column: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 72px;
+    padding: 0.7rem;
+    border: 1px solid rgba(0, 210, 178, 0.18);
+    border-radius: 16px;
+    background: transparent;
+    color: #fff;
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+    transition: border-color 160ms ease, background-color 160ms ease, transform 120ms ease;
+  }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button:last-child { grid-column: 1 / -1; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button:active { transform: scale(0.985); border-color: rgba(0, 210, 178, 0.42); }
+  .mobile-workout-manager .trainer-workout-tabs-inline .trainer-area-card-ic {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid rgba(110, 231, 183, 0.25);
+    border-radius: 12px;
+    background: rgba(110, 231, 183, 0.12);
+    color: #d1fae5;
+  }
+  .mobile-workout-manager .trainer-workout-tabs-inline .trainer-area-card-ic svg { width: 1rem; height: 1rem; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button strong { display: block; font-size: 0.9rem; font-weight: 800; line-height: 1.15; color: inherit; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button small { display: block; margin-top: 0.1rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2; text-transform: uppercase; color: rgba(110, 231, 183, 0.82); opacity: 1; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active { border-color: rgba(0, 210, 178, 0.55); background: rgba(0, 210, 178, 0.1); color: #fff; box-shadow: none; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active .trainer-area-card-ic { border-color: transparent; background: #22c55e; color: #052e16; }
+  .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active small { color: rgba(110, 231, 183, 0.95); }
+  .app-theme-light .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button,
+  [data-theme="light"] .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button { border-color: rgba(8, 127, 114, 0.18); background: #fff; color: #0f172a; }
+  .app-theme-light .mobile-workout-manager .trainer-workout-tabs-inline .trainer-area-card-ic,
+  [data-theme="light"] .mobile-workout-manager .trainer-workout-tabs-inline .trainer-area-card-ic { border-color: rgba(8, 127, 114, 0.25); background: rgba(16, 185, 129, 0.12); color: #065f46; }
+  .app-theme-light .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button small,
+  [data-theme="light"] .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button small { color: #047857; }
+  .app-theme-light .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active,
+  [data-theme="light"] .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active { border-color: rgba(8, 127, 114, 0.5); background: rgba(16, 185, 129, 0.08); color: #0f172a; }
+  .app-theme-light .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active .trainer-area-card-ic,
+  [data-theme="light"] .mobile-workout-manager .trainer-workout-tabs-inline > .trainer-workout-area-nav button.is-active .trainer-area-card-ic { background: #16a34a; color: #fff; }
 }

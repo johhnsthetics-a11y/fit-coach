@@ -25,6 +25,7 @@ test('concurrent refresh calls share one request and rotate the token once', asy
   const firstPasswordModuleUrl = new URL('../src/studentFirstPassword.js', import.meta.url).href
   const source = (await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8'))
     .replaceAll('import.meta.env.', '({VITE_SUPABASE_URL:"https://qa.invalid",VITE_SUPABASE_ANON_KEY:"qa-public-key"}).')
+    .replaceAll('__WEB_ADMIN__', 'false')
     .replace("'./professionalReferral'", `'${referralModuleUrl}'`)
     .replace("'./protocolTasks'", `'${protocolTasksModuleUrl}'`)
     .replace("'./studentFirstPassword'", `'${firstPasswordModuleUrl}'`)

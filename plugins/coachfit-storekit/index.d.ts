@@ -4,3 +4,7 @@ export interface StoreProduct {
   description: string
   displayPrice: string
 }
+
+export interface CoachFitStoreKitPlugin {
+  requestReview(): Promise<{ shown: boolean }>
+}
