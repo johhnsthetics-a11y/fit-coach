@@ -102,3 +102,30 @@ test('build 75: pagina Notificacoes, zoom sem resquicio e aviso do cronometro na
   assert.match(app, /<ProfileAvatar name=\{student\.name\} src=\{student\.photo\} size="md" \/><p className="min-w-0 truncate text-lg font-black">\{student\.name\}/)
   assert.match(css, /font-size: 16px;/)
 })
+
+test('build 75: chaves de notificacao ligam e desligam a entrega', () => {
+  const app = read('src/App.jsx')
+  // Check-in: chega no iPhone nativo, nao repete no mesmo dia e respeita a chave
+  assert.match(app, /if \(!nativeLocalNotifications && \(!\('Notification' in window\) \|\| Notification\.permission !== 'granted'\)\) return/)
+  assert.match(app, /fitcoach-checkin-notified-/)
+  assert.match(app, /\?alunoTab=checkin` \}, nativeFallback: true \},/)
+  // Meta de agua: so envia com a chave ligada
+  assert.match(app, /if \(notifPrefs\.waterGoal && readLocalStorage\(waterGoalNoticeKey, ''\) !== '1'\)/)
+  // Lembrete: desligar limpa os agendamentos nativos
+  assert.match(app, /await clearNativeWaterReminders\(\)/)
+  // Ligar meta/check-in pede permissao quando ainda nao foi pedida
+  assert.match(app, /const togglePref = \(patch\) => \{/)
+  assert.match(app, /togglePref\(\{ checkin: prefs\.checkin === false \}\)/)
+})
+test('build 76: aviso da meta de agua aparece com o app aberto no iPhone', () => {
+  const cfg = read('capacitor.config.json')
+  const reminder = read('src/studentHydrationReminder.js')
+  assert.match(cfg, /"LocalNotifications": \{\s*"presentationOptions": \["badge", "sound", "banner", "list"\]/)
+  assert.equal((reminder.match(/foreground: true,/g) || []).length, 2)
+  assert.match(reminder, /build76/)
+})
+test('build 76: Dynamic Island do cardio mostra tempo decorrido, nao contagem do descanso', () => {
+  const s = read('ios/App/CoachFitRestActivityExtension/WorkoutRestLiveActivity.swift')
+  assert.match(s, /if context\.state\.isCardio \{\s*cardioElapsedText\(context\.state\)/)
+  assert.match(s, /Image\(systemName: context\.state\.isCardio \? "figure\.walk" : "timer"\)/)
+})

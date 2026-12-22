@@ -3,7 +3,7 @@
 // No navegador usa a notificação do sistema enquanto o app estiver aberto.
 import { Capacitor } from '@capacitor/core'
 
-export const WATER_REMINDER_MARK = 'coach-fit-pro-water-reminder-build75-20261221'
+export const WATER_REMINDER_MARK = 'coach-fit-pro-water-reminder-build76-20261221'
 
 export const WATER_REMINDER_INTERVAL_OPTIONS = [
   { minutes: 30, label: '30 minutos' },
@@ -201,6 +201,7 @@ export async function syncNativeWaterReminders(rawSettings, { studentFirstName =
     title: message.title,
     body: message.body,
     schedule: { on: { hour: slot.hour, minute: slot.minute }, repeats: true, allowWhileIdle: true },
+    foreground: true,
     smallIcon: 'ic_stat_icon_config_sample',
     presentAlert: true,
     presentBanner: true,
@@ -234,7 +235,8 @@ export async function sendNativeLocalNotification(title, body, { url = '' } = {}
         id: NATIVE_INSTANT_NOTIFICATION_ID,
         title,
         body,
-        schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
+        schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true },
+        foreground: true,
         smallIcon: 'ic_stat_icon_config_sample',
         extra: url ? { url } : {},
       }],

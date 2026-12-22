@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './student-workout-build30.css'
 import './student-reminder-shopping.css'
-// coach-fit-pro-student-enhancements-build75-20261221
+// coach-fit-pro-student-enhancements-build76-20261221
 import LaunchTransition from './LaunchTransition'
 import {
   DEFAULT_WATER_REMINDER,
@@ -21675,18 +21675,20 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   }, [waterGoalCelebration])
 
   useEffect(() => {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return
+    if (!nativeLocalNotifications && (!('Notification' in window) || Notification.permission !== 'granted')) return
     if (!shouldNotifyCheckinSchedule({
       studentId: student?.id,
       dueDate: checkinScheduleStatus.dueDate,
       kind: checkinScheduleStatus.kind,
     })) return
     if (!notifPrefs.checkin) return
-    sendLocalNotification(
+    const checkinNoticeKey = `fitcoach-checkin-notified-${student?.id || 'aluno'}-${checkinScheduleStatus.dueDate}-${checkinScheduleStatus.kind}`
+    if (readLocalStorage(checkinNoticeKey, '') === '1') return
+    void sendLocalNotification(
       checkinScheduleStatus.kind === 'overdue' ? 'Check-in pendente' : 'Check-in de hoje',
       `${studentFirstName}, envie sua atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`,
-      { tag: `checkin-${student?.id}-${checkinScheduleStatus.dueDate}`, data: { url: `${window.location.pathname}?alunoTab=checkin` } },
-    )
+      { tag: `checkin-${student?.id}-${checkinScheduleStatus.dueDate}`, data: { url: `${window.location.pathname}?alunoTab=checkin` }, nativeFallback: true },
+    ).then((delivered) => { if (delivered) writeLocalStorage(checkinNoticeKey, '1') })
   }, [checkinScheduleStatus.dueDate, checkinScheduleStatus.kind, patientMode, student?.id, studentFirstName, notifPrefs.checkin])
 
   useEffect(() => {
@@ -23074,10 +23076,14 @@ function StudentNotificationsPage({ patientMode = false, reminder, reminderPermi
   const safeReminder = normalizeWaterReminder(reminder)
   const reminderActive = safeReminder.enabled && (reminderPermission === 'granted' || reminderPermission === 'web' || reminderPermission === 'checking')
   const switchClass = (on) => `student-water-reminder-switch ${on ? 'is-on' : ''}`
+  const togglePref = (patch) => {
+    onTogglePref(patch)
+    if (reminderPermission === 'prompt' && (patch.waterGoal === true || patch.checkin === true)) onAskReminderPermission()
+  }
   const rows = [
     { id: 'water', title: 'Lembrete para beber água', text: reminderActive ? describeReminderWindow(safeReminder) : 'Desligado.', on: reminderActive, onToggle: () => onUpdateReminder({ enabled: !reminderActive }) },
-    { id: 'goal', title: 'Meta de água batida', text: 'Aviso de parabéns quando você completa a água do dia.', on: prefs.waterGoal !== false, onToggle: () => onTogglePref({ waterGoal: prefs.waterGoal === false }) },
-    { id: 'checkin', title: 'Check-in do dia', text: `Lembrete para enviar a atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`, on: prefs.checkin !== false, onToggle: () => onTogglePref({ checkin: prefs.checkin === false }) },
+    { id: 'goal', title: 'Meta de água batida', text: 'Aviso de parabéns quando você completa a água do dia.', on: prefs.waterGoal !== false, onToggle: () => togglePref({ waterGoal: prefs.waterGoal === false }) },
+    { id: 'checkin', title: 'Check-in do dia', text: `Lembrete para enviar a atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`, on: prefs.checkin !== false, onToggle: () => togglePref({ checkin: prefs.checkin === false }) },
   ]
   return (
     <StudentAppSection title="Notificações" action="Escolha o que receber">
@@ -28300,7 +28306,7 @@ function AppStoreReviewPanel({ onBack }) {
   )
 }
 
-const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build75'
+const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build76'
 
 // Build 74 - abertura "Traço" também na entrada do aluno/paciente (uma vez por sessão).
 function StudentEntranceLaunch() {
