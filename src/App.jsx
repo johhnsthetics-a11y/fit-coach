@@ -12873,6 +12873,7 @@ function MobileWorkoutEditableDay({
 }) {
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false)
   const [studentPreviewStage, setStudentPreviewStage] = useState('overview')
+  const [expandedSeriesBlocks, setExpandedSeriesBlocks] = useState({})
   const dayExercises = getWorkoutExercisesArray(day?.exercises).map((exercise) => enrichExercise(exercise))
 
   return (
@@ -12942,16 +12943,20 @@ function MobileWorkoutEditableDay({
               const startBlocks = () => {
                 if (seriesBlocks.length) {
                   const lastBlock = seriesBlocks[seriesBlocks.length - 1]
-                  saveBlocks([...seriesBlocks, { id: `sb-${Date.now()}-${seriesBlocks.length}`, sets: '1', reps: lastBlock?.reps || '', kind: 'work', rest: lastBlock?.rest || '' }])
+                  const id = `sb-${Date.now()}-${seriesBlocks.length}`
+                  saveBlocks([...seriesBlocks, { id, sets: '1', reps: lastBlock?.reps || '', kind: 'work', rest: lastBlock?.rest || '' }])
+                  setExpandedSeriesBlocks((current) => ({ ...current, [`${dayIndex}-${exerciseIndex}-${id}`]: true }))
                   return
                 }
                 const currentSets = String(exercise.sets || '3').trim() || '3'
                 const currentReps = String(exercise.reps || '').trim()
                 const stamp = Date.now()
-                saveBlocks([
+                const newBlocks = [
                   { id: `sb-${stamp}-0`, sets: currentSets, reps: currentReps, kind: 'work', rest: '' },
                   { id: `sb-${stamp}-1`, sets: '1', reps: currentReps, kind: 'work', rest: '' },
-                ])
+                ]
+                saveBlocks(newBlocks)
+                setExpandedSeriesBlocks((current) => ({ ...current, [`${dayIndex}-${exerciseIndex}-${newBlocks[1].id}`]: true }))
               }
               const updateBlock = (blockIndex, field, value) => {
                 saveBlocks(seriesBlocks.map((block, index) => (index === blockIndex ? { ...block, [field]: value } : block)))
@@ -12972,17 +12977,23 @@ function MobileWorkoutEditableDay({
                     const firstSet = seriesBlocks.slice(0, blockIndex).reduce((total, item) => total + (Number.parseInt(String(item.sets).replace(/[^\d]/g, ''), 10) || 0), 0) + 1
                     const blockCount = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
                     const blockLabel = blockCount > 1 ? `Séries ${firstSet}–${firstSet + blockCount - 1}` : `Série ${firstSet}`
+                    const blockKey = `${dayIndex}-${exerciseIndex}-${block.id}`
+                    const isExpanded = Boolean(expandedSeriesBlocks[blockKey])
                     return (
-                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : block.kind === 'feeder' ? ' is-feeder' : ''}`}>
+                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : block.kind === 'feeder' ? ' is-feeder' : ''}${isExpanded ? '' : ' is-collapsed'}`}>
                       <div className="workout-series-block-head">
-                        <span>{blockLabel}</span>
+                        <button type="button" className="workout-series-block-toggle" aria-expanded={isExpanded} aria-label={`${isExpanded ? 'Recolher' : 'Abrir'} ${blockLabel.toLowerCase()}`} onClick={() => setExpandedSeriesBlocks((current) => ({ ...current, [blockKey]: !current[blockKey] }))}>
+                          <span><strong>{blockLabel}</strong><small>{blockCount || '—'} × {block.reps || 'livre'}{block.kind !== 'none' ? ` · ${WORKOUT_SET_KIND_LABELS[block.kind]}` : ''}{block.techniqueName ? ` · ${block.techniqueName}` : ''}</small></span>
+                          <NavIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} className="h-4 w-4" />
+                        </button>
+                        <button type="button" className="workout-series-block-remove" aria-label={`Remover ${blockLabel.toLowerCase()}`} onClick={() => removeBlock(blockIndex)}><span aria-hidden="true">×</span></button>
+                      </div>
+                      {isExpanded ? <>
                         <div className="workout-series-block-kind-group" role="group" aria-label={blockLabel + ': tipo de série'}>
                           {WORKOUT_SET_KINDS.map((kind) => (
                             <button key={kind} type="button" className={'workout-series-block-kind is-' + kind} aria-pressed={block.kind === kind} onClick={() => updateBlock(blockIndex, 'kind', kind)}>{WORKOUT_SET_KIND_LABELS[kind]}</button>
                           ))}
                         </div>
-                        <button type="button" className="workout-series-block-remove" aria-label={`Remover ${blockLabel.toLowerCase()}`} onClick={() => removeBlock(blockIndex)}><span aria-hidden="true">×</span></button>
-                      </div>
                       <label>Séries<input inputMode="numeric" value={block.sets} onChange={(event) => updateBlock(blockIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
                       <label>Repetições<input value={block.reps} onChange={(event) => updateBlock(blockIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
                       <label className="workout-series-block-rest">Descanso (s)<input inputMode="numeric" value={block.rest} onChange={(event) => updateBlock(blockIndex, 'rest', event.target.value)} placeholder={exercise.rest ? `${exercise.rest} (padrão)` : 'Padrão'} /></label>
@@ -12996,6 +13007,7 @@ function MobileWorkoutEditableDay({
                         </div>
                         {getWorkoutTechniqueBadge(block) ? <span className={'workout-technique-badge is-' + block.techniqueColor}>{getWorkoutTechniqueBadge(block).name}</span> : null}
                       </div>
+                      </> : null}
                     </div>
                     )
                   })())}
