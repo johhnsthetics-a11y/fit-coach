@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './student-workout-build30.css'
 import './student-reminder-shopping.css'
-// coach-fit-pro-student-enhancements-build74-20261221
+// coach-fit-pro-student-enhancements-build75-20261221
 import LaunchTransition from './LaunchTransition'
 import {
   DEFAULT_WATER_REMINDER,
@@ -773,8 +773,20 @@ const navItems = [
 
 const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
-const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const STUDENT_NOTIF_PREFS_DEFAULT = Object.freeze({ waterGoal: true, checkin: true })
+function studentNotifPrefsKey(studentId = '') {
+  return `fitcoach-notif-prefs-${studentId || 'aluno'}`
+}
+function loadStudentNotifPrefs(studentId = '') {
+  try {
+    const parsed = JSON.parse(readLocalStorage(studentNotifPrefsKey(studentId), '{}')) || {}
+    return { waterGoal: parsed.waterGoal !== false, checkin: parsed.checkin !== false }
+  } catch {
+    return { ...STUDENT_NOTIF_PREFS_DEFAULT }
+  }
+}
+const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
@@ -11696,7 +11708,7 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
     [evolutionStudentId, progressionDecisions],
   )
 
-  // coach-fit-pro-treinos-mobile-build75-20261221
+  // coach-fit-pro-treinos-mobile-build74-20261221
   const renderTrainerAreaTabs = (withScrollRef) => (
     <nav
       ref={withScrollRef ? (node) => { workoutTabsNavRef.current = node; if (node) window.requestAnimationFrame(() => updateWorkoutTabsScrollHint()) } : undefined}
@@ -16983,11 +16995,11 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         : restPaused
           ? 'Descanso pausado. Retome para atualizar o cronômetro e o aviso.'
           : restNotificationScheduled && restLiveActivityActive
-            ? 'Cronômetro ativo na Tela Bloqueada e aviso programado para o final.'
+            ? 'Pode bloquear o celular: o aviso chega no fim do descanso.'
             : restNotificationScheduled
               ? 'Aviso local programado para o final do descanso.'
               : restLiveActivityActive
-                ? 'Cronômetro ativo na Tela Bloqueada; não há alerta local autorizado.'
+                ? 'Ative os avisos para saber quando o descanso acabar.'
                 : restNotificationAllowed
                   ? 'Permissão ativa. O aparelho está sincronizando o cronômetro do descanso.'
                   : 'Ative os avisos para acompanhar o fim do descanso fora do app.'
@@ -21398,6 +21410,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [waterReminder, setWaterReminder] = useState(() => loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
   const [waterReminderPermission, setWaterReminderPermission] = useState(nativeLocalNotifications ? 'checking' : (typeof Notification !== 'undefined' ? Notification.permission : 'web'))
   const [waterReminderBusy, setWaterReminderBusy] = useState(false)
+  const [notifPrefs, setNotifPrefs] = useState(() => loadStudentNotifPrefs(student?.id))
   const [waterReminderNotice, setWaterReminderNotice] = useState(null)
   const navItems = [
     { id: 'inicio', label: 'Início', icon: 'dashboard', tone: 'emerald' },
@@ -21405,6 +21418,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     { id: 'dieta', label: 'Dieta', icon: 'nutrition', tone: 'orange' },
     { id: 'agua', label: 'Água', icon: 'water', tone: 'sky' },
   { id: 'compras', label: 'Lista de compras', icon: 'cart', tone: 'amber' },
+    { id: 'notificacoes', label: 'Notificações', icon: 'bell', tone: 'sky' },
     { id: 'checkin', label: 'Check-in', icon: 'camera', tone: 'rose' },
     { id: 'mensagens', label: 'Chat', icon: 'message', tone: 'blue' },
     { id: 'pagamentos', label: 'Fatura', icon: 'wallet', tone: 'green' },
@@ -21420,8 +21434,8 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       : ['inicio', 'treino', 'dieta', 'compras', 'agua', 'progresso']),
   ].map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const secondaryStudentNavIds = patientMode
-    ? ['mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
-    : ['mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    ? ['notificacoes', 'mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    : ['notificacoes', 'mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
   const bottomStudentNavIds = patientMode
     ? ['inicio', 'dieta', 'agua', 'progresso']
     : ['inicio', 'treino', 'agua', 'dieta']
@@ -21480,8 +21494,16 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
 
   useEffect(() => {
     setWaterReminder(loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
+    setNotifPrefs(loadStudentNotifPrefs(student?.id))
     setWaterReminderNotice(null)
   }, [student?.id])
+  function updateNotifPref(patch = {}) {
+    setNotifPrefs((current) => {
+      const next = { ...current, ...patch }
+      writeLocalStorage(studentNotifPrefsKey(student?.id), JSON.stringify(next))
+      return next
+    })
+  }
 
   useEffect(() => {
     getWaterReminderPermissionState()
@@ -21659,12 +21681,13 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       dueDate: checkinScheduleStatus.dueDate,
       kind: checkinScheduleStatus.kind,
     })) return
+    if (!notifPrefs.checkin) return
     sendLocalNotification(
       checkinScheduleStatus.kind === 'overdue' ? 'Check-in pendente' : 'Check-in de hoje',
       `${studentFirstName}, envie sua atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`,
       { tag: `checkin-${student?.id}-${checkinScheduleStatus.dueDate}`, data: { url: `${window.location.pathname}?alunoTab=checkin` } },
     )
-  }, [checkinScheduleStatus.dueDate, checkinScheduleStatus.kind, patientMode, student?.id, studentFirstName])
+  }, [checkinScheduleStatus.dueDate, checkinScheduleStatus.kind, patientMode, student?.id, studentFirstName, notifPrefs.checkin])
 
   useEffect(() => {
     function handleBeforeInstallPrompt(event) {
@@ -21712,7 +21735,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
 
     if (current < waterGoalMl && next >= waterGoalMl) {
       setWaterGoalCelebration(true)
-      if (readLocalStorage(waterGoalNoticeKey, '') !== '1') {
+      if (notifPrefs.waterGoal && readLocalStorage(waterGoalNoticeKey, '') !== '1') {
         const notificationDelivered = await sendLocalNotification(
           'Meta de água concluída',
           `Parabéns, ${studentFirstName}! Você completou sua hidratação de hoje.`,
@@ -21915,6 +21938,22 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       return <StudentShoppingList studentId={student?.id} patientMode={patientMode} professionalName={professionalName} />
     }
 
+    if (activeTab === 'notificacoes') {
+      return (
+        <StudentNotificationsPage
+          patientMode={patientMode}
+          reminder={waterReminder}
+          reminderPermission={waterReminderPermission}
+          reminderBusy={waterReminderBusy}
+          nativeReminders={nativeLocalNotifications}
+          prefs={notifPrefs}
+          onUpdateReminder={updateWaterReminder}
+          onAskReminderPermission={askWaterReminderPermission}
+          onTogglePref={updateNotifPref}
+          onOpenWater={() => openTab('agua')}
+        />
+      )
+    }
     if (activeTab === 'equipe' && accountEmail) {
       return (
         <StudentProfessionalCollaborationRequests
@@ -22166,7 +22205,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
             </div>
             <div className="rounded-md border border-emerald-300/20 bg-emerald-400/10 p-3">
               <p className="text-xs font-black uppercase text-emerald-200">Área do {patientMode ? 'paciente' : 'aluno'}</p>
-              <p className="mt-1 text-lg font-black">{student.name}</p>
+              <div className="mt-1 flex items-center gap-3"><ProfileAvatar name={student.name} src={student.photo} size="md" /><p className="min-w-0 truncate text-lg font-black">{student.name}</p></div>
               <p className="mt-1 text-xs leading-5 text-zinc-400">{student.goal || 'Acompanhamento em andamento'}</p>
             </div>
             <div className="mt-3 flex items-center gap-3 rounded-md border border-white/10 bg-white/[0.025] p-3">
@@ -23031,6 +23070,53 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
   )
 }
 
+function StudentNotificationsPage({ patientMode = false, reminder, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, prefs = STUDENT_NOTIF_PREFS_DEFAULT, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, onTogglePref = () => {}, onOpenWater = () => {} }) {
+  const safeReminder = normalizeWaterReminder(reminder)
+  const reminderActive = safeReminder.enabled && (reminderPermission === 'granted' || reminderPermission === 'web' || reminderPermission === 'checking')
+  const switchClass = (on) => `student-water-reminder-switch ${on ? 'is-on' : ''}`
+  const rows = [
+    { id: 'water', title: 'Lembrete para beber água', text: reminderActive ? describeReminderWindow(safeReminder) : 'Desligado.', on: reminderActive, onToggle: () => onUpdateReminder({ enabled: !reminderActive }) },
+    { id: 'goal', title: 'Meta de água batida', text: 'Aviso de parabéns quando você completa a água do dia.', on: prefs.waterGoal !== false, onToggle: () => onTogglePref({ waterGoal: prefs.waterGoal === false }) },
+    { id: 'checkin', title: 'Check-in do dia', text: `Lembrete para enviar a atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`, on: prefs.checkin !== false, onToggle: () => onTogglePref({ checkin: prefs.checkin === false }) },
+  ]
+  return (
+    <StudentAppSection title="Notificações" action="Escolha o que receber">
+      <div className="student-notif-page">
+        <p className="student-notif-intro">Ative só o que faz sentido para você. As escolhas ficam salvas neste dispositivo.</p>
+        <ul className="student-notif-list">
+          {rows.map((row) => (
+            <li key={row.id} data-on={row.on ? 'true' : 'false'}>
+              <span className="student-notif-icon" aria-hidden="true"><NavIcon name={row.id === 'water' ? 'water' : row.id === 'goal' ? 'trophy' : 'camera'} className="h-5 w-5" /></span>
+              <span className="student-notif-copy">
+                <strong>{row.title}</strong>
+                <small>{row.text}</small>
+              </span>
+              <button type="button" role="switch" aria-checked={row.on} aria-label={row.title} disabled={reminderBusy} onClick={row.onToggle} className={switchClass(row.on)}><span /></button>
+            </li>
+          ))}
+        </ul>
+        {reminderActive && reminderPermission !== 'granted' && !nativeReminders ? null : null}
+        {(safeReminder.enabled || reminderPermission === 'prompt') && reminderPermission !== 'granted' && reminderPermission !== 'denied' ? (
+          <button type="button" onClick={onAskReminderPermission} disabled={reminderBusy} className="student-water-notification-button">
+            <NavIcon name="bell" className="h-4 w-4" /> {reminderBusy ? 'Ativando...' : 'Permitir notificações do iPhone'}
+          </button>
+        ) : null}
+        {reminderPermission === 'denied' ? (
+          <p className="student-water-reminder-note is-warning">
+            {nativeReminders
+              ? 'As notificações estão bloqueadas. Libere em Ajustes do iPhone › Coach Fit Pro › Notificações.'
+              : 'As notificações estão bloqueadas neste dispositivo. Libere para o site nas configurações do navegador.'}
+          </p>
+        ) : null}
+        <div className="student-notif-extra">
+          <strong>Mensagens do chat e vencimento do plano</strong>
+          <small>{nativeReminders ? 'Chegam pelo iPhone como qualquer notificação. Para silenciar, use Ajustes do iPhone › Coach Fit Pro › Notificações.' : 'Chegam pelo iPhone com o app instalado. Para silenciar, use Ajustes do iPhone › Coach Fit Pro › Notificações.'}</small>
+        </div>
+        <button type="button" onClick={onOpenWater} className="student-notif-link"><span>Ajustar horários do lembrete de água</span><NavIcon name="arrowLeft" className="h-4 w-4" style={{ transform: 'rotate(180deg)' }} /></button>
+      </div>
+    </StudentAppSection>
+  )
+}
 function StudentPaymentLock({ student, coachSettings, professionalType = 'trainer', paymentReturnPending = false, onActivateAccess, onOpenPayments, onOpenChat }) {
   const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const billingBrand = getBillingBrand(coachSettings)
@@ -28214,7 +28300,7 @@ function AppStoreReviewPanel({ onBack }) {
   )
 }
 
-const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build74'
+const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build75'
 
 // Build 74 - abertura "Traço" também na entrada do aluno/paciente (uma vez por sessão).
 function StudentEntranceLaunch() {
@@ -28276,6 +28362,7 @@ function StudentShoppingList({ studentId = '', patientMode = false, professional
   const bought = items.filter((item) => item.done)
 
   function addItem(text, qty = '') {
+    try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur() } catch { /* noop */ }
     const cleanText = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 80)
     if (!cleanText) return
     const cleanQty = String(qty || '').trim().replace(/\s+/g, ' ').slice(0, 24)
@@ -30476,4 +30563,4 @@ function Badge({ tone, children }) {
 }
 
 // Build 74 - export para testes e previas automatizadas.
-export { StudentHydrationPage, StudentShoppingList, StudentEntranceLaunch }
+export { StudentHydrationPage, StudentShoppingList, StudentEntranceLaunch, StudentNotificationsPage }
