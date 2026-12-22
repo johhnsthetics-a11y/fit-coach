@@ -1,5 +1,27 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './student-workout-build30.css'
+import './student-reminder-shopping.css'
+// coach-fit-pro-student-enhancements-build74-20261221
+import LaunchTransition from './LaunchTransition'
+import {
+  DEFAULT_WATER_REMINDER,
+  WATER_REMINDER_INTERVAL_OPTIONS,
+  buildWaterReminderMessage,
+  clearNativeWaterReminders,
+  countDailyWaterReminders,
+  describeReminderWindow,
+  getNextWaterReminder,
+  getDueWaterReminder,
+  sendNativeLocalNotification,
+  getWaterReminderPermissionState,
+  isNativeLocalNotificationsAvailable,
+  loadWaterReminder,
+  normalizeWaterReminder,
+  requestWaterReminderPermission,
+  saveWaterReminder,
+  syncNativeWaterReminders,
+  waterReminderStorageKey,
+} from './studentHydrationReminder'
 import { createPortal } from 'react-dom'
 import TrainerExerciseLibrary from './TrainerExerciseLibrary'
 import WorkoutCompletionRating from './WorkoutCompletionRating'
@@ -34,6 +56,8 @@ import fitCoachLogo from './fit-coach-logo.png'
 // coach-fit-pro-header-app-logo-build74-20261221
 import appLogoDark from './app-logo-dark.png'
 import appLogoLight from './app-logo-light.png'
+import coachFitAppIcon from './app-icon-dark.png'
+import appStoreBadgeSvg from './app-store-badge-pt-br.svg'
 import {
   buildNutritionPlanNotesWithMetadata,
   canPatientDownloadNutritionPdf,
@@ -749,8 +773,8 @@ const navItems = [
 
 const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
-const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
@@ -2767,6 +2791,7 @@ function AppContent() {
   }, [data.user, masterAdmin, activeView])
 
   useEffect(() => {
+    if (sessionRestoring || professionalWorkspaceLoading) return
     if (shouldLockCoachTools && professionalCollaboration.loading) return
     if (professionalAffiliate && !isNativeIosApp() && activeView === 'assinatura') {
       setActiveView('visao')
@@ -2779,7 +2804,7 @@ function AppContent() {
     if (shouldLockCoachTools && isProfessionalViewLocked(activeView)) {
       setActiveView(canOpenProfessionalView('equipe') ? 'equipe' : 'assinatura')
     }
-  }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, shouldLockCoachTools])
+  }, [activeView, canOpenProfessionalView, isProfessionalViewLocked, professionalAffiliate, professionalCollaboration.loading, professionalWorkspaceLoading, sessionRestoring, shouldLockCoachTools])
 
   useEffect(() => {
     if (nutritionistUser && !nutritionistAvailableViewIds.has(activeView) && !(__WEB_ADMIN__ && activeView === 'admin-master')) {
@@ -2988,7 +3013,7 @@ function AppContent() {
   }, [data.session?.user?.id, nativeIosEntitlement, professionalAccessActive, runProfessionalActivation, setNativeIosEntitlement])
 
   useEffect(() => {
-    if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined
+    if (!supabaseEnabled || sessionRestoring || professionalWorkspaceLoading || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive || masterAdmin) return undefined
 
     let active = true
     let pending = false
@@ -3038,10 +3063,10 @@ function AppContent() {
       window.removeEventListener('focus', refreshProfessionalAffiliateAccess)
       document.removeEventListener('visibilitychange', refreshWhenVisible)
     }
-  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, masterAdmin])
+  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, masterAdmin, professionalWorkspaceLoading, sessionRestoring])
 
   useEffect(() => {
-    if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
+    if (!supabaseEnabled || sessionRestoring || professionalWorkspaceLoading || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
 
     async function checkSubscriptionOnReturn() {
       if (document.visibilityState === 'hidden') return
@@ -3061,7 +3086,7 @@ function AppContent() {
       window.removeEventListener('focus', checkSubscriptionOnReturn)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, syncCoachWorkspace])
+  }, [data.session?.access_token, studentAccess, studentAuthSession, professionalAccessActive, professionalWorkspaceLoading, sessionRestoring, syncCoachWorkspace])
 
   useEffect(() => {
     if (!supabaseEnabled || !data.session?.access_token || studentAccess || studentAuthSession || professionalAccessActive) return undefined
@@ -5743,7 +5768,7 @@ function AppContent() {
                 ) : null}
                 {delegatedWorkoutEntries.length ? (
                   <aside className="rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-4 text-sm leading-6 text-zinc-300">
-                    <strong className="text-emerald-200">Treinador colaborador: {data.coachSettings?.publicName || data.user?.name || 'sua conta'}.</strong>{' '}
+                    <strong className="text-emerald-200">{patientMode ? 'Profissional colaborador' : 'Treinador colaborador'}: {data.coachSettings?.publicName || data.user?.name || 'sua conta'}.</strong>{' '}
                     A lista inclui somente pacientes com acesso de Treinos ativo nesta equipe. Responsável(is) da carteira: {[...new Set(delegatedWorkoutEntries.map((entry) => entry.ownerName).filter(Boolean))].join(', ') || 'profissional(is) da equipe'}.
                   </aside>
                 ) : null}
@@ -6405,7 +6430,21 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
     page.classList.add('sales-motion-ready')
     const revealItems = [...page.querySelectorAll('[data-reveal]')]
+    function sweepRemountedReveals() {
+      page.querySelectorAll('[data-reveal]:not(.is-visible)').forEach((node) => {
+        const rect = node.getBoundingClientRect()
+        if (rect.bottom < 0 || rect.top > window.innerHeight * 0.96) return
+        node.classList.add('is-visible')
+        if (node.classList.contains('sales-hero-benefit-line') && !node.classList.contains('is-played')) playBenefitLine(node)
+      })
+    }
+    const revealMutations = new MutationObserver(() => window.requestAnimationFrame(sweepRemountedReveals))
+    revealMutations.observe(page, { childList: true, subtree: true })
+    window.requestAnimationFrame(sweepRemountedReveals)
+    window.setTimeout(sweepRemountedReveals, 400)
+    window.setTimeout(sweepRemountedReveals, 1500)
     const benefitLine = page.querySelector('.sales-hero-benefit-line')
+    let benefitFallback = null
     const interactiveItems = [...page.querySelectorAll('.sales-feature-card, .sales-interactive, .sales-faq')]
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((entry) => {
@@ -6416,16 +6455,42 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
       })
     }, { threshold: 0.14, rootMargin: '0px 0px -8% 0px' })
 
+    function playBenefitLine(node = benefitLine) {
+      const spans = [...node.querySelectorAll(':scope > span')]
+      const mobile = window.matchMedia('(max-width: 767px)').matches
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      spans.forEach((span) => span.getAnimations().forEach((anim) => anim.cancel()))
+      node.classList.add('is-visible', 'is-played')
+      if (reduce) return
+      spans.forEach((span, index) => {
+        const frames = mobile
+          ? [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }]
+          : [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }]
+        span.animate(frames, {
+          duration: mobile ? 500 : 780 + index * 120,
+          delay: index * (mobile ? 260 : 650),
+          easing: mobile ? 'ease-out' : 'steps(18, end)',
+          fill: 'both',
+        })
+      })
+    }
     const benefitObserver = benefitLine ? new IntersectionObserver((entries) => {
-      if (!entries[0]?.isIntersecting) return
-      benefitLine.classList.add('is-visible')
-      benefitObserver.disconnect()
-    }, { threshold: 0.1, rootMargin: window.matchMedia('(min-width: 1024px)').matches ? '0px 0px -8% 0px' : '0px 0px -35% 0px' }) : null
-
-    revealItems.forEach((item) => {
-      if (item !== benefitLine) observer.observe(item)
-    })
-    if (benefitLine) benefitObserver.observe(benefitLine)
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) {
+          benefitLine.classList.remove('is-visible', 'is-played')
+          return
+        }
+        if (benefitLine.classList.contains('is-played')) return
+        benefitLine.classList.add('is-visible')
+        window.setTimeout(playBenefitLine, 120)
+      })
+    }, { threshold: 0.35, rootMargin: '0px 0px -4% 0px' }) : null
+    if (benefitLine) {
+      benefitObserver.observe(benefitLine)
+      benefitFallback = window.setTimeout(() => {
+        if (!benefitLine.classList.contains('is-played')) playBenefitLine()
+      }, 1200)
+    }
 
     function moveSurface(event) {
       if (window.matchMedia('(pointer: coarse)').matches) return
@@ -6478,6 +6543,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
     return () => {
       observer.disconnect()
       benefitObserver?.disconnect()
+      revealMutations.disconnect()
+      if (benefitFallback) window.clearTimeout(benefitFallback)
       interactiveItems.forEach((item) => {
         item.removeEventListener('pointermove', moveSurface)
         item.removeEventListener('pointerleave', resetSurface)
@@ -6571,7 +6638,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             className="sales-header-logo-link"
             aria-label="Ir para o início da página Coach Fit Pro"
           >
-            <BrandLockup compact subtitle="Coach Fit Pro" />
+            <img className="sales-header-app-icon" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
           </button>
 
           {__WEB_ADMIN__ && <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
@@ -6588,6 +6655,17 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
           </nav>}
 
           <div className="sales-header-actions flex items-center justify-end gap-2">
+            {!nativeIosApp && (
+              <a
+                href={COACH_FIT_PRO_APP_STORE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="appstore-header-link"
+                aria-label="Baixar o Coach Fit Pro na App Store"
+              >
+                <img src={appStoreBadgeSvg} alt="Baixar na App Store" className="appstore-header-badge" width="120" height="40" draggable="false" />
+              </a>
+            )}
             <ThemeToggle theme={salesTheme} onToggle={toggleSalesTheme} className="sales-theme-toggle" />
             <button type="button" onClick={() => openAccess('signin')} className="sales-header-login-button rounded-xl px-3 py-2.5 text-sm font-black text-zinc-100 transition hover:bg-white/[0.07] hover:text-white sm:px-4 lg:inline-flex">
               Entrar
@@ -6625,6 +6703,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                 Ver como funciona
               </button>
             </div>
+            {!nativeIosApp && <AppStoreBadge className="mt-6" />}
             <div className="mt-5 flex flex-wrap items-center gap-3 text-xs font-bold text-zinc-300">
               <span className="text-emerald-300">✓</span>
               <span>Mais alunos com organização</span>
@@ -7424,6 +7503,12 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
               <p className="mx-auto mt-5 max-w-2xl text-base leading-7 text-zinc-300 sm:text-lg">
                 Escolha o ciclo ideal, veja a oferta na hora e libere uma estrutura completa para vender, acompanhar e reter alunos.
               </p>
+              {!nativeIosApp && (
+                <div className="mt-7 flex flex-col items-center gap-2">
+                  <AppStoreBadge />
+                  <span className="text-xs font-bold text-zinc-400">Disponível também no iPhone</span>
+                </div>
+              )}
 
               <div className="sales-plan-tabs mx-auto mt-7" role="tablist" aria-label="Selecionar ciclo do plano">
                 {orderedSalesPlans.map((plan) => {
@@ -7484,11 +7569,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
                       </span>
                       <span className="relative mt-5 block">
                         {plan.oldPrice ? <span className="block text-sm font-bold text-zinc-500 line-through">De {plan.oldPrice}</span> : null}
-                        <span className="mt-1 flex flex-wrap items-end gap-2">
-                          <span className="text-5xl font-black leading-none text-white">{plan.price}</span>
-                          <span className="pb-1 text-sm font-bold text-zinc-400">{plan.suffix}</span>
-                        </span>
-                        <span className="mt-2 block text-sm font-black text-emerald-100">{plan.total}</span>
+                        <SalesPrice className="mt-1" price={plan.price} suffix={plan.suffix} />
+                        <span className="sales-plan-price-total mt-2 block text-emerald-100">{plan.total}</span>
                       </span>
                       <span className="relative mt-4 block min-h-20 rounded-2xl border border-white/10 bg-zinc-950/50 p-4">
                         <span className="block text-xs font-black uppercase text-emerald-200">Melhor para</span>
@@ -7560,10 +7642,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
 
                   <div className="mt-5">
                     {selectedOfferPlan.oldPrice ? <p className="text-base font-bold text-zinc-500 line-through">De {selectedOfferPlan.oldPrice}</p> : null}
-                    <div className="mt-1 flex flex-wrap items-end gap-3">
-                      <span className="text-5xl font-black leading-none text-white sm:text-6xl">{selectedOfferPlan.price}</span>
-                      <span className="pb-2 text-base font-bold text-zinc-400">{selectedOfferPlan.suffix}</span>
-                    </div>
+                    <SalesPrice large className="mt-1" price={selectedOfferPlan.price} suffix={selectedOfferPlan.suffix} />
                     <div className="mt-4 grid gap-3 sm:grid-cols-2">
                       <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
                         <p className="text-xs font-black uppercase text-emerald-100">Comparativo</p>
@@ -7972,195 +8051,112 @@ function SalesStat({ value, label }) {
   )
 }
 
+function SalesPhoneStatusBar() {
+  return (
+    <div className="cfa-statusbar" aria-hidden="true">
+      <span className="cfa-status-time">9:41</span>
+      <span className="cfa-status-icons">
+        <svg className="cfa-icon-signal" viewBox="0 0 18 12" fill="currentColor">
+          <rect x="0" y="8" width="3" height="4" rx="0.8" />
+          <rect x="5" y="5.5" width="3" height="6.5" rx="0.8" />
+          <rect x="10" y="3" width="3" height="9" rx="0.8" />
+          <rect x="15" y="0" width="3" height="12" rx="0.8" />
+        </svg>
+        <svg className="cfa-icon-wifi" viewBox="0 0 16 12" fill="currentColor">
+          <path d="M8 11.2a1.35 1.35 0 1 0 0-2.7 1.35 1.35 0 0 0 0 2.7Z" />
+          <path d="M3.9 6.9a5.8 5.8 0 0 1 8.2 0l-1.2 1.2a4.1 4.1 0 0 0-5.8 0Z" />
+          <path d="M1.4 4.4a9.3 9.3 0 0 1 13.2 0l-1.2 1.2a7.6 7.6 0 0 0-10.8 0Z" />
+        </svg>
+        <svg className="cfa-icon-battery" viewBox="0 0 27 12" fill="none">
+          <rect x="0.6" y="0.6" width="22.8" height="10.8" rx="3.2" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.2" />
+          <rect x="2.4" y="2.4" width="17.5" height="7.2" rx="1.8" fill="currentColor" />
+          <path d="M25.2 4.2v3.6a2 2 0 0 0 0-3.6Z" fill="currentColor" fillOpacity="0.5" />
+        </svg>
+      </span>
+    </div>
+  )
+}
+
 function SalesPhoneShowcase() {
   const [screenPositions, setScreenPositions] = useState(['left', 'center', 'right'])
   const screens = [
     {
-      kicker: 'Central profissional',
-      title: 'Bom dia, Marina',
-      subtitle: 'Visão geral do acompanhamento',
-      type: 'home',
-      imageDark: '/assets/sales-screens/overview-dark.png',
-      imageLight: '/assets/sales-screens/overview-light.png',
+      title: 'Visão geral',
+      scrolled: false,
+      imageDark: '/assets/sales-screens/iphone-overview-dark.png',
+      imageLight: '/assets/sales-screens/iphone-overview-light.png',
     },
     {
-      kicker: 'Prescrição de treinos',
-      title: 'Treinos dos alunos',
-      subtitle: 'Organize e acompanhe as rotinas',
-      type: 'workout',
-      imageDark: '/assets/sales-screens/workouts-dark.png',
-      imageLight: '/assets/sales-screens/workouts-light.png',
+      title: 'Seus planos de treino',
+      scrolled: true,
+      imageDark: '/assets/sales-screens/iphone-plans-dark.png',
+      imageLight: '/assets/sales-screens/iphone-plans-light.png',
     },
     {
-      kicker: 'Acompanhamento nutricional',
-      title: 'Pacientes',
-      subtitle: 'Dietas e evolução organizadas',
-      type: 'nutrition',
-      imageDark: '/assets/sales-screens/nutrition-dark.png',
-      imageLight: '/assets/sales-screens/nutrition-light.png',
+      title: 'Alunos e evolução',
+      scrolled: true,
+      imageDark: '/assets/sales-screens/iphone-ranking-dark.png',
+      imageLight: '/assets/sales-screens/iphone-ranking-light.png',
     },
   ]
   return (
-    <div className="sales-hero-phone-wrap sales-app-modern-showcase-v1 sales-showcase-static-v2 sales-showcase-professional-v3 sales-showcase-interactive" role="group" aria-label="Prévia mobile das áreas profissionais de visão geral, treinos e nutrição do Coach Fit Pro">
+    <div className="sales-hero-phone-wrap sales-showcase-iphone-v4" role="group" aria-label="Prévia do Coach Fit Pro no iPhone: visão geral, planos de treino e alunos">
       <div className="sales-hero-phone-glow" aria-hidden="true" />
-      {screens.map(({ kicker, title, subtitle, type, imageDark, imageLight }, index) => {
-        const position = screenPositions[index]
-        const isActive = position === 'center'
-        const selectScreen = () => setScreenPositions((current) => swapShowcasePositions(current, index))
-        return (
-        <article
-          key={title}
-          className={`sales-phone-mockup sales-hero-phone-${index + 1} position-${position} ${isActive ? 'is-active' : ''}`}
-          role="button"
-          tabIndex={0}
-          aria-pressed={isActive}
-          aria-label={`Exibir prévia: ${title}`}
-          onClick={selectScreen}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault()
-              selectScreen()
-            }
-          }}
-        >
-          <div className="sales-phone-screen">
-            <img
-              className="sales-phone-screenshot-v0 sales-phone-screenshot-dark-v0"
-              src={imageDark}
-              alt={`Captura real do Coach Fit Pro — ${title}, tema escuro, dados demonstrativos.`}
-              width="390"
-              height="844"
-              loading={isActive ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-            <img
-              className="sales-phone-screenshot-v0 sales-phone-screenshot-light-v0"
-              src={imageLight}
-              alt={`Captura real do Coach Fit Pro — ${title}, tema claro, dados demonstrativos.`}
-              width="390"
-              height="844"
-              loading={isActive ? 'eager' : 'lazy'}
-              decoding="async"
-            />
-            <div className="sales-phone-safe-area-v0" aria-hidden="true" />
-            <div className="sales-phone-statusbar" aria-hidden="true">
-              <span>09:30</span>
-              <span className="sales-phone-status-icons">
-                <span className="sales-signal" />
-                <span className="sales-wifi" />
-                <span className="sales-battery" />
-              </span>
-            </div>
-            <div className="sales-phone-notch" />
-            <div className="sales-app-mini-header flex items-center">
-              <span className="text-[10px] font-black uppercase text-emerald-200">{kicker}</span>
-            </div>
-            <h3 className="mt-4 text-lg font-black text-white">{title}</h3>
-            <p className="mt-1 text-xs text-zinc-400">{subtitle}</p>
-            {type === 'home' ? (
-              <div className="sales-current-home mt-3 grid gap-2">
-                <div className="grid grid-cols-2 gap-1.5">
-                  {[
-                    ['users', type === 'nutrition' ? 'Pacientes ativos' : 'Alunos ativos', '24'],
-                    ['chart', 'Constância média', '82%'],
-                    ['calendar', 'Agenda', '3 próximas'],
-                    ['bell', 'Notificações', '2 alertas'],
-                  ].map(([icon, label, value]) => (
-                    <div key={label} className="sales-professional-stat rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                      <div className="flex items-center gap-1.5 text-emerald-200">
-                        <NavIcon name={icon} className="h-3.5 w-3.5 shrink-0" />
-                        <small className="truncate text-[8px] font-bold text-zinc-400">{label}</small>
-                      </div>
-                      <strong className="mt-1 block truncate text-[11px] text-zinc-100">{value}</strong>
-                    </div>
-                  ))}
-                </div>
-                <div className="sales-professional-list rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                  <strong className="block text-[9px] text-zinc-100">Prioridades do dia</strong>
-                  {[
-                    ['Rafael Costa', 'Treino atualizado'],
-                    ['Camila Alves', 'Check-in recebido'],
-                  ].map(([name, status]) => (
-                    <div key={name} className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-emerald-300/20 text-[7px] font-black text-emerald-200">{name.split(' ').map((part) => part[0]).join('')}</span>
-                      <span className="min-w-0">
-                        <strong className="block truncate text-[8px] text-zinc-100">{name}</strong>
-                        <small className="block truncate text-[7px] text-zinc-400">{status}</small>
-                      </span>
-                    </div>
-                  ))}
+      <div className="cfa-stage">
+        {screens.map(({ title, scrolled, imageDark, imageLight }, index) => {
+          const position = screenPositions[index]
+          const isActive = position === 'center'
+          const selectScreen = () => setScreenPositions((current) => swapShowcasePositions(current, index))
+          return (
+            <article
+              key={title}
+              className={`cfa-phone cfa-phone-${index + 1} position-${position} ${isActive ? 'is-active' : ''}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              aria-label={`Exibir prévia: ${title}`}
+              onClick={selectScreen}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  selectScreen()
+                }
+              }}
+            >
+              <div className="cfa-frame">
+                <span className="cfa-btn cfa-btn-action" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-volup" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-voldown" aria-hidden="true" />
+                <span className="cfa-btn cfa-btn-power" aria-hidden="true" />
+                <div className="cfa-screen">
+                  <img
+                    className={`cfa-shot cfa-shot-dark ${scrolled ? 'cfa-shot-scrolled' : ''}`}
+                    src={imageDark}
+                    alt={`Captura real do app Coach Fit Pro no iPhone — ${title}, tema escuro.`}
+                    width="390"
+                    height="844"
+                    loading={isActive ? 'eager' : 'lazy'}
+                    decoding="async"
+                  />
+                  <img
+                    className={`cfa-shot cfa-shot-light ${scrolled ? 'cfa-shot-scrolled' : ''}`}
+                    src={imageLight}
+                    alt=""
+                    aria-hidden="true"
+                    width="390"
+                    height="844"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <SalesPhoneStatusBar />
+                  <span className="cfa-island" aria-hidden="true" />
+                  <span className="cfa-home-indicator" aria-hidden="true" />
                 </div>
               </div>
-            ) : null}
-            {type === 'workout' ? (
-              <div className="sales-current-workout mt-3 grid gap-2">
-                <div className="sales-app-preview-card flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-2.5">
-                  <span className="text-[9px] font-bold text-zinc-100">Treinos ativos</span>
-                  <strong className="text-[11px] text-emerald-200">18</strong>
-                </div>
-                {[
-                  ['Rafael Costa', 'Treino A • Peito e tríceps', '5 exercícios'],
-                  ['Camila Alves', 'Treino B • Inferiores', '6 exercícios'],
-                  ['Bruno Lima', 'Treino C • Costas', '4 exercícios'],
-                ].map(([name, focus, count]) => (
-                  <div key={name} className="sales-professional-row flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-emerald-300/15 text-emerald-200"><NavIcon name="dumbbell" className="h-3.5 w-3.5" /></span>
-                    <span className="min-w-0 flex-1">
-                      <strong className="block truncate text-[9px] text-zinc-100">{name}</strong>
-                      <small className="block truncate text-[7px] text-zinc-400">{focus}</small>
-                    </span>
-                    <small className="shrink-0 text-[7px] font-bold text-emerald-200">{count}</small>
-                  </div>
-                ))}
-                <span className="block rounded-lg bg-emerald-300 px-2 py-2 text-center text-[9px] font-black text-emerald-950">Novo treino</span>
-              </div>
-            ) : null}
-            {type === 'nutrition' ? (
-              <div className="sales-current-nutrition mt-3 grid gap-2">
-                <div className="sales-app-preview-card flex items-center justify-between gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-2.5">
-                  <span className="text-[9px] font-bold text-zinc-100">Pacientes ativos</span>
-                  <strong className="text-[11px] text-emerald-200">16</strong>
-                </div>
-                <div className="sales-professional-list rounded-xl border border-white/10 bg-white/[0.045] p-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <strong className="text-[9px] text-zinc-100">Dietas prescritas</strong>
-                    <small className="text-[7px] font-bold text-emerald-200">Ver todas</small>
-                  </div>
-                  {[
-                    ['Ana Ribeiro', 'Fase 2 • Definição'],
-                    ['Lucas Nunes', 'Plano alimentar • Atual'],
-                    ['Beatriz Costa', 'Revisão pendente'],
-                  ].map(([name, status]) => (
-                    <div key={name} className="mt-2 flex items-center gap-2 border-t border-white/10 pt-2">
-                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-orange-300/20 text-[7px] font-black text-orange-200">{name.split(' ').map((part) => part[0]).join('')}</span>
-                      <span className="min-w-0">
-                        <strong className="block truncate text-[8px] text-zinc-100">{name}</strong>
-                        <small className="block truncate text-[7px] text-zinc-400">{status}</small>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-                <span className="block rounded-lg bg-emerald-300 px-2 py-2 text-center text-[9px] font-black text-emerald-950">Nova dieta</span>
-              </div>
-            ) : null}
-            <div className={`sales-phone-bottom-nav ${type === 'nutrition' ? 'is-nutritionist' : ''}`}>
-              {[
-                ['dashboard', 'Início', 'emerald'],
-                ['users', type === 'nutrition' ? 'Pacientes' : 'Alunos', 'cyan'],
-                ...(type === 'nutrition' ? [] : [['dumbbell', 'Treino', 'lime']]),
-                ['nutrition', 'Dieta', 'emerald'],
-                ['menu', 'Menu', 'emerald'],
-              ].map(([icon, label, tone]) => (
-                <span key={label} className={`sales-phone-nav-item tone-${tone} ${label === (type === 'home' ? 'Início' : type === 'workout' ? 'Treino' : type === 'nutrition' ? 'Dieta' : '') ? 'is-active' : ''}`}>
-                  <NavIcon name={icon} className="h-3.5 w-3.5" />
-                  {label}
-                </span>
-              ))}
-            </div>
-          </div>
-        </article>
-        )
-      })}
+            </article>
+          )
+        })}
+      </div>
     </div>
   )
 }
@@ -16589,7 +16585,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }))
     if (nextCompleted) {
       const nextPendingAfterCompletion = currentSets.find((item) => item.key !== setItem.key && !item.completed)
-      const prescribedRestSeconds = getWorkoutSetRestSeconds(exercise, nextPendingAfterCompletion?.number || setItem.number)
+      const prescribedRestSeconds = getWorkoutSetRestSeconds(exercise, setItem.number)
       setExerciseCompleteDismissedKey('')
       setSeriesFeedback({ exerciseKey: currentCardioKey, number: setItem.number, nextNumber: nextPendingAfterCompletion?.number || null })
       if (nextPendingAfterCompletion && prescribedRestSeconds > 0) {
@@ -21022,6 +21018,8 @@ function formatAppPaymentStatus(status) {
 }
 
 async function sendLocalNotification(title, body, options = {}) {
+  // No iPhone (app nativo) o aviso vira uma notificação local do sistema.
+  if (options.nativeFallback && await sendNativeLocalNotification(title, body, { url: options.data?.url || '' })) return true
   if (!('Notification' in window) || Notification.permission !== 'granted') return false
   try {
     let registration = await navigator.serviceWorker?.getRegistration()
@@ -21381,8 +21379,8 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     ? serverFinancialAccessOpen
     : temporaryAccessOpen || hasStudentAccess(student)
   const restrictedTabs = patientMode
-    ? ['dieta', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
-    : ['treino', 'dieta', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
+    ? ['dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
+    : ['treino', 'dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
   const workoutSeconds = workoutElapsedSeconds + (workoutStartedAt ? Math.floor((workoutClock - workoutStartedAt) / 1000) : 0)
   const waterGoalMl = Math.max(500, Number(student?.waterGoalMl || 2500))
   const waterStorageDate = new Date().toLocaleDateString('sv-SE')
@@ -21394,11 +21392,19 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [waterEntries, setWaterEntries] = useState([])
   const [waterGoalCelebration, setWaterGoalCelebration] = useState(false)
   const [waterNotificationStatus, setWaterNotificationStatus] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
+  const nativeLocalNotifications = isNativeLocalNotificationsAvailable()
+  const waterReminderKey = waterReminderStorageKey(student?.id)
+  const waterReminderFiredKey = `${waterReminderKey}-fired`
+  const [waterReminder, setWaterReminder] = useState(() => loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
+  const [waterReminderPermission, setWaterReminderPermission] = useState(nativeLocalNotifications ? 'checking' : (typeof Notification !== 'undefined' ? Notification.permission : 'web'))
+  const [waterReminderBusy, setWaterReminderBusy] = useState(false)
+  const [waterReminderNotice, setWaterReminderNotice] = useState(null)
   const navItems = [
     { id: 'inicio', label: 'Início', icon: 'dashboard', tone: 'emerald' },
     { id: 'treino', label: 'Treino', icon: 'dumbbell', tone: 'lime' },
     { id: 'dieta', label: 'Dieta', icon: 'nutrition', tone: 'orange' },
     { id: 'agua', label: 'Água', icon: 'water', tone: 'sky' },
+  { id: 'compras', label: 'Lista de compras', icon: 'cart', tone: 'amber' },
     { id: 'checkin', label: 'Check-in', icon: 'camera', tone: 'rose' },
     { id: 'mensagens', label: 'Chat', icon: 'message', tone: 'blue' },
     { id: 'pagamentos', label: 'Fatura', icon: 'wallet', tone: 'green' },
@@ -21410,8 +21416,8 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   ].filter((item) => !patientMode || item.id !== 'treino')
   const primaryStudentNavItems = [
     ...(patientMode
-      ? ['inicio', 'dieta', 'agua', 'progresso', 'checkin']
-      : ['inicio', 'treino', 'dieta', 'agua', 'progresso']),
+      ? ['inicio', 'dieta', 'compras', 'agua', 'progresso', 'checkin']
+      : ['inicio', 'treino', 'dieta', 'compras', 'agua', 'progresso']),
   ].map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const secondaryStudentNavIds = patientMode
     ? ['mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
@@ -21471,6 +21477,110 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   useEffect(() => {
     persistStudentTab(student?.id, activeTab)
   }, [activeTab, student?.id])
+
+  useEffect(() => {
+    setWaterReminder(loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
+    setWaterReminderNotice(null)
+  }, [student?.id])
+
+  useEffect(() => {
+    getWaterReminderPermissionState()
+      .then((state) => setWaterReminderPermission(state))
+      .catch(() => setWaterReminderPermission(nativeLocalNotifications ? 'unsupported' : 'web'))
+  }, [nativeLocalNotifications])
+
+  // No iPhone, os lembretes ficam agendados no sistema: chegam mesmo com o app fechado.
+  useEffect(() => {
+    if (!nativeLocalNotifications) return
+    let active = true
+    const delay = window.setTimeout(() => {
+      syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl })
+        .then((result) => {
+          if (!active) return
+          if (result?.reason === 'permission') setWaterReminderPermission('denied')
+          else if (result?.ok) setWaterReminderPermission('granted')
+        })
+        .catch(() => undefined)
+    }, 900)
+    return () => { active = false; window.clearTimeout(delay) }
+  }, [nativeLocalNotifications, waterReminder, studentFirstName, waterGoalMl])
+
+  // No navegador, o lembrete aparece enquanto o app estiver aberto.
+  useEffect(() => {
+    if (nativeLocalNotifications || !waterReminder.enabled) return undefined
+    const check = () => {
+      const next = getDueWaterReminder(waterReminder, new Date())
+      if (!next) return
+      if (next.key === readLocalStorage(waterReminderFiredKey, '')) return
+      writeLocalStorage(waterReminderFiredKey, next.key)
+      setWaterReminderNotice({ text: 'Hora de beber água! Lembre-se de registrar no app.', at: Date.now() })
+      void sendLocalNotification('Hora de beber água', buildWaterReminderMessage(studentFirstName, waterGoalMl).body, { tag: `water-reminder-${student?.id}` })
+    }
+    check()
+    const timer = window.setInterval(check, 20000)
+    return () => window.clearInterval(timer)
+  }, [nativeLocalNotifications, waterReminder, waterReminderFiredKey, studentFirstName, student?.name, student?.id, waterGoalMl])
+
+  useEffect(() => {
+    // Comemoração da meta de água fora da aba Água: some sozinha.
+    if (!waterGoalCelebration || activeTab === 'agua') return undefined
+    const timer = window.setTimeout(() => setWaterGoalCelebration(false), 5200)
+    return () => window.clearTimeout(timer)
+  }, [waterGoalCelebration, activeTab])
+  useEffect(() => {
+    if (!waterReminderNotice) return undefined
+    const timer = window.setTimeout(() => setWaterReminderNotice(null), 9000)
+    return () => window.clearTimeout(timer)
+  }, [waterReminderNotice])
+
+  async function updateWaterReminder(patch = {}) {
+    const next = normalizeWaterReminder({ ...waterReminder, ...patch })
+    setWaterReminder(next)
+    saveWaterReminder(window.localStorage, waterReminderKey, next)
+    if (patch.enabled === false) {
+      setWaterReminderNotice(null)
+      await clearNativeWaterReminders()
+      return
+    }
+    if (!next.enabled) return
+    setWaterReminderBusy(true)
+    try {
+      let permission = await getWaterReminderPermissionState()
+      setWaterReminderPermission(permission)
+      if (permission === 'prompt' || permission === 'web') {
+        permission = await requestWaterReminderPermission()
+        setWaterReminderPermission(permission)
+        if (!nativeLocalNotifications && typeof Notification !== 'undefined') setWaterNotificationStatus(Notification.permission)
+      }
+      if (permission === 'denied' || permission === 'unsupported') {
+        const off = { ...next, enabled: false }
+        setWaterReminder(off)
+        saveWaterReminder(window.localStorage, waterReminderKey, off)
+        return
+      }
+      if (nativeLocalNotifications) {
+        await syncNativeWaterReminders(next, { studentFirstName, goalMl: waterGoalMl })
+      }
+    } catch {
+      // A configuração fica salva; uma nova tentativa ocorre na próxima abertura.
+    } finally {
+      setWaterReminderBusy(false)
+    }
+  }
+
+  async function askWaterReminderPermission() {
+    setWaterReminderBusy(true)
+    try {
+      const permission = await requestWaterReminderPermission()
+      setWaterReminderPermission(permission)
+      if (permission === 'granted') {
+        if (!waterReminder.enabled) await updateWaterReminder({ enabled: true })
+        else if (nativeLocalNotifications) await syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl })
+      }
+    } finally {
+      setWaterReminderBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (activeTab !== 'dieta' || !student?.id || !onLoadMealLogs) return undefined
@@ -21606,7 +21716,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         const notificationDelivered = await sendLocalNotification(
           'Meta de água concluída',
           `Parabéns, ${studentFirstName}! Você completou sua hidratação de hoje.`,
-          { tag: `water-goal-${student?.id}-${waterStorageDate}`, data: { url: `${window.location.pathname}?alunoTab=agua` } },
+          { tag: `water-goal-${student?.id}-${waterStorageDate}`, data: { url: `${window.location.pathname}?alunoTab=agua` }, nativeFallback: true },
         )
         if (notificationDelivered) writeLocalStorage(waterGoalNoticeKey, '1')
       }
@@ -21785,6 +21895,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           entries={waterEntries}
           celebration={waterGoalCelebration}
           notificationStatus={waterNotificationStatus}
+          reminder={waterReminder}
+          reminderPermission={waterReminderPermission}
+          reminderBusy={waterReminderBusy}
+          nativeReminders={nativeLocalNotifications}
+          onUpdateReminder={updateWaterReminder}
+          onAskReminderPermission={askWaterReminderPermission}
           professionalReference={patientMode ? 'pela nutricionista' : 'pelo treinador'}
           onAddWater={addWater}
           onUndoLast={undoLastWater}
@@ -21793,6 +21909,10 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           onDismissCelebration={() => setWaterGoalCelebration(false)}
         />
       )
+    }
+
+    if (activeTab === 'compras') {
+      return <StudentShoppingList studentId={student?.id} patientMode={patientMode} professionalName={professionalName} />
     }
 
     if (activeTab === 'equipe' && accountEmail) {
@@ -21829,7 +21949,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           {studentProfessionalCollaborators.filter((collaborator) => collaborator.area === 'workout').map((collaborator) => (
             <div key={collaborator.delegationId || `${collaborator.professionalId}-workout`} className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-300/20 bg-white/[0.04] p-3">
               {collaborator.professionalAvatarUrl ? <img src={collaborator.professionalAvatarUrl} alt={`Foto de ${collaborator.professionalName || 'treinador'}`} className="h-11 w-11 rounded-full object-cover" /> : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-300/15 font-black text-emerald-100">{String(collaborator.professionalName || 'T').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toLocaleUpperCase('pt-BR')}</span>}
-              <span className="min-w-0"><small className="block text-xs font-bold uppercase tracking-[.12em] text-emerald-300">Treinador colaborador</small><strong className="block truncate text-sm">{collaborator.professionalName}</strong><small className="block truncate text-xs text-zinc-400">{collaborator.teamName || 'Equipe profissional'}</small></span>
+              <span className="min-w-0"><small className="block text-xs font-bold uppercase tracking-[.12em] text-emerald-300">{patientMode ? 'Profissional colaborador' : 'Treinador colaborador'}</small><strong className="block truncate text-sm">{collaborator.professionalName}</strong><small className="block truncate text-xs text-zinc-400">{collaborator.teamName || 'Equipe profissional'}</small></span>
             </div>
           ))}
           {studentWorkouts.length > 1 ? (
@@ -21994,7 +22114,27 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
 
   return (
     <div className={`app-shell student-mobile-shell ${activeTab === 'mensagens' ? 'student-chat-active' : ''} ${activeTab === 'treino' ? 'student-workout-active' : ''} student-theme-sync-v1 fit-gradient-bg app-theme-${theme} min-h-screen w-full max-w-full text-zinc-100`} data-theme={theme} data-build={COACH_FIT_PRO_BUILD_MARKER} style={mergeThemeStyle(appAdminSettings, theme)}>
+      <StudentEntranceLaunch />
       {xpGain > 0 && activeTab !== 'treino' && <div className="student-xp-gain" role="status" aria-live="polite"><strong>+{xpGain} XP</strong><span>Progresso registrado</span></div>}
+      {waterGoalCelebration && activeTab !== 'agua' ? (
+        <div className="student-water-goal-overlay" role="status" aria-live="polite" onClick={() => setWaterGoalCelebration(false)}>
+          <div className="student-water-goal-card">
+            <span className="student-water-goal-burst" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
+            <span className="student-water-goal-badge" aria-hidden="true"><NavIcon name="water" className="h-6 w-6" /></span>
+            <strong>Meta de água concluída!</strong>
+            <small>Parabéns{studentFirstName ? ', ' + studentFirstName : ''}! Você bebeu {(waterGoalMl / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L hoje.</small>
+            <button type="button" onClick={(event) => { event.stopPropagation(); setWaterGoalCelebration(false); openTab('agua') }}>Ver minha hidratação</button>
+          </div>
+        </div>
+      ) : null}
+      {waterReminderNotice ? (
+        <div className="student-water-reminder-toast" role="status" aria-live="polite">
+          <span aria-hidden="true"><NavIcon name="water" className="h-5 w-5" /></span>
+          <strong>{waterReminderNotice.text}</strong>
+          <button type="button" onClick={() => { setWaterReminderNotice(null); openTab('agua') }}>Registrar</button>
+          <button type="button" aria-label="Fechar aviso" onClick={() => setWaterReminderNotice(null)}><NavIcon name="close" className="h-4 w-4" /></button>
+        </div>
+      ) : null}
       <header className="student-header-nav sticky top-0 z-30 border-b border-white/10 bg-zinc-950/94 px-3 py-2.5 shadow-2xl shadow-black/25 backdrop-blur-xl lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <button type="button" aria-label={patientMode ? 'Abrir menu do paciente' : 'Abrir menu do aluno'} aria-expanded={menuOpen} aria-controls="student-mobile-menu-dialog" onClick={() => setMenuOpen(true)} className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-white/10 text-zinc-100">
@@ -22729,7 +22869,7 @@ function StudentWaterQuickCard({ goalMl, currentMl, onOpen }) {
   )
 }
 
-function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = false, notificationStatus = 'default', professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
+function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = false, notificationStatus = 'default', reminder = DEFAULT_WATER_REMINDER, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
   const safeGoal = Math.max(500, Number(goalMl || 2500))
   const safeCurrent = Math.max(0, Math.min(Number(currentMl || 0), safeGoal))
   const percent = Math.round((safeCurrent / safeGoal) * 100)
@@ -22737,13 +22877,13 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
   const currentLiters = (safeCurrent / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
   const goalLiters = (safeGoal / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
   const milestones = [25, 50, 75, 100]
+  const safeReminder = normalizeWaterReminder(reminder)
+  const reminderActive = safeReminder.enabled && (reminderPermission === 'granted' || reminderPermission === 'web' || reminderPermission === 'checking')
   const permissionLabel = notificationStatus === 'granted'
-    ? 'Notificações ativas'
+    ? 'Avisos de meta ativos'
     : notificationStatus === 'denied'
-      ? 'Notificações bloqueadas no navegador'
-      : notificationStatus === 'unsupported'
-        ? 'Notificações indisponíveis neste navegador'
-        : 'Ativar notificações'
+      ? 'Avisos bloqueados no navegador'
+      : 'Ativar avisos de meta'
 
   return (
     <StudentAppSection title="Hidratação" action="Meta diária">
@@ -22819,12 +22959,70 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
           </div>
 
           <aside className="student-hydration-settings">
-            <p>Lembrete de conquista</p>
-            <span>Ao concluir 100%, o aplicativo comemora e pode avisar no celular.</span>
-            <button type="button" disabled={notificationStatus !== 'default'} onClick={onRequestNotifications} className="student-water-notification-button">
-              <NavIcon name={notificationStatus === 'granted' ? 'check' : 'notifications'} className="h-4 w-4" />
-              {permissionLabel}
-            </button>
+            <div className="student-water-reminder-panel" data-native={nativeReminders ? 'true' : 'false'}>
+              <div className="student-water-reminder-head">
+                <span className="student-water-reminder-icon" aria-hidden="true"><NavIcon name="bell" className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <strong>Lembrete para beber água</strong>
+                  <small>{reminderActive ? describeReminderWindow(safeReminder) : 'Desligado. Ative para receber avisos no horário.'}</small>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={reminderActive}
+                  aria-label="Ativar lembrete para beber água"
+                  disabled={reminderBusy}
+                  onClick={() => onUpdateReminder({ enabled: !reminderActive })}
+                  className={`student-water-reminder-switch ${reminderActive ? 'is-on' : ''}`}
+                >
+                  <span />
+                </button>
+              </div>
+              {reminderActive ? (
+                <div className="student-water-reminder-fields">
+                  <label>
+                    <span>Lembrar a cada</span>
+                    <select value={safeReminder.intervalMinutes} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ intervalMinutes: Number(event.target.value) })}>
+                      {WATER_REMINDER_INTERVAL_OPTIONS.map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="student-water-reminder-times">
+                    <label>
+                      <span>Das</span>
+                      <input type="time" value={safeReminder.startTime} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ startTime: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>Até</span>
+                      <input type="time" value={safeReminder.endTime} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ endTime: event.target.value })} />
+                    </label>
+                  </div>
+                  <p className="student-water-reminder-preview">{countDailyWaterReminders(safeReminder)} {countDailyWaterReminders(safeReminder) === 1 ? 'aviso' : 'avisos'} por dia.</p>
+                </div>
+              ) : null}
+              {reminderPermission === 'denied' || (safeReminder.enabled && reminderPermission === 'unsupported') ? (
+                <p className="student-water-reminder-note is-warning">
+                  {nativeReminders
+                    ? 'As notificações estão bloqueadas. Libere em Ajustes do iPhone › Coach Fit Pro › Notificações.'
+                    : 'As notificações estão bloqueadas neste dispositivo. Libere para o site nas configurações do navegador.'}
+                </p>
+              ) : (safeReminder.enabled || reminderPermission === 'prompt') && reminderPermission !== 'granted' ? (
+                <button type="button" onClick={onAskReminderPermission} disabled={reminderBusy} className="student-water-notification-button">
+                  <NavIcon name="bell" className="h-4 w-4" /> {reminderBusy ? 'Ativando...' : 'Permitir notificações'}
+                </button>
+              ) : null}
+              <p className="student-water-reminder-note">
+                {nativeReminders
+                  ? 'No iPhone, os lembretes chegam mesmo com o app fechado.'
+                  : 'No navegador, os lembretes aparecem enquanto o app estiver aberto, com um aviso na tela.'}
+              </p>
+            </div>
+            {!nativeReminders && (notificationStatus === 'default' || notificationStatus === 'granted') ? (
+              <button type="button" disabled={notificationStatus !== 'default'} onClick={onRequestNotifications} className="student-water-notification-button">
+                <NavIcon name={notificationStatus === 'granted' ? 'check' : 'trophy'} className="h-4 w-4" />
+                {permissionLabel}
+              </button>
+            ) : null}
+            <span className="student-water-reminder-goal-note">Ao concluir 100%, o aplicativo comemora sua meta.</span>
             <button type="button" onClick={onReset} disabled={!safeCurrent} className="student-water-action student-water-action--reset">Reiniciar dia</button>
           </aside>
         </div>
@@ -27832,6 +28030,46 @@ function ThemeToggle({ theme, onToggle, className = '' }) {
   )
 }
 
+const COACH_FIT_PRO_APP_STORE_URL = 'https://apps.apple.com/br/app/coach-fit-pro/id6827708756'
+
+function AppStoreAppleIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M17.05 12.54c-.03-2.5 2.04-3.7 2.13-3.76-1.16-1.7-2.97-1.93-3.61-1.96-1.54-.16-3 .9-3.78.9-.78 0-1.98-.88-3.26-.86-1.68.03-3.22.98-4.08 2.48-1.74 3.02-.44 7.49 1.25 9.94.83 1.2 1.82 2.55 3.12 2.5 1.25-.05 1.72-.81 3.24-.81 1.51 0 1.94.81 3.26.79 1.35-.03 2.2-1.23 3.02-2.43.95-1.4 1.34-2.75 1.36-2.82-.03-.01-2.61-1-2.64-3.97zM14.57 5.2c.69-.83 1.15-1.99 1.02-3.14-.99.04-2.18.66-2.89 1.49-.64.74-1.2 1.92-1.05 3.05 1.1.09 2.23-.56 2.92-1.4z" />
+    </svg>
+  )
+}
+
+function AppStoreBadge({ className = '' }) {
+  return (
+    <a
+      href={COACH_FIT_PRO_APP_STORE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`appstore-badge ${className}`}
+      aria-label="Baixar o Coach Fit Pro na App Store"
+    >
+      <img src={appStoreBadgeSvg} alt="Baixar na App Store" className="appstore-badge-img" width="180" height="60" draggable="false" />
+    </a>
+  )
+}
+
+function SalesPrice({ price, suffix, large = false, className = '' }) {
+  const raw = String(price ?? '').trim()
+  const match = raw.match(/^(R\$)\s*(.+)$/)
+  const currency = match ? match[1] : ''
+  const value = match ? match[2] : raw
+  return (
+    <span className={`sales-plan-price ${large ? 'sales-plan-price-large' : ''} ${className}`}>
+      <span className="sales-plan-price-main">
+        {currency ? <span className="sales-plan-price-currency">{currency}</span> : null}
+        <span className="sales-plan-price-value">{value}</span>
+      </span>
+      {suffix ? <span className="sales-plan-price-suffix">{suffix}</span> : null}
+    </span>
+  )
+}
+
 function BrandLockup({ subtitle = '', large = false, compact = false }) {
   return (
     <div
@@ -27976,6 +28214,185 @@ function AppStoreReviewPanel({ onBack }) {
   )
 }
 
+const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build74'
+
+// Build 74 - abertura "Traço" também na entrada do aluno/paciente (uma vez por sessão).
+function StudentEntranceLaunch() {
+  const [visible, setVisible] = useState(() => {
+    try {
+      return window.sessionStorage.getItem(STUDENT_ENTRANCE_LAUNCH_KEY) !== '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    if (!visible) return
+    try { window.sessionStorage.setItem(STUDENT_ENTRANCE_LAUNCH_KEY, '1') } catch {}
+  }, [visible])
+  if (!visible) return null
+  return <LaunchTransition onDone={() => setVisible(false)} />
+}
+
+const SHOPPING_SUGGESTIONS = ['Frutas', 'Verduras', 'Legumes', 'Ovos', 'Frango', 'Carne', 'Peixe', 'Iogurte', 'Aveia', 'Arroz', 'Feijão', 'Castanhas', 'Azeite']
+
+function shoppingListStorageKey(studentId = '') {
+  return `fitcoach-shopping-list-${studentId || 'aluno'}`
+}
+
+function createShoppingItemId() {
+  return `shop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+function StudentShoppingList({ studentId = '', patientMode = false, professionalName = '' }) {
+  const storageKey = shoppingListStorageKey(studentId)
+  const [items, setItems] = useState(() => {
+    try {
+      const parsed = JSON.parse(readLocalStorage(storageKey, '[]'))
+      return Array.isArray(parsed) ? parsed.filter((item) => item?.id && item?.text).slice(0, 200) : []
+    } catch {
+      return []
+    }
+  })
+  const [draft, setDraft] = useState('')
+  const [quantity, setQuantity] = useState('')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+
+  useEffect(() => {
+    let parsed = []
+    try {
+      const raw = JSON.parse(readLocalStorage(storageKey, '[]'))
+      parsed = Array.isArray(raw) ? raw.filter((item) => item?.id && item?.text).slice(0, 200) : []
+    } catch {
+      parsed = []
+    }
+    setItems(parsed)
+  }, [storageKey])
+
+  useEffect(() => {
+    writeLocalStorage(storageKey, JSON.stringify(items.slice(0, 200)))
+  }, [items, storageKey])
+
+  const pending = items.filter((item) => !item.done)
+  const bought = items.filter((item) => item.done)
+
+  function addItem(text, qty = '') {
+    const cleanText = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 80)
+    if (!cleanText) return
+    const cleanQty = String(qty || '').trim().replace(/\s+/g, ' ').slice(0, 24)
+    setItems((current) => {
+      const existing = current.find((item) => item.text.toLocaleLowerCase('pt-BR') === cleanText.toLocaleLowerCase('pt-BR') && !item.done)
+      if (existing) {
+        return current.map((item) => (item.id === existing.id ? { ...item, quantity: cleanQty || item.quantity } : item))
+      }
+      return [{ id: createShoppingItemId(), text: cleanText, quantity: cleanQty, done: false, at: new Date().toISOString() }, ...current].slice(0, 200)
+    })
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    addItem(draft, quantity)
+    setDraft('')
+    setQuantity('')
+  }
+
+  function toggleItem(id) {
+    setItems((current) => current.map((item) => (item.id === id ? { ...item, done: !item.done } : item)))
+  }
+
+  function removeItem(id) {
+    setItems((current) => current.filter((item) => item.id !== id))
+  }
+
+  function clearBought() {
+    setItems((current) => current.filter((item) => !item.done))
+  }
+
+  function clearAll() {
+    setItems([])
+  }
+
+  return (
+    <StudentAppSection title="Lista de compras" action={items.length ? `${bought.length}/${items.length} comprados` : 'Vazia'}>
+      <div className="student-shopping-page">
+        <p className="student-shopping-intro">
+          Anote o que precisa comprar para {patientMode ? 'sua dieta' : 'a sua semana de treinos e dieta'}{professionalName ? ` e mantenha a lista perto de ${professionalName}` : ''}. A lista fica salva neste dispositivo.
+        </p>
+        <form className="student-shopping-form" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            inputMode="text"
+            value={draft}
+            maxLength={80}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Digite o que deseja comprar"
+            aria-label="Digite o que deseja comprar"
+            autoComplete="off"
+            autoFocus={false}
+            className="student-shopping-input"
+          />
+          <input
+            type="text"
+            value={quantity}
+            maxLength={24}
+            onChange={(event) => setQuantity(event.target.value)}
+            placeholder="Qtd."
+            aria-label="Quantidade"
+            className="student-shopping-qty"
+          />
+          <button type="submit" disabled={!draft.trim()} className="student-shopping-add">
+            <NavIcon name="plus" className="h-4 w-4" /> Adicionar
+          </button>
+        </form>
+
+        <div className="student-shopping-suggest-toggle">
+          <button type="button" aria-expanded={showSuggestions} onClick={() => setShowSuggestions((current) => !current)}>
+            <NavIcon name="lightbulb" className="h-4 w-4" /> {showSuggestions ? 'Ocultar sugestões' : 'Ver sugestões rápidas (opcional)'}
+          </button>
+        </div>
+        {showSuggestions ? (
+          <div className="student-shopping-suggestions" aria-label="Sugestões rápidas">
+            {SHOPPING_SUGGESTIONS.filter((name) => !items.some((item) => item.text.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR') && !item.done)).map((name) => (
+              <button key={name} type="button" onClick={() => addItem(name)}>+ {name}</button>
+            ))}
+          </div>
+        ) : null}
+
+        {items.length ? (
+          <>
+            <ul className="student-shopping-list" aria-label="Itens a comprar">
+              {[...pending, ...bought].map((item) => (
+                <li key={item.id} className={item.done ? 'is-done' : ''}>
+                  <button type="button" role="checkbox" aria-checked={item.done} aria-label={`${item.done ? 'Desmarcar' : 'Marcar como comprado'}: ${item.text}`} onClick={() => toggleItem(item.id)} className="student-shopping-check">
+                    <NavIcon name={item.done ? 'check' : 'cart'} className="h-4 w-4" />
+                  </button>
+                  <span className="student-shopping-text">
+                    <strong>{item.text}</strong>
+                    {item.quantity ? <small>{item.quantity}</small> : null}
+                  </span>
+                  <button type="button" aria-label={`Remover ${item.text}`} onClick={() => removeItem(item.id)} className="student-shopping-remove">
+                    <NavIcon name="trash" className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="student-shopping-footer">
+              <span>{pending.length} {pending.length === 1 ? 'item para comprar' : 'itens para comprar'}</span>
+              <button type="button" onClick={clearBought} disabled={!bought.length} className="student-shopping-clear">Limpar comprados</button>
+              <button type="button" onClick={clearAll} className="student-shopping-clear is-danger">Limpar lista</button>
+            </div>
+          </>
+        ) : (
+          <div className="student-shopping-empty">
+            <span aria-hidden="true"><NavIcon name="cart" className="h-7 w-7" /></span>
+            <strong>Sua lista está vazia</strong>
+            <small>Digite o nome e a quantidade de cada item. Pode ser qualquer coisa que você precise comprar.</small>
+          </div>
+        )}
+      </div>
+    </StudentAppSection>
+  )
+}
+
 function NavIcon({ name, className = '' }) {
   const common = {
     fill: 'none',
@@ -28003,6 +28420,7 @@ function NavIcon({ name, className = '' }) {
     settings: <><path d="M12 15.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5Z" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1.82V22h-3.34v-.18A1.65 1.65 0 0 0 9.4 20a1.65 1.65 0 0 0-1.82-.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1.82-.33H2v-3.34h.18A1.65 1.65 0 0 0 4 9.4a1.65 1.65 0 0 0 .33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-.6 1.65 1.65 0 0 0 .33-1.82V2h3.34v.18A1.65 1.65 0 0 0 14.6 4a1.65 1.65 0 0 0 1.82.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.36.4.71.6 1h2v3.34h-.18A1.65 1.65 0 0 0 20 14.6c-.2.14-.4.27-.6.4Z" /></>,
     credit: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
     water: <><path d="M12 2s6 6.5 6 12a6 6 0 0 1-12 0C6 8.5 12 2 12 2Z" /><path d="M9.5 15.5A3.1 3.1 0 0 0 12 17" /></>,
+    cart: <><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2.5 3h2.2l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.9a1.6 1.6 0 0 0 1.6-1.2L21 7H6" /></>,
     trophy: <><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M5 5H3v2a4 4 0 0 0 4 4" /><path d="M19 5h2v2a4 4 0 0 1-4 4" /></>,
     muscle: <><path d="M12 3a3 3 0 0 1 3 3c0 1.1-.6 2-1.4 2.5l2.2 1.8 2 7.2-2.4.7-1.4-5-1.1 4.4.8 4.4h-3.4l.8-4.4-1.1-4.4-1.4 5-2.4-.7 2-7.2 2.2-1.8A2.9 2.9 0 0 1 9 6a3 3 0 0 1 3-3Z" /></>,
     layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 16 9 5 9-5" /></>,
@@ -30056,3 +30474,6 @@ function Badge({ tone, children }) {
 
   return <span className={`rounded border px-2 py-1 text-xs font-black ${className}`}>{formatUiText(children)}</span>
 }
+
+// Build 74 - export para testes e previas automatizadas.
+export { StudentHydrationPage, StudentShoppingList, StudentEntranceLaunch }

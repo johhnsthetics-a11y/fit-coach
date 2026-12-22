@@ -1,0 +1,503 @@
+/* Build 74 - lembrete para beber água e lista de compras (aluno/paciente). */
+/* coach-fit-pro-student-reminder-shopping-build74-20261221 */
+
+.student-water-reminder-panel {
+  display: grid;
+  gap: 0.8rem;
+  border: 1px solid rgba(56, 189, 248, 0.26);
+  border-radius: 0.9rem;
+  background: linear-gradient(160deg, rgba(14, 165, 233, 0.14), rgba(8, 13, 22, 0.6));
+  padding: 0.9rem;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.student-water-reminder-head {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.student-water-reminder-icon {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: 0.8rem;
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  background: rgba(14, 165, 233, 0.18);
+  color: #7dd3fc;
+}
+.student-water-reminder-head strong {
+  display: block;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+.student-water-reminder-head small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: #bae6fd;
+}
+.student-water-reminder-switch {
+  position: relative;
+  width: 3rem;
+  height: 1.75rem;
+  flex: none;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(71, 85, 105, 0.6);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.student-water-reminder-switch span {
+  position: absolute;
+  top: 0.18rem;
+  left: 0.2rem;
+  width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 999px;
+  background: #e2e8f0;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.student-water-reminder-switch.is-on {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: #0ea5e9;
+}
+.student-water-reminder-switch.is-on span {
+  transform: translateX(1.15rem);
+  background: #fff;
+}
+.student-water-reminder-switch:disabled { opacity: 0.6; cursor: wait; }
+.student-water-reminder-fields {
+  display: grid;
+  gap: 0.6rem;
+}
+.student-water-reminder-fields label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+}
+.student-water-reminder-fields select,
+.student-water-reminder-fields input {
+  width: 100%;
+  min-height: 2.6rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(2, 6, 23, 0.7);
+  padding: 0 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #f1f5f9;
+  color-scheme: dark;
+}
+.student-water-reminder-times {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.student-water-reminder-preview {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #e0f2fe;
+}
+.student-water-reminder-note {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+.student-water-reminder-note.is-warning {
+  border-radius: 0.6rem;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.1);
+  padding: 0.55rem 0.65rem;
+  color: #fde68a;
+  font-weight: 700;
+}
+.student-water-reminder-goal-note {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: #94a3b8;
+}
+
+.student-water-reminder-toast {
+  position: fixed;
+  top: max(0.9rem, env(safe-area-inset-top));
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(92vw, 26rem);
+  transform: translateX(-50%);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 1rem;
+  background: rgba(2, 20, 36, 0.96);
+  padding: 0.7rem 0.75rem;
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(12px);
+  animation: studentWaterToastIn 0.35s ease both;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.student-water-reminder-toast > span {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  flex: none;
+  border-radius: 0.7rem;
+  background: rgba(14, 165, 233, 0.2);
+  color: #7dd3fc;
+}
+.student-water-reminder-toast strong {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #f0f9ff;
+}
+.student-water-reminder-toast button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-height: 2.2rem;
+  border-radius: 0.6rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+.student-water-reminder-toast button:first-of-type {
+  background: #0ea5e9;
+  border-color: #0ea5e9;
+  color: #04121f;
+}
+@keyframes studentWaterToastIn {
+  from { opacity: 0; transform: translate(-50%, -0.8rem); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Lista de compras */
+.student-shopping-page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.9rem;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.student-shopping-intro {
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: #a1a1aa;
+}
+.student-shopping-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem auto;
+  gap: 0.5rem;
+}
+.student-shopping-input,
+.student-shopping-qty {
+  min-height: 2.9rem;
+  min-width: 0;
+  border-radius: 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(9, 9, 11, 0.75);
+  padding: 0 0.85rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #fafafa;
+}
+.student-shopping-input::placeholder,
+.student-shopping-qty::placeholder { color: #71717a; }
+.student-shopping-input:focus,
+.student-shopping-qty:focus,
+.student-water-reminder-fields select:focus,
+.student-water-reminder-fields input:focus {
+  outline: 2px solid rgba(245, 158, 11, 0.6);
+  outline-offset: 1px;
+}
+.app-shell.student-mobile-shell .student-shopping-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.9rem;
+  border-radius: 0.8rem;
+  background: #f59e0b;
+  padding: 0 1rem;
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: #1c1102;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.student-shopping-add:hover:not(:disabled) { transform: translateY(-1px); }
+.app-shell.student-mobile-shell .student-shopping-add:disabled { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px dashed rgba(251, 191, 36, 0.45); cursor: not-allowed; }
+.student-shopping-suggestions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0.4rem;
+}
+.app-shell.student-mobile-shell .student-shopping-suggestions button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 2.2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  background: rgba(251, 191, 36, 0.08);
+  padding: 0 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #fcd34d;
+}
+.student-shopping-list {
+  display: grid;
+  gap: 0.45rem;
+}
+.student-shopping-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(24, 24, 27, 0.7);
+  padding: 0.55rem 0.65rem;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+.student-shopping-list li.is-done {
+  border-color: rgba(52, 211, 153, 0.3);
+  background: rgba(6, 78, 59, 0.25);
+}
+.app-shell.student-mobile-shell .student-shopping-check {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  flex: none;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #a1a1aa;
+}
+.is-done .student-shopping-check {
+  border-color: rgba(52, 211, 153, 0.6);
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+.student-shopping-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.student-shopping-text strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #fafafa;
+}
+.student-shopping-text small {
+  flex: none;
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.1rem 0.45rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #d4d4d8;
+}
+.is-done .student-shopping-text strong {
+  color: #a1a1aa;
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+.app-shell.student-mobile-shell .student-shopping-remove {
+  display: grid;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  flex: none;
+  border-radius: 0.7rem;
+  color: #f87171;
+}
+.student-shopping-remove:hover { background: rgba(248, 113, 113, 0.12); }
+.student-shopping-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 0.8rem;
+}
+.student-shopping-footer > span {
+  margin-right: auto;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #d4d4d8;
+}
+.app-shell.student-mobile-shell .student-shopping-clear {
+  min-height: 2.4rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 0 0.8rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #e4e4e7;
+}
+.student-shopping-clear.is-danger { border-color: rgba(248, 113, 113, 0.35); color: #fca5a5; }
+.student-shopping-clear:disabled { opacity: 0.4; cursor: not-allowed; }
+.student-shopping-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 1rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.student-shopping-empty > span {
+  display: grid;
+  place-items: center;
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 1rem;
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+.student-shopping-empty strong { font-size: 0.95rem; font-weight: 800; color: #fafafa; }
+.student-shopping-empty small { font-size: 0.78rem; line-height: 1.5; color: #a1a1aa; max-width: 22rem; }
+
+@media (max-width: 420px) {
+  .student-shopping-form { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+  .student-shopping-add { grid-column: 1 / -1; }
+}
+
+/* Tema claro */
+.student-mobile-shell.app-theme-light .student-water-reminder-panel {
+  border-color: rgba(14, 165, 233, 0.3) !important;
+  background: #f0f9ff !important;
+}
+.student-mobile-shell.app-theme-light .student-water-reminder-head strong { color: #0c4a6e !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-head small { color: #075985 !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-fields label { color: #0369a1 !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-fields select,
+.student-mobile-shell.app-theme-light .student-water-reminder-fields input {
+  background: #ffffff !important;
+  border-color: #bae6fd !important;
+  color: #0f172a !important;
+  color-scheme: light;
+}
+.student-mobile-shell.app-theme-light .student-water-reminder-preview { color: #0c4a6e !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-note,
+.student-mobile-shell.app-theme-light .student-water-reminder-goal-note { color: #475569 !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-switch { background: #cbd5e1 !important; border-color: #94a3b8 !important; }
+.student-mobile-shell.app-theme-light .student-water-reminder-switch.is-on { background: #0284c7 !important; border-color: #0284c7 !important; }
+.student-mobile-shell.app-theme-light .student-shopping-intro { color: #475569 !important; }
+.student-mobile-shell.app-theme-light .student-shopping-input,
+.student-mobile-shell.app-theme-light .student-shopping-qty {
+  background: #ffffff !important;
+  border-color: #e4e4e7 !important;
+  color: #18181b !important;
+}
+.student-mobile-shell.app-theme-light .student-shopping-suggestions button {
+  flex: none;
+  white-space: nowrap;
+  background: #fffbeb !important;
+  border-color: #fcd34d !important;
+  color: #92400e !important;
+}
+.student-mobile-shell.app-theme-light .student-shopping-list li {
+  background: #ffffff !important;
+  border-color: #e4e4e7 !important;
+}
+.student-mobile-shell.app-theme-light .student-shopping-list li.is-done {
+  background: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+.student-mobile-shell.app-theme-light .student-shopping-text strong { color: #18181b !important; }
+.student-mobile-shell.app-theme-light .is-done .student-shopping-text strong { color: #71717a !important; }
+.student-mobile-shell.app-theme-light .student-shopping-text small { background: #f4f4f5 !important; color: #3f3f46 !important; }
+.student-mobile-shell.app-theme-light .student-shopping-footer > span { color: #3f3f46 !important; }
+.student-mobile-shell.app-theme-light .student-shopping-clear { border-color: #e4e4e7 !important; color: #3f3f46 !important; }
+.student-mobile-shell.app-theme-light .student-shopping-empty strong { color: #18181b !important; }
+.student-mobile-shell.app-theme-light .student-shopping-empty small { color: #52525b !important; }
+
+.app-theme-light.student-mobile-shell .student-shopping-add:disabled { background: #fffbeb !important; color: #b45309 !important; border-color: #fcd34d !important; }
+
+
+.student-shopping-suggest-toggle { display: flex; }
+.app-shell.student-mobile-shell .student-shopping-suggest-toggle button {
+  display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.4rem;
+  border-radius: 0.7rem; border: 1px solid rgba(251, 191, 36, 0.28);
+  background: transparent; padding: 0 0.8rem; font-size: 0.75rem; font-weight: 800; color: #fcd34d;
+}
+.app-shell.student-mobile-shell .student-shopping-suggest-toggle button:hover { background: rgba(251, 191, 36, 0.08); }
+.app-theme-light.student-mobile-shell .student-shopping-suggest-toggle button { border-color: #fcd34d !important; color: #92400e !important; background: #fffbeb !important; }
+
+/* Meta de água concluída: animação em qualquer aba (build 74) */
+.app-shell.student-mobile-shell .student-water-goal-overlay {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+  padding: 1.25rem; background: rgba(2, 6, 23, 0.55); backdrop-filter: blur(3px);
+  animation: studentWaterGoalFade 240ms ease-out;
+}
+.app-shell.student-mobile-shell .student-water-goal-card {
+  position: relative; overflow: hidden; width: min(100%, 20rem); text-align: center;
+  border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 22px;
+  background: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.22), transparent 60%), #0b1220;
+  padding: 1.5rem 1.25rem 1.15rem; color: #e0f2fe; box-shadow: 0 30px 70px rgba(14, 165, 233, 0.28);
+  animation: studentWaterGoalPop 560ms cubic-bezier(0.2, 0.9, 0.25, 1.15);
+}
+.app-shell.student-mobile-shell .student-water-goal-card strong { display: block; margin-top: 0.85rem; font-size: 1.2rem; font-weight: 800; color: #fff; }
+.app-shell.student-mobile-shell .student-water-goal-card small { display: block; margin-top: 0.3rem; color: #bae6fd; font-size: 0.85rem; line-height: 1.45; }
+.app-shell.student-mobile-shell .student-water-goal-card button { margin-top: 1rem; min-height: 44px !important; width: 100%; border: 0; border-radius: 14px; background: #0ea5e9; color: #04121f; font-weight: 800; }
+.app-shell.student-mobile-shell .student-water-goal-badge {
+  position: relative; z-index: 1; display: inline-grid; place-items: center; width: 64px; height: 64px;
+  border-radius: 50%; background: #0ea5e9; color: #04121f; box-shadow: 0 0 0 10px rgba(56, 189, 248, 0.16);
+  animation: studentWaterGoalBadge 1.2s ease-in-out 0.2s 2;
+}
+.student-water-goal-burst { position: absolute; inset: 0; pointer-events: none; }
+.student-water-goal-burst i {
+  position: absolute; left: 50%; top: 52px; width: 10px; height: 14px; margin-left: -5px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #38bdf8; opacity: 0;
+  animation: studentWaterGoalDrop 1.3s ease-out 0.15s 1 forwards;
+}
+.student-water-goal-burst i:nth-child(2) { animation-delay: 0.25s; background: #7dd3fc; }
+.student-water-goal-burst i:nth-child(3) { animation-delay: 0.35s; }
+.student-water-goal-burst i:nth-child(4) { animation-delay: 0.2s; background: #bae6fd; }
+.student-water-goal-burst i:nth-child(5) { animation-delay: 0.4s; }
+.student-water-goal-burst i:nth-child(6) { animation-delay: 0.3s; background: #7dd3fc; }
+.student-water-goal-burst i:nth-child(7) { animation-delay: 0.45s; }
+.student-water-goal-burst i:nth-child(8) { animation-delay: 0.5s; background: #bae6fd; }
+.student-water-goal-burst i:nth-child(odd) { --dx: -1; }
+.student-water-goal-burst i:nth-child(even) { --dx: 1; }
+.student-water-goal-burst i:nth-child(1), .student-water-goal-burst i:nth-child(2) { --dy: -70px; }
+.student-water-goal-burst i:nth-child(3), .student-water-goal-burst i:nth-child(4) { --dy: -48px; }
+.student-water-goal-burst i:nth-child(5), .student-water-goal-burst i:nth-child(6) { --dy: -84px; }
+.student-water-goal-burst i:nth-child(7), .student-water-goal-burst i:nth-child(8) { --dy: -58px; }
+@keyframes studentWaterGoalFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes studentWaterGoalPop { from { opacity: 0; transform: translateY(18px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes studentWaterGoalBadge { 50% { transform: scale(1.12); } }
+@keyframes studentWaterGoalDrop {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 34px), calc(var(--dy) + 70px)) rotate(25deg); }
+}
+.app-shell.student-mobile-shell.app-theme-light .student-water-goal-overlay { background: rgba(15, 23, 42, 0.35); }
+.app-shell.student-mobile-shell.app-theme-light .student-water-goal-card { background: #f0f9ff; color: #0f172a; }
+.app-shell.student-mobile-shell.app-theme-light .student-water-goal-card strong { color: #0c4a6e; }
+.app-shell.student-mobile-shell.app-theme-light .student-water-goal-card small { color: #0369a1; }
+@media (prefers-reduced-motion: reduce) {
+  .app-shell.student-mobile-shell .student-water-goal-card,
+  .app-shell.student-mobile-shell .student-water-goal-badge,
+  .student-water-goal-burst i { animation: none !important; }
+  .student-water-goal-burst { display: none; }
+}
