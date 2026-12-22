@@ -3,7 +3,7 @@
 // No navegador usa a notificação do sistema enquanto o app estiver aberto.
 import { Capacitor } from '@capacitor/core'
 
-export const WATER_REMINDER_MARK = 'coach-fit-pro-water-reminder-build74-20261221'
+export const WATER_REMINDER_MARK = 'coach-fit-pro-water-reminder-build75-20261221'
 
 export const WATER_REMINDER_INTERVAL_OPTIONS = [
   { minutes: 30, label: '30 minutos' },

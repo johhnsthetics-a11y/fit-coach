@@ -21,7 +21,7 @@ import {
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
 
-test('build 74: lembrete de água com intervalo e horário configuráveis', () => {
+test('build 75: lembrete de água com intervalo e horário configuráveis', () => {
   const slots = buildDailyReminderSlots({ enabled: true, intervalMinutes: 60, startTime: '07:00', endTime: '22:00' })
   assert.equal(slots.length, 15)
   assert.deepEqual(slots[0], { hour: 7, minute: 0 })
@@ -30,7 +30,7 @@ test('build 74: lembrete de água com intervalo e horário configuráveis', () =
   assert.match(describeReminderWindow({ intervalMinutes: 90, startTime: '06:30', endTime: '18:00' }), /8 lembretes por dia, das 06:30 às 18:00/)
 })
 
-test('build 74: lembrete desligado, normalização e persistência', () => {
+test('build 75: lembrete desligado, normalização e persistência', () => {
   assert.equal(getNextWaterReminder({ ...DEFAULT_WATER_REMINDER, enabled: false }), null)
   const on = { enabled: true, intervalMinutes: 60, startTime: '07:00', endTime: '22:00' }
   assert.ok(getDueWaterReminder(on, new Date(2026, 11, 21, 9, 0)).key.endsWith('09:00'))
@@ -52,7 +52,7 @@ test('build 74: lembrete desligado, normalização e persistência', () => {
   assert.match(message.body, /2,5 L/)
 })
 
-test('build 74: notificações locais agendadas no iPhone e uso no navegador', () => {
+test('build 75: notificações locais agendadas no iPhone e uso no navegador', () => {
   const reminder = read('src/studentHydrationReminder.js')
   assert.match(reminder, /@capacitor\/local-notifications/)
   assert.match(reminder, /schedule: \{ on: \{ hour: slot\.hour, minute: slot\.minute \}, repeats: true/)
@@ -64,7 +64,7 @@ test('build 74: notificações locais agendadas no iPhone e uso no navegador', (
   assert.match(app, /syncNativeWaterReminders\(waterReminder/)
 })
 
-test('build 74: página Lista de compras para aluno e paciente', () => {
+test('build 75: página Lista de compras para aluno e paciente', () => {
   const app = read('src/App.jsx')
   assert.match(app, /function StudentShoppingList\(/)
   assert.match(app, /if \(activeTab === 'compras'\)/)
@@ -75,7 +75,7 @@ test('build 74: página Lista de compras para aluno e paciente', () => {
   assert.match(app, /fitcoach-shopping-list-/)
 })
 
-test('build 74: abertura Traço também para aluno e paciente', () => {
+test('build 75: abertura Traço também para aluno e paciente', () => {
   const app = read('src/App.jsx')
   assert.match(app, /import LaunchTransition from '\.\/LaunchTransition'/)
   assert.match(app, /function StudentEntranceLaunch\(\)/)
@@ -83,10 +83,22 @@ test('build 74: abertura Traço também para aluno e paciente', () => {
   assert.match(read('src/LaunchTransition.jsx'), /onDone\?\.\(\)/)
 })
 
-test('build 74: plugin de notificações locais declarado para o iOS', () => {
+test('build 75: plugin de notificações locais declarado para o iOS', () => {
   const pkg = JSON.parse(read('package.json'))
   assert.ok(pkg.dependencies['@capacitor/local-notifications'])
   const spm = read('ios/App/CapApp-SPM/Package.swift')
   assert.match(spm, /CapacitorLocalNotifications/)
   assert.match(read('pnpm-lock.yaml'), /@capacitor\/local-notifications/)
+})
+
+test('build 75: pagina Notificacoes, zoom sem resquicio e aviso do cronometro natural', () => {
+  const app = read('src/App.jsx')
+  const css = read('src/student-reminder-shopping.css')
+  assert.match(app, /function StudentNotificationsPage/)
+  assert.match(app, /if \(activeTab === 'notificacoes'\)/)
+  assert.match(app, /patientPortalTabIds = new Set\(\['inicio', 'dieta', 'compras', 'notificacoes'/)
+  assert.match(app, /if \(!notifPrefs.checkin\) return/)
+  assert.doesNotMatch(app, /Cronômetro ativo na Tela Bloqueada/)
+  assert.match(app, /<ProfileAvatar name=\{student\.name\} src=\{student\.photo\} size="md" \/><p className="min-w-0 truncate text-lg font-black">\{student\.name\}/)
+  assert.match(css, /font-size: 16px;/)
 })
