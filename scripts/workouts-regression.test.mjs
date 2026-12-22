@@ -5,6 +5,7 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { createServer } from 'vite'
 import { findWorkoutDayIndexForDate, getLocalWeekdayIndex } from '../src/workoutDaySelection.js'
+import { getWorkoutTechniqueBadge, normalizeWorkoutTechniqueColor, normalizeWorkoutTechniqueName } from '../src/workoutTechnique.js'
 
 // Render the actual route and all its children. A source-string check/build
 // cannot detect undeclared identifiers evaluated only when students exist.
@@ -901,6 +902,30 @@ test('execução cardiovascular possui cronômetro, métricas e finalização pr
   assert.match(html, /Distância realizada/)
   assert.match(html, /Finalizar cardio/)
   assert.doesNotMatch(html, /Registrar séries/)
+})
+
+test('técnica personalizada mantém texto digitado e aceita apenas cores da paleta', () => {
+  assert.equal(normalizeWorkoutTechniqueName('Drop set '), 'Drop set ')
+  assert.equal(normalizeWorkoutTechniqueName('x'.repeat(40)).length, 28)
+  assert.equal(normalizeWorkoutTechniqueColor('javascript:alert(1)'), 'teal')
+  assert.deepEqual(getWorkoutTechniqueBadge({ techniqueName: ' Drop set ', techniqueColor: 'coral' }), { name: 'Drop set', color: 'coral' })
+  assert.equal(getWorkoutTechniqueBadge({ techniqueName: '   ', techniqueColor: 'blue' }), null)
+})
+
+test('aluno web vê selo da técnica prescrita na série', () => {
+  const html = renderToString(React.createElement(StudentWorkoutExecution, {
+    student,
+    preview: true,
+    previewStage: 'execution',
+    workout: {
+      title: 'Treino de força',
+      days: [{ day: 'Segunda-feira', exercises: [{
+        name: 'Supino reto com barra', sets: '1', reps: '10',
+        seriesBlocks: [{ id: 's1', sets: '1', reps: '10', kind: 'work', rest: '60', techniqueName: 'Drop set', techniqueColor: 'coral' }],
+      }] }],
+    },
+  }))
+  assert.match(html, /workout-technique-badge is-coral[^>]*>Drop set<\/em>/)
 })
 
 test('progresso e histórico contabilizam cardio como uma atividade concluível', () => {
