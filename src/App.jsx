@@ -12794,10 +12794,10 @@ function getWorkoutSetRestSeconds(exercise, setNumber) {
   const value = String(block?.rest || '').trim() || String(exercise?.rest || '').trim()
   return Math.max(0, Number.parseInt(value, 10) || 0)
 }
-const WORKOUT_SET_KINDS = ['work', 'warmup', 'feeder']
-const WORKOUT_SET_KIND_LABELS = { work: 'Trabalho', warmup: 'Aquecimento', feeder: 'Reconhecimento' }
+const WORKOUT_SET_KINDS = ['none', 'work', 'warmup', 'feeder']
+const WORKOUT_SET_KIND_LABELS = { none: 'Sem selo', work: 'Trabalho', warmup: 'Aquecimento', feeder: 'Reconhecimento' }
 function normalizeWorkoutSetKind(kind) {
-  return WORKOUT_SET_KINDS.includes(kind) ? kind : 'work'
+  return WORKOUT_SET_KINDS.includes(kind) ? kind : 'none'
 }
 function getWorkoutSetKindLabel(kind) {
   return WORKOUT_SET_KIND_LABELS[normalizeWorkoutSetKind(kind)]
@@ -12808,7 +12808,7 @@ function getWorkoutSetSeriesKind(exercise, setNumber) {
 }
 function getWorkoutSetSeriesLabel(exercise, setNumber) {
   const block = getWorkoutSetSeriesBlock(exercise, setNumber)
-  return block && block.kind !== 'work' ? getWorkoutSetKindLabel(block.kind) : ''
+  return block && (block.kind === 'warmup' || block.kind === 'feeder') ? getWorkoutSetKindLabel(block.kind) : ''
 }
 function deriveSeriesFromBlocks(blocks = []) {
   const valid = blocks.filter((block) => (Number.parseInt(String(block?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0) > 0)
