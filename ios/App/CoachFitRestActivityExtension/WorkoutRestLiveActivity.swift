@@ -157,15 +157,21 @@ struct CoachFitWorkoutRestLiveActivity: Widget {
                         .foregroundStyle(CoachFitRestPalette.secondary)
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isCardio ? "figure.walk" : "timer")
                     .foregroundStyle(CoachFitRestPalette.accent)
             } compactTrailing: {
-                restCountdownText(context.state, stale: restActivityIsStale(context))
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(CoachFitRestPalette.accent)
+                Group {
+                    if context.state.isCardio {
+                        cardioElapsedText(context.state)
+                    } else {
+                        restCountdownText(context.state, stale: restActivityIsStale(context))
+                    }
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(CoachFitRestPalette.accent)
             } minimal: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isCardio ? "figure.walk" : "timer")
                     .foregroundStyle(CoachFitRestPalette.accent)
             }
             .keylineTint(CoachFitRestPalette.accent)

@@ -8,6 +8,9 @@
     "backgroundColor": "#05070d"
   },
   "plugins": {
+    "LocalNotifications": {
+      "presentationOptions": ["badge", "sound", "banner", "list"]
+    },
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "banner", "list"]
     }
