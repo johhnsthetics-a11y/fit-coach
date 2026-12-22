@@ -112,3 +112,8 @@
     transition: none;
   }
 }
+
+/* build77-live-activity-note */
+.mobile-workout-cardio-live-activity-note{margin:10px 0 0;font-size:12px;line-height:1.4;opacity:.85}
+.mobile-workout-cardio-live-activity-note button{margin-left:6px;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+

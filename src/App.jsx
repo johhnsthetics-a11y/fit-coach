@@ -12770,7 +12770,7 @@ function getExerciseSeriesBlocks(exercise) {
       id: String(block.id || `sb-${index}`),
       sets: String(block.sets ?? ''),
       reps: String(block.reps ?? ''),
-      kind: block.kind === 'warmup' ? 'warmup' : 'work',
+      kind: normalizeWorkoutSetKind(block.kind),
       rest: String(block.rest ?? ''),
     }))
 }
@@ -12794,9 +12794,21 @@ function getWorkoutSetRestSeconds(exercise, setNumber) {
   const value = String(block?.rest || '').trim() || String(exercise?.rest || '').trim()
   return Math.max(0, Number.parseInt(value, 10) || 0)
 }
+const WORKOUT_SET_KINDS = ['none', 'work', 'warmup', 'feeder']
+const WORKOUT_SET_KIND_LABELS = { none: 'Sem selo', work: 'Trabalho', warmup: 'Aquecimento', feeder: 'Reconhecimento' }
+function normalizeWorkoutSetKind(kind) {
+  return WORKOUT_SET_KINDS.includes(kind) ? kind : 'none'
+}
+function getWorkoutSetKindLabel(kind) {
+  return WORKOUT_SET_KIND_LABELS[normalizeWorkoutSetKind(kind)]
+}
+function getWorkoutSetSeriesKind(exercise, setNumber) {
+  const block = getWorkoutSetSeriesBlock(exercise, setNumber)
+  return normalizeWorkoutSetKind(block?.kind)
+}
 function getWorkoutSetSeriesLabel(exercise, setNumber) {
   const block = getWorkoutSetSeriesBlock(exercise, setNumber)
-  return block?.kind === 'warmup' ? 'Aquecimento' : ''
+  return block && (block.kind === 'warmup' || block.kind === 'feeder') ? getWorkoutSetKindLabel(block.kind) : ''
 }
 function deriveSeriesFromBlocks(blocks = []) {
   const valid = blocks.filter((block) => (Number.parseInt(String(block?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0) > 0)
@@ -12817,7 +12829,7 @@ function formatSeriesBlocksSummary(exercise) {
   const blocks = getExerciseSeriesBlocks(exercise)
   if (!blocks.length) return ''
   return blocks
-    .map((block) => `${block.sets || '?'}×${block.reps || '?'}${block.kind === 'warmup' ? ' aq.' : ''}`)
+    .map((block) => `${block.sets || '?'}×${block.reps || '?'}${block.kind === 'warmup' ? ' aq.' : block.kind === 'feeder' ? ' rec.' : ''}`)
     .join(' + ')
 }
 function formatStrengthPrescription(exercise, emptyReps = 'livre') {
@@ -12904,7 +12916,7 @@ function MobileWorkoutEditableDay({
                   id: String(block.id || `sb-${Date.now()}-${index}`),
                   sets: String(block.sets ?? '').replace(/[^\d]/g, ''),
                   reps: String(block.reps ?? ''),
-                  kind: block.kind === 'warmup' ? 'warmup' : 'work',
+                  kind: normalizeWorkoutSetKind(block.kind),
                   rest: String(block.rest ?? '').replace(/[^\d]/g, ''),
                 }))
                 const derived = deriveSeriesFromBlocks(cleanBlocks)
@@ -12946,10 +12958,14 @@ function MobileWorkoutEditableDay({
                     const blockCount = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
                     const blockLabel = blockCount > 1 ? `Séries ${firstSet}–${firstSet + blockCount - 1}` : `Série ${firstSet}`
                     return (
-                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : ''}`}>
+                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : block.kind === 'feeder' ? ' is-feeder' : ''}`}>
                       <div className="workout-series-block-head">
                         <span>{blockLabel}</span>
-                        <button type="button" className="workout-series-block-kind" aria-pressed={block.kind === 'warmup'} onClick={() => updateBlock(blockIndex, 'kind', block.kind === 'warmup' ? 'work' : 'warmup')}>{block.kind === 'warmup' ? 'Aquecimento' : 'Trabalho'}</button>
+                        <div className="workout-series-block-kind-group" role="group" aria-label={blockLabel + ': tipo de série'}>
+                          {WORKOUT_SET_KINDS.map((kind) => (
+                            <button key={kind} type="button" className={'workout-series-block-kind is-' + kind} aria-pressed={block.kind === kind} onClick={() => updateBlock(blockIndex, 'kind', kind)}>{WORKOUT_SET_KIND_LABELS[kind]}</button>
+                          ))}
+                        </div>
                         <button type="button" className="workout-series-block-remove" aria-label={`Remover ${blockLabel.toLowerCase()}`} onClick={() => removeBlock(blockIndex)}><span aria-hidden="true">×</span></button>
                       </div>
                       <label>Séries<input inputMode="numeric" value={block.sets} onChange={(event) => updateBlock(blockIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
@@ -16333,6 +16349,12 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         setRestLiveActivityActive(Boolean(result?.liveActivityEnabled))
         if (action === 'start' && restNativeCapabilities?.notificationAllowed && !result?.notificationScheduled) setRestBackgroundError(true)
         else setRestBackgroundError(false)
+        // build77: se a Live Activity nao iniciou, rele as capacidades para mostrar o aviso certo.
+        if (action !== 'end' && !result?.liveActivityEnabled) {
+          Promise.resolve().then(() => getNativeWorkoutRestCapabilities())
+            .then((capabilities) => { if (active && capabilities) setRestNativeCapabilities((current) => ({ ...(current || {}), ...capabilities })) })
+            .catch(() => {})
+        }
       })
       .catch(() => {
         if (active && syncSequence === restNativeSyncSequenceRef.current) setRestBackgroundError(true)
@@ -16985,13 +17007,18 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const restTotalSeconds = Math.max(1, getWorkoutSetRestSeconds(exercise, nextPendingSet?.number || 1) || 75)
   const restNotificationAllowed = Boolean(restNativeCapabilities?.notificationAllowed)
   const restNotificationStatus = restNativeCapabilities?.notificationAuthorizationStatus || 'unknown'
-  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && !restNotificationAllowed
+  // build77: Atividades ao Vivo desligadas em Ajustes > Coach Fit Pro.
+  const liveActivityOff = restNativePlatform && Boolean(restNativeCapabilities) && restNativeCapabilities.liveActivitiesSupported !== false && restNativeCapabilities.liveActivitiesEnabled === false
+  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && (!restNotificationAllowed || liveActivityOff)
+  const showLiveActivitySettings = Boolean(restNativeCapabilities) && liveActivityOff && restNotificationAllowed
   const restBackgroundHint = preview
     ? 'Prévia: nenhum alerta ou atividade é criado no aparelho.'
     : !restNativePlatform
       ? 'No app web, o cronômetro só é acompanhado enquanto esta tela permanece aberta.'
       : restBackgroundError
         ? 'O cronômetro continua nesta tela, mas não foi possível confirmar o aviso em segundo plano.'
+        : liveActivityOff
+          ? 'Atividades ao Vivo desligadas neste iPhone. Ative em Ajustes > Coach Fit Pro para ver o descanso na tela bloqueada.'
         : restPaused
           ? 'Descanso pausado. Retome para atualizar o cronômetro e o aviso.'
           : restNotificationScheduled && restLiveActivityActive
@@ -17027,7 +17054,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <button type="button" onClick={() => adjustRestTimer(15)}>+15 s</button>
         </div>
         <div className="student-workout-figma-next-set">
-          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1) ? <em className="workout-set-warmup-badge">AQUECIMENTO</em> : null}</p>
+          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, nextPendingSet?.number || 1)}>{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1)}</em> : null}</p>
           <strong>{exercise?.name || 'Próximo exercício'}</strong>
           <span>{nextPendingSet?.targetReps || exercise?.reps ? `Meta prescrita: ${nextPendingSet?.targetReps || exercise?.reps} reps` : 'Sem meta de reps'}{previousSetRecords.get(nextPendingSet?.number)?.load ? ` • Última carga: ${previousSetRecords.get(nextPendingSet?.number)?.load} kg` : ''}</span>
         </div>
@@ -17038,9 +17065,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
               type="button"
               className="student-workout-rest-background-status__action"
               disabled={restNotificationBusy}
-              onClick={restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
+              onClick={showLiveActivitySettings || restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
             >
-              {restNotificationBusy ? 'Solicitando…' : restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
+              {restNotificationBusy ? 'Solicitando…' : showLiveActivitySettings || restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
             </button>
           ) : null}
         </div>
@@ -17240,7 +17267,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           {visibleSets.map((setItem) => (
             <div key={setItem.key} className="student-workout-figma-set-record">
               <span className="student-workout-figma-record-check"><NavIcon name="check" className="h-3 w-3" /></span>
-              <strong>Série {setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
+              <strong>Série {setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setItem.number)}>{getWorkoutSetSeriesLabel(exercise, setItem.number)}</em> : null}</strong>
               {expandedSetKey === setItem.key ? (
                 <div className="student-workout-figma-record-edit">
                   <label>Carga<input inputMode="decimal" value={setRecordDraft?.load ?? setItem.load} onChange={(event) => setSetRecordDraft({ ...setRecordDraft, load: event.target.value })} placeholder="kg" /></label>
@@ -17346,6 +17373,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   ) : (
                     <button type="button" onClick={startOrResumeCardio}>{currentCardioLog.status === 'paused' ? 'Retomar cardio' : 'Iniciar cardio'}</button>
                   )}
+                  {liveActivityOff && !currentCardioLog.completed ? (
+                    <p className="mobile-workout-cardio-live-activity-note" role="status">Atividades ao Vivo desligadas neste iPhone. <button type="button" onClick={openRestNotificationSettings}>Abrir Ajustes</button></p>
+                  ) : null}
                   <button type="button" className="is-finish" disabled={currentCardioLog.completed} onClick={finishCardio}>Finalizar cardio</button>
                 </div>
               </div>
@@ -17378,7 +17408,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   return (
                     <div key={setItem.key} className={`mobile-workout-set-card-v11 mobile-workout-set-card-v29 ${setItem.completed ? 'is-complete' : 'is-pending'} ${isCurrent ? 'is-current' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}`} aria-current={isCurrent ? 'step' : undefined}>
                       <div className="mobile-workout-set-label-v4">
-                        <strong>{'Série ' + setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
+                        <strong>{'Série ' + setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setItem.number)}>{getWorkoutSetSeriesLabel(exercise, setItem.number)}</em> : null}</strong>
                         <span className={'mobile-workout-set-state-v29 ' + (setItem.completed ? 'is-complete' : isCurrent ? 'is-current' : 'is-pending')}>{setItem.completed ? 'Concluída' : isCurrent ? 'Série atual' : 'Pendente'}</span>
                         <small id={'workout-set-target-' + setItem.key}>{setItem.targetReps ? 'Meta prescrita: ' + setItem.targetReps + ' reps' : 'Sem meta prescrita'}</small>
                         {previous ? <em>{'Último registro: ' + (previous.load || '0') + ' kg × ' + (previous.reps || '-') + ' reps'}</em> : null}
