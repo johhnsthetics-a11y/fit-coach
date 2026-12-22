@@ -185,6 +185,7 @@ import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normal
 import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
 import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutCardio, syncNativeWorkoutRest } from './nativeWorkoutRest'
+import { getWorkoutTechniqueBadge, normalizeWorkoutTechniqueColor, normalizeWorkoutTechniqueName, WORKOUT_TECHNIQUE_COLORS } from './workoutTechnique'
 import {
   CARDIO_EXERCISES,
   buildCardioHistoryLine,
@@ -12773,6 +12774,8 @@ function getExerciseSeriesBlocks(exercise) {
       reps: String(block.reps ?? ''),
       kind: normalizeWorkoutSetKind(block.kind),
       rest: String(block.rest ?? ''),
+      techniqueName: normalizeWorkoutTechniqueName(block.techniqueName),
+      techniqueColor: normalizeWorkoutTechniqueColor(block.techniqueColor),
     }))
 }
 function getExerciseSeriesBlocksBySet(exercise) {
@@ -12810,6 +12813,15 @@ function getWorkoutSetSeriesKind(exercise, setNumber) {
 function getWorkoutSetSeriesLabel(exercise, setNumber) {
   const block = getWorkoutSetSeriesBlock(exercise, setNumber)
   return block && (block.kind === 'warmup' || block.kind === 'feeder') ? getWorkoutSetKindLabel(block.kind) : ''
+}
+function WorkoutSetBadges({ exercise, setNumber }) {
+  const kindLabel = getWorkoutSetSeriesLabel(exercise, setNumber)
+  const technique = getWorkoutTechniqueBadge(getWorkoutSetSeriesBlock(exercise, setNumber))
+  if (!kindLabel && !technique) return null
+  return <span className="workout-set-badges">
+    {kindLabel ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setNumber)}>{kindLabel}</em> : null}
+    {technique ? <em className={'workout-technique-badge is-' + technique.color} title={'Técnica: ' + technique.name}>{technique.name}</em> : null}
+  </span>
 }
 function deriveSeriesFromBlocks(blocks = []) {
   const valid = blocks.filter((block) => (Number.parseInt(String(block?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0) > 0)
@@ -12919,6 +12931,8 @@ function MobileWorkoutEditableDay({
                   reps: String(block.reps ?? ''),
                   kind: normalizeWorkoutSetKind(block.kind),
                   rest: String(block.rest ?? '').replace(/[^\d]/g, ''),
+                  techniqueName: normalizeWorkoutTechniqueName(block.techniqueName),
+                  techniqueColor: normalizeWorkoutTechniqueColor(block.techniqueColor),
                 }))
                 const derived = deriveSeriesFromBlocks(cleanBlocks)
                 updateDraftExercise(dayIndex, exerciseIndex, 'sets', derived.sets)
@@ -12972,6 +12986,16 @@ function MobileWorkoutEditableDay({
                       <label>Séries<input inputMode="numeric" value={block.sets} onChange={(event) => updateBlock(blockIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
                       <label>Repetições<input value={block.reps} onChange={(event) => updateBlock(blockIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
                       <label className="workout-series-block-rest">Descanso (s)<input inputMode="numeric" value={block.rest} onChange={(event) => updateBlock(blockIndex, 'rest', event.target.value)} placeholder={exercise.rest ? `${exercise.rest} (padrão)` : 'Padrão'} /></label>
+                      <div className="workout-series-technique-editor">
+                        <label>Técnica da série<input value={block.techniqueName} maxLength={28} onChange={(event) => updateBlock(blockIndex, 'techniqueName', event.target.value)} placeholder="Ex.: drop set" /></label>
+                        <div className="workout-series-technique-color" role="group" aria-label={'Cor do selo de ' + blockLabel}>
+                          <span>Cor do selo</span>
+                          <div>
+                            {WORKOUT_TECHNIQUE_COLORS.map((color) => <button key={color.id} type="button" className={'workout-technique-swatch is-' + color.id} aria-label={color.label} title={color.label} aria-pressed={block.techniqueColor === color.id} onClick={() => updateBlock(blockIndex, 'techniqueColor', color.id)} />)}
+                          </div>
+                        </div>
+                        {getWorkoutTechniqueBadge(block) ? <span className={'workout-technique-badge is-' + block.techniqueColor}>{getWorkoutTechniqueBadge(block).name}</span> : null}
+                      </div>
                     </div>
                     )
                   })())}
@@ -17099,7 +17123,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <button type="button" onClick={() => adjustRestTimer(15)}>+15 s</button>
         </div>
         <div className="student-workout-figma-next-set">
-          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, nextPendingSet?.number || 1)}>{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1)}</em> : null}</p>
+          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}<WorkoutSetBadges exercise={exercise} setNumber={nextPendingSet?.number || 1} /></p>
           <strong>{exercise?.name || 'Próximo exercício'}</strong>
           <span>{nextPendingSet?.targetReps || exercise?.reps ? `Meta prescrita: ${nextPendingSet?.targetReps || exercise?.reps} reps` : 'Sem meta de reps'}{previousSetRecords.get(nextPendingSet?.number)?.load ? ` • Última carga: ${previousSetRecords.get(nextPendingSet?.number)?.load} kg` : ''}</span>
         </div>
@@ -17312,7 +17336,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           {visibleSets.map((setItem) => (
             <div key={setItem.key} className="student-workout-figma-set-record">
               <span className="student-workout-figma-record-check"><NavIcon name="check" className="h-3 w-3" /></span>
-              <strong>Série {setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setItem.number)}>{getWorkoutSetSeriesLabel(exercise, setItem.number)}</em> : null}</strong>
+              <strong>Série {setItem.number}<WorkoutSetBadges exercise={exercise} setNumber={setItem.number} /></strong>
               {expandedSetKey === setItem.key ? (
                 <div className="student-workout-figma-record-edit">
                   <label>Carga<input inputMode="decimal" value={setRecordDraft?.load ?? setItem.load} onChange={(event) => setSetRecordDraft({ ...setRecordDraft, load: event.target.value })} placeholder="kg" /></label>
@@ -17453,7 +17477,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   return (
                     <div key={setItem.key} className={`mobile-workout-set-card-v11 mobile-workout-set-card-v29 ${setItem.completed ? 'is-complete' : 'is-pending'} ${isCurrent ? 'is-current' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}`} aria-current={isCurrent ? 'step' : undefined}>
                       <div className="mobile-workout-set-label-v4">
-                        <strong>{'Série ' + setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setItem.number)}>{getWorkoutSetSeriesLabel(exercise, setItem.number)}</em> : null}</strong>
+                        <strong>{'Série ' + setItem.number}<WorkoutSetBadges exercise={exercise} setNumber={setItem.number} /></strong>
                         <span className={'mobile-workout-set-state-v29 ' + (setItem.completed ? 'is-complete' : isCurrent ? 'is-current' : 'is-pending')}>{setItem.completed ? 'Concluída' : isCurrent ? 'Série atual' : 'Pendente'}</span>
                         <small id={'workout-set-target-' + setItem.key}>{setItem.targetReps ? 'Meta prescrita: ' + setItem.targetReps + ' reps' : 'Sem meta prescrita'}</small>
                         {previous ? <em>{'Último registro: ' + (previous.load || '0') + ' kg × ' + (previous.reps || '-') + ' reps'}</em> : null}
