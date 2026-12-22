@@ -54,6 +54,10 @@
     0 8px 18px -8px rgba(16, 185, 129, 0.55);
 }
 
+/* Logo troca com o tema: escura no fundo preto, clara no tema claro */
+.sales-header-logo-link .sales-header-app-icon__light { display: none; }
+.sales-page.sales-theme-light .sales-header-app-icon__light { display: block; }
+.sales-page.sales-theme-light .sales-header-app-icon__dark { display: none; }
 .sales-page[data-theme="light"] .sales-header-app-icon {
   box-shadow:
     0 0 0 1px rgba(5, 7, 13, 0.12),

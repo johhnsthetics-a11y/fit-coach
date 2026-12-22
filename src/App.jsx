@@ -6367,7 +6367,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
   const activeJourneyStep = studentJourneySteps[journeyStepIndex] || studentJourneySteps[0]
   const salesHeaderNavItems = [
     ['Solução', 'recursos'],
-    ['Aplicativo', 'experiencia-aluno'],
+    ['Aplicativo', 'topo'],
     ['Resultados', 'simulador'],
     ['Planos', 'precos'],
     ['Dúvidas', 'duvidas'],
@@ -6379,6 +6379,11 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
   }
 
   function scrollToSalesTarget(target, block = 'start') {
+    // "Aplicativo" leva ao inicio da pagina, onde ficam os mockups e o selo da App Store.
+    if (target === 'topo') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
     document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block })
   }
 
@@ -6647,7 +6652,8 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             className="sales-header-logo-link"
             aria-label="Ir para o início da página Coach Fit Pro"
           >
-            <img className="sales-header-app-icon" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
+            <img className="sales-header-app-icon sales-header-app-icon__dark" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
+            <img className="sales-header-app-icon sales-header-app-icon__light" src={appLogoLight} alt="Coach Fit Pro" width="42" height="42" draggable="false" aria-hidden="true" />
           </button>
 
           {__WEB_ADMIN__ && <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
