@@ -71,8 +71,11 @@ private func cardioElapsedText(_ state: CoachFitWorkoutRestAttributes.ContentSta
         let seconds = max(0, state.cardioPausedSeconds)
         return Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
     }
+    // build77: intervalo limitado ao fim da atividade (8h) em vez de Date.distantFuture,
+    // que pode quebrar a renderizacao do widget.
+    let upperBound = max(Date.now, state.endsAt)
     return Text(
-        timerInterval: state.cardioStartedAt...Date.distantFuture,
+        timerInterval: state.cardioStartedAt...upperBound,
         countsDown: false,
         showsHours: true
     )

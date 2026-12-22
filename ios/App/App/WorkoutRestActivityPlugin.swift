@@ -22,6 +22,29 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
     private let synchronizationLock = NSLock()
     private var synchronizationGeneration = 0
 
+    // build77: diagnostico da Live Activity (mostrado no app quando ela nao inicia)
+    private static let liveActivityErrorLock = NSLock()
+    private static var storedLiveActivityError = ""
+
+    private static func setLiveActivityError(_ message: String) {
+        liveActivityErrorLock.lock()
+        defer { liveActivityErrorLock.unlock() }
+        storedLiveActivityError = message
+    }
+
+    private static func currentLiveActivityError() -> String {
+        liveActivityErrorLock.lock()
+        defer { liveActivityErrorLock.unlock() }
+        return storedLiveActivityError
+    }
+
+    // build77: encerra atividades que sobraram (app fechado no meio do descanso/cardio).
+    public override func load() {
+        Task { @MainActor in
+            await Self.endStaleLiveActivities(force: true)
+        }
+    }
+
     private func beginSynchronization() -> Int {
         synchronizationLock.lock()
         defer { synchronizationLock.unlock() }
@@ -38,13 +61,16 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc public func getCapabilities(_ call: CAPPluginCall) {
         let liveActivitiesSupported: Bool
         let liveActivitiesEnabled: Bool
+        var activityCount = 0
         if #available(iOS 16.1, *) {
             liveActivitiesSupported = true
             liveActivitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
+            activityCount = Activity<CoachFitWorkoutRestAttributes>.activities.count
         } else {
             liveActivitiesSupported = false
             liveActivitiesEnabled = false
         }
+        let liveActivityError = Self.currentLiveActivityError()
 
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             DispatchQueue.main.async {
@@ -52,6 +78,8 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve([
                     "liveActivitiesSupported": liveActivitiesSupported,
                     "liveActivitiesEnabled": liveActivitiesEnabled,
+                    "liveActivityCount": activityCount,
+                    "liveActivityError": liveActivityError,
                     "notificationAuthorizationStatus": status,
                     "notificationAllowed": Self.canScheduleNotifications(settings.authorizationStatus)
                 ])
@@ -311,6 +339,14 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
         state: CoachFitWorkoutRestAttributes.ContentState
     ) async -> Bool {
         guard #available(iOS 16.1, *) else { return false }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            setLiveActivityError("liveActivitiesDisabled")
+            return false
+        }
+
+        // build77: libera vagas encerrando atividades antigas/vencidas antes de criar outra.
+        await endStaleLiveActivities()
+
         let activities = Activity<CoachFitWorkoutRestAttributes>.activities
 
         if let existingActivity = activities.first {
@@ -330,21 +366,54 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
                     await duplicateActivity.end(using: nil, dismissalPolicy: .immediate)
                 }
             }
+            setLiveActivityError("")
             return true
         }
 
-        guard action == "start", ActivityAuthorizationInfo().areActivitiesEnabled else { return false }
+        // build77: cria a atividade em qualquer acao diferente de "end" (start, pause, atualizacao
+        // apos reabrir o app), com uma nova tentativa apos limpar atividades presas.
         let attributes = CoachFitWorkoutRestAttributes(sessionKey: "active-rest")
-        do {
-            if #available(iOS 16.2, *) {
-                let content = ActivityContent(state: state, staleDate: state.endsAt)
-                _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
-            } else {
-                _ = try Activity.request(attributes: attributes, contentState: state, pushType: nil)
+        for attempt in 0..<2 {
+            do {
+                if #available(iOS 16.2, *) {
+                    let content = ActivityContent(state: state, staleDate: state.isPaused ? nil : state.endsAt)
+                    _ = try Activity.request(attributes: attributes, content: content, pushType: nil)
+                } else {
+                    _ = try Activity.request(attributes: attributes, contentState: state, pushType: nil)
+                }
+                setLiveActivityError("")
+                return true
+            } catch {
+                setLiveActivityError("requestFailed:" + error.localizedDescription)
+                if attempt == 0 {
+                    await endStaleLiveActivities(force: true)
+                } else {
+                    break
+                }
             }
-            return true
-        } catch {
-            return false
+        }
+        _ = action
+        return false
+    }
+
+    @MainActor
+    private static func endStaleLiveActivities(force: Bool = false) async {
+        guard #available(iOS 16.1, *) else { return }
+        let now = Date()
+        let activities = Activity<CoachFitWorkoutRestAttributes>.activities
+        for activity in activities {
+            var expired = force
+            if #available(iOS 16.2, *) {
+                expired = expired || activity.content.state.endsAt < now
+                if expired {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+            } else {
+                expired = expired || activity.contentState.endsAt < now
+                if expired {
+                    await activity.end(using: nil, dismissalPolicy: .immediate)
+                }
+            }
         }
     }
 

@@ -16333,6 +16333,12 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         setRestLiveActivityActive(Boolean(result?.liveActivityEnabled))
         if (action === 'start' && restNativeCapabilities?.notificationAllowed && !result?.notificationScheduled) setRestBackgroundError(true)
         else setRestBackgroundError(false)
+        // build77: se a Live Activity nao iniciou, rele as capacidades para mostrar o aviso certo.
+        if (action !== 'end' && !result?.liveActivityEnabled) {
+          Promise.resolve().then(() => getNativeWorkoutRestCapabilities())
+            .then((capabilities) => { if (active && capabilities) setRestNativeCapabilities((current) => ({ ...(current || {}), ...capabilities })) })
+            .catch(() => {})
+        }
       })
       .catch(() => {
         if (active && syncSequence === restNativeSyncSequenceRef.current) setRestBackgroundError(true)
@@ -16985,13 +16991,18 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const restTotalSeconds = Math.max(1, getWorkoutSetRestSeconds(exercise, nextPendingSet?.number || 1) || 75)
   const restNotificationAllowed = Boolean(restNativeCapabilities?.notificationAllowed)
   const restNotificationStatus = restNativeCapabilities?.notificationAuthorizationStatus || 'unknown'
-  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && !restNotificationAllowed
+  // build77: Atividades ao Vivo desligadas em Ajustes > Coach Fit Pro.
+  const liveActivityOff = restNativePlatform && Boolean(restNativeCapabilities) && restNativeCapabilities.liveActivitiesSupported !== false && restNativeCapabilities.liveActivitiesEnabled === false
+  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && (!restNotificationAllowed || liveActivityOff)
+  const showLiveActivitySettings = Boolean(restNativeCapabilities) && liveActivityOff && restNotificationAllowed
   const restBackgroundHint = preview
     ? 'Prévia: nenhum alerta ou atividade é criado no aparelho.'
     : !restNativePlatform
       ? 'No app web, o cronômetro só é acompanhado enquanto esta tela permanece aberta.'
       : restBackgroundError
         ? 'O cronômetro continua nesta tela, mas não foi possível confirmar o aviso em segundo plano.'
+        : liveActivityOff
+          ? 'Atividades ao Vivo desligadas neste iPhone. Ative em Ajustes > Coach Fit Pro para ver o descanso na tela bloqueada.'
         : restPaused
           ? 'Descanso pausado. Retome para atualizar o cronômetro e o aviso.'
           : restNotificationScheduled && restLiveActivityActive
@@ -17038,9 +17049,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
               type="button"
               className="student-workout-rest-background-status__action"
               disabled={restNotificationBusy}
-              onClick={restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
+              onClick={showLiveActivitySettings || restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
             >
-              {restNotificationBusy ? 'Solicitando…' : restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
+              {restNotificationBusy ? 'Solicitando…' : showLiveActivitySettings || restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
             </button>
           ) : null}
         </div>
@@ -17346,6 +17357,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   ) : (
                     <button type="button" onClick={startOrResumeCardio}>{currentCardioLog.status === 'paused' ? 'Retomar cardio' : 'Iniciar cardio'}</button>
                   )}
+                  {liveActivityOff && !currentCardioLog.completed ? (
+                    <p className="mobile-workout-cardio-live-activity-note" role="status">Atividades ao Vivo desligadas neste iPhone. <button type="button" onClick={openRestNotificationSettings}>Abrir Ajustes</button></p>
+                  ) : null}
                   <button type="button" className="is-finish" disabled={currentCardioLog.completed} onClick={finishCardio}>Finalizar cardio</button>
                 </div>
               </div>
