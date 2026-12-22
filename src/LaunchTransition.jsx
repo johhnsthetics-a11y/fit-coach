@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import './LaunchTransition.css'
 
 // Build 70 - abertura "Traço": o C se desenha, a seta encaixa, F e PRO entram
@@ -15,7 +15,7 @@ function prefersReducedMotion() {
   }
 }
 
-export default function LaunchTransition() {
+export default function LaunchTransition({ onDone } = {}) {
   const [reduced] = useState(prefersReducedMotion)
   const [done, setDone] = useState(false)
 
@@ -26,6 +26,10 @@ export default function LaunchTransition() {
     )
     return () => window.clearTimeout(timer)
   }, [reduced])
+
+  useEffect(() => {
+    if (done) onDone?.()
+  }, [done, onDone])
 
   if (done) return null
 

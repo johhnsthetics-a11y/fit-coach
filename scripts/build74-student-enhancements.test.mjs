@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import {
+  DEFAULT_WATER_REMINDER,
+  buildDailyReminderSlots,
+  buildWaterReminderMessage,
+  countDailyWaterReminders,
+  describeReminderWindow,
+  getDueWaterReminder,
+  getNextWaterReminder,
+  loadWaterReminder,
+  normalizeWaterReminder,
+  saveWaterReminder,
+  sendNativeLocalNotification,
+  waterReminderStorageKey,
+} from '../src/studentHydrationReminder.js'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8')
+
+test('build 74: lembrete de água com intervalo e horário configuráveis', () => {
+  const slots = buildDailyReminderSlots({ enabled: true, intervalMinutes: 60, startTime: '07:00', endTime: '22:00' })
+  assert.equal(slots.length, 15)
+  assert.deepEqual(slots[0], { hour: 7, minute: 0 })
+  assert.deepEqual(slots[14], { hour: 21, minute: 0 })
+  assert.equal(countDailyWaterReminders({ intervalMinutes: 30, startTime: '08:00', endTime: '20:00' }), 24)
+  assert.match(describeReminderWindow({ intervalMinutes: 90, startTime: '06:30', endTime: '18:00' }), /8 lembretes por dia, das 06:30 às 18:00/)
+})
+
+test('build 74: lembrete desligado, normalização e persistência', () => {
+  assert.equal(getNextWaterReminder({ ...DEFAULT_WATER_REMINDER, enabled: false }), null)
+  const on = { enabled: true, intervalMinutes: 60, startTime: '07:00', endTime: '22:00' }
+  assert.ok(getDueWaterReminder(on, new Date(2026, 11, 21, 9, 0)).key.endsWith('09:00'))
+  assert.equal(getDueWaterReminder(on, new Date(2026, 11, 21, 9, 1)), null)
+  assert.equal(getDueWaterReminder(on, new Date(2026, 11, 21, 23, 0)), null)
+  assert.equal(typeof sendNativeLocalNotification, 'function')
+  const fixed = normalizeWaterReminder({ enabled: true, intervalMinutes: 999, startTime: '25:99', endTime: '10:00' })
+  assert.equal(fixed.intervalMinutes, 60)
+  assert.equal(fixed.startTime, '07:00')
+  assert.equal(fixed.endTime, '22:00')
+  const memory = new Map()
+  const storage = { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v) }
+  const key = waterReminderStorageKey('aluno-1')
+  assert.equal(saveWaterReminder(storage, key, { enabled: true, intervalMinutes: 45 }), true)
+  assert.equal(loadWaterReminder(storage, key).intervalMinutes, 45)
+  assert.equal(loadWaterReminder({ getItem: () => '{quebrado' }, key).enabled, false)
+  const message = buildWaterReminderMessage('Ana', 2500)
+  assert.match(message.title, /Ana/)
+  assert.match(message.body, /2,5 L/)
+})
+
+test('build 74: notificações locais agendadas no iPhone e uso no navegador', () => {
+  const reminder = read('src/studentHydrationReminder.js')
+  assert.match(reminder, /@capacitor\/local-notifications/)
+  assert.match(reminder, /schedule: \{ on: \{ hour: slot\.hour, minute: slot\.minute \}, repeats: true/)
+  assert.match(reminder, /LocalNotifications\.cancel/)
+  const app = read('src/App.jsx')
+  assert.doesNotMatch(app, /Notificações indisponíveis neste navegador/)
+  assert.match(app, /Lembrete para beber água/)
+  assert.match(app, /student-water-reminder-switch/)
+  assert.match(app, /syncNativeWaterReminders\(waterReminder/)
+})
+
+test('build 74: página Lista de compras para aluno e paciente', () => {
+  const app = read('src/App.jsx')
+  assert.match(app, /function StudentShoppingList\(/)
+  assert.match(app, /if \(activeTab === 'compras'\)/)
+  assert.match(app, /\{ id: 'compras', label: 'Lista de compras', icon: 'cart', tone: 'amber' \}/)
+  assert.match(app, /const studentPortalTabIds = new Set\(\['inicio', 'treino', 'dieta', 'compras'/)
+  assert.match(app, /const patientPortalTabIds = new Set\(\['inicio', 'dieta', 'compras'/)
+  assert.match(app, /placeholder="Digite o que deseja comprar"/)
+  assert.match(app, /fitcoach-shopping-list-/)
+})
+
+test('build 74: abertura Traço também para aluno e paciente', () => {
+  const app = read('src/App.jsx')
+  assert.match(app, /import LaunchTransition from '\.\/LaunchTransition'/)
+  assert.match(app, /function StudentEntranceLaunch\(\)/)
+  assert.match(app, /<StudentEntranceLaunch \/>/)
+  assert.match(read('src/LaunchTransition.jsx'), /onDone\?\.\(\)/)
+})
+
+test('build 74: plugin de notificações locais declarado para o iOS', () => {
+  const pkg = JSON.parse(read('package.json'))
+  assert.ok(pkg.dependencies['@capacitor/local-notifications'])
+  const spm = read('ios/App/CapApp-SPM/Package.swift')
+  assert.match(spm, /CapacitorLocalNotifications/)
+  assert.match(read('pnpm-lock.yaml'), /@capacitor\/local-notifications/)
+})
