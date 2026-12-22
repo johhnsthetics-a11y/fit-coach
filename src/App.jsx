@@ -192,6 +192,7 @@ import {
   formatCardioPrescription,
   getCardioFieldDefinitions,
   getCardioModeByName,
+  getRunningCardioActivity,
   isCardioExercise,
   normalizeCardioExercise,
 } from './workoutCardio'
@@ -15951,6 +15952,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const [setLogs, setSetLogs] = useState(initialExecution?.setLogs || {})
   const [cardioLogs, setCardioLogs] = useState(initialExecution?.cardioLogs || {})
   const [cardioTick, setCardioTick] = useState(0)
+  const [cardioRecoveryNonce, setCardioRecoveryNonce] = useState(0)
   const [effort, setEffort] = useState(initialExecution?.effort || 'Moderado')
   const [sessionNotes, setSessionNotes] = useState(initialExecution?.sessionNotes || '')
   const [completionToken, setCompletionToken] = useState(initialExecution?.completionToken || createWorkoutCompletionToken)
@@ -15988,6 +15990,8 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const restActivityDetailsRef = useRef(initialRestSnapshot?.activityDetails || null)
   const restNativeCleanupPolicyRef = useRef(initialRestSnapshot?.expired ? 'keep' : 'none')
   const restNativeSyncSequenceRef = useRef(0)
+  const cardioRecoveryCandidateRef = useRef(null)
+  const cardioRecoveredNonceRef = useRef(-1)
   const skipNextPersistRef = useRef(false)
   const submissionLockRef = useRef(false)
   const endDialogRef = useModalFocusTrap(endConfirmOpen, () => setEndConfirmOpen(false))
@@ -16159,6 +16163,15 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   useEffect(() => {
     const executionChanged = previousExecutionKeyRef.current !== executionStorageKey
     const saved = preview ? null : normalizeWorkoutSession(loadStudentWorkoutExecution(student?.id, workout?.id))
+    cardioRecoveryCandidateRef.current = null
+    const queueCardioRecovery = (session) => {
+      cardioRecoveryCandidateRef.current = {
+        key: executionStorageKey,
+        logs: session?.cardioLogs || {},
+        completed: Boolean(session?.completedLog),
+      }
+      setCardioRecoveryNonce((value) => value + 1)
+    }
     previousExecutionKeyRef.current = executionStorageKey
     if (preview || executionChanged) {
       setXpCelebration(null)
@@ -16187,6 +16200,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     setMessage(saved?.completedLog ? (saved.completedLog.endedEarly ? 'Treino encerrado. Seu progresso foi mantido.' : 'Treino já concluído. O XP foi registrado uma única vez.') : '')
     setError('')
     if (preview || !onLoadWorkoutSession || !workout?.id) {
+      queueCardioRecovery(saved)
       setRemoteHydrated(true)
       return undefined
     }
@@ -16212,11 +16226,13 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         } else if (executionChanged) {
           onSessionHydrated?.({ durationSeconds: 0, timerStartedAt: '' })
         }
+        queueCardioRecovery(merged || saved)
         setRemoteHydrated(true)
         setSyncState('saved')
       })
       .catch((loadError) => {
         if (!active) return
+        queueCardioRecovery(saved)
         setRemoteHydrated(false)
         setSyncState('error')
         setError(loadError?.message || 'Não foi possível recuperar o progresso salvo na nuvem.')
@@ -16364,6 +16380,19 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       if (restNativeSyncSequenceRef.current === syncSequence) restNativeSyncSequenceRef.current += 1
     }
   }, [preview, restActivityDetails, restEndAtMs, restNativeCapabilities?.notificationAllowed, restNativePlatform, restNativeEffectNonce, restPaused, restRemaining > 0])
+
+  useEffect(() => {
+    if (preview || !restNativePlatform || restRemaining > 0) return
+    const candidate = cardioRecoveryCandidateRef.current
+    if (!candidate || candidate.key !== executionStorageKey || cardioRecoveredNonceRef.current === cardioRecoveryNonce) return
+    cardioRecoveredNonceRef.current = cardioRecoveryNonce
+    if (candidate.completed) return
+    const activity = getRunningCardioActivity(candidate.logs, days)
+    if (!activity) return
+    Promise.resolve()
+      .then(() => syncNativeWorkoutCardio({ action: 'start', ...activity }))
+      .catch(() => {})
+  }, [cardioRecoveryNonce, days, executionStorageKey, preview, restNativePlatform, restRemaining > 0])
 
   useEffect(() => {
     if (preview) return
@@ -16656,10 +16685,26 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   }
 
   function updateCardioLog(changes) {
-    setCardioLogs((current) => ({
-      ...current,
-      [currentCardioKey]: createCardioLog({ ...current[currentCardioKey], ...changes }),
-    }))
+    const nextCardioLogs = {
+      ...cardioLogs,
+      [currentCardioKey]: createCardioLog({ ...cardioLogs[currentCardioKey], ...changes }),
+    }
+    if (!preview && student?.id && workout?.id) {
+      persistStudentWorkoutExecution(student.id, workout.id, {
+        activeDayIndex: safeDayIndex,
+        activeExerciseIndex: safeExerciseIndex,
+        setLogs,
+        cardioLogs: nextCardioLogs,
+        effort,
+        sessionNotes,
+        completionToken,
+        completedLog,
+        durationSeconds: Math.max(0, Number(sessionDurationSeconds) || 0),
+        timerStartedAt,
+        updatedAt: new Date().toISOString(),
+      })
+    }
+    setCardioLogs(nextCardioLogs)
   }
 
   function syncNativeCardioActivity(action, cardioName = '', elapsedSeconds = 0) {

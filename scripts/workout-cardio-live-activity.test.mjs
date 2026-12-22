@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { getCardioModeByName, isCardioExercise, normalizeCardioExercise } from '../src/workoutCardio.js'
+import { getCardioModeByName, getRunningCardioActivity, isCardioExercise, normalizeCardioExercise } from '../src/workoutCardio.js'
 
 const root = new URL('../', import.meta.url)
 const readSource = (path) => readFile(new URL(path, root), 'utf8')
@@ -49,6 +49,31 @@ test('app sincroniza a Live Activity do cardio ao iniciar, pausar e finalizar', 
   assert.match(app, /syncNativeCardioActivity\('end'/)
   const bridge = await readSource('src/nativeWorkoutRest.js')
   assert.match(bridge, /syncNativeWorkoutCardio\(options\) \{\s*return NativeWorkoutRest\.syncCardio\(options\)/)
+})
+
+test('ao reabrir, recupera o cardio em andamento com o tempo decorrido correto', () => {
+  const days = [{ exercises: [{ name: 'Esteira', exerciseType: 'cardio' }] }]
+  const now = Date.parse('2026-12-22T14:05:00.000Z')
+  assert.deepEqual(getRunningCardioActivity({
+    '0-0': { status: 'running', startedAt: '2026-12-22T14:02:00.000Z', elapsedSeconds: 45 },
+  }, days, now), {
+    exerciseName: 'Esteira',
+    startedAtMs: now - 225000,
+    elapsedSeconds: 225,
+  })
+  assert.equal(getRunningCardioActivity({ '0-0': { status: 'paused', elapsedSeconds: 45 } }, days, now), null)
+  assert.equal(getRunningCardioActivity({ '0-0': { status: 'running', startedAt: 'invalid' } }, days, now), null)
+})
+
+test('reabrir o app preserva atividade valida e reenvia cardio salvo ao iOS', async () => {
+  const plugin = await readSource('ios/App/App/WorkoutRestActivityPlugin.swift')
+  const load = plugin.match(/public override func load\(\) \{([\s\S]*?)\n    \}/)?.[1] || ''
+  assert.doesNotMatch(load, /force: true/)
+  assert.match(load, /endStaleLiveActivities\(\)/)
+  const app = await readSource('src/App.jsx')
+  assert.match(app, /getRunningCardioActivity\(candidate\.logs, days\)/)
+  assert.match(app, /syncNativeWorkoutCardio\(\{ action: 'start', \.\.\.activity \}\)/)
+  assert.match(app, /function updateCardioLog\(changes\) \{[\s\S]*?persistStudentWorkoutExecution\(student\.id, workout\.id, \{[\s\S]*?cardioLogs: nextCardioLogs/)
 })
 
 test('iOS expoe syncCardio e a Live Activity mostra o tempo decorrido', async () => {

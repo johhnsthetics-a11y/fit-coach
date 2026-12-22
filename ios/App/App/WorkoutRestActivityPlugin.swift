@@ -38,10 +38,10 @@ public class CoachFitWorkoutRestPlugin: CAPPlugin, CAPBridgedPlugin {
         return storedLiveActivityError
     }
 
-    // build77: encerra atividades que sobraram (app fechado no meio do descanso/cardio).
+    // Preserve active timers after the app is reopened; only expired activities are removed.
     public override func load() {
         Task { @MainActor in
-            await Self.endStaleLiveActivities(force: true)
+            await Self.endStaleLiveActivities()
         }
     }
 
