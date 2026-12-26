@@ -9461,7 +9461,7 @@ function StudentForm({ nutritionist = false, student, coachPlans = plans, onSave
         <Field label="Nome completo" name="name" defaultValue={student.name} autoComplete="name" />
         <Field label={student.authUserId ? 'E-mail vinculado ao acesso' : 'E-mail'} name="email" type="email" defaultValue={student.email} autoComplete="email" readOnly={Boolean(student.authUserId)} />
         {student.authUserId ? <p className="self-center text-xs font-semibold leading-5 text-zinc-400 sm:col-span-2">Para proteger o login já ativado, este e-mail não pode ser alterado pelo cadastro. Use o suporte administrativo quando precisar transferir o acesso.</p> : null}
-        <Field label="Celular" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" />
+        <Field label="Celular (opcional)" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" required={false} />
         <Field label="CPF (opcional)" name="cpf" defaultValue={student.cpf} inputMode="numeric" autoComplete="off" maxLength={14} required={false} />
         <Field label="Meta de água por dia (ml)" name="waterGoalMl" type="number" defaultValue={student.waterGoalMl || '2500'} inputMode="numeric" required={false} />
         <Select label="Pagamento" name="payment" defaultValue={student.payment} options={['Pago', 'Pendente']} />
@@ -13025,7 +13025,6 @@ function MobileWorkoutEditableDay({
                   <div className="workout-series-blocks-footer">
                     <button type="button" className="workout-series-block-add" onClick={startBlocks}><b aria-hidden="true">+</b> Adicionar série</button>
                   </div>
-                  <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
                 </div>
               ) : (
                 <>
