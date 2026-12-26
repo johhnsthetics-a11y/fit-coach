@@ -13023,7 +13023,6 @@ function MobileWorkoutEditableDay({
                   <div className="workout-series-blocks-footer">
                     <button type="button" className="workout-series-block-add" onClick={startBlocks}><b aria-hidden="true">+</b> Adicionar série</button>
                   </div>
-                  <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
                 </div>
               ) : (
                 <>
