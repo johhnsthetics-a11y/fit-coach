@@ -3,6 +3,7 @@ import './student-workout-build30.css'
 import './student-reminder-shopping.css'
 // coach-fit-pro-student-enhancements-build76-20261221
 import LaunchTransition from './LaunchTransition'
+import CommunityWorkspace from './CommunityWorkspace'
 import {
   DEFAULT_WATER_REMINDER,
   WATER_REMINDER_INTERVAL_OPTIONS,
@@ -767,6 +768,7 @@ const navItems = [
   { id: 'notificacoes', label: 'Notificações', icon: 'bell', tone: 'yellow' },
   { id: 'mensagens', label: 'Mensagens', icon: 'message', tone: 'blue' },
   { id: 'aluno-app', label: 'Área do aluno', icon: 'phone', tone: 'teal' },
+  { id: 'comunidade', label: 'Comunidade', icon: 'users', tone: 'teal' },
   { id: 'equipe', label: 'Equipe', icon: 'users', tone: 'teal' },
   { id: 'configuracoes', label: 'Gerenciamento', icon: 'settings', tone: 'slate' },
   { id: 'assinatura', label: 'Minha assinatura', icon: 'credit', tone: 'indigo' },
@@ -788,9 +790,9 @@ function loadStudentNotifPrefs(studentId = '') {
     return { ...STUDENT_NOTIF_PREFS_DEFAULT }
   }
 }
-const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
+const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe', 'comunidade'])
+const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe', 'comunidade'])
+const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'comunidade', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
   const allowedTabs = professionalType === 'nutritionist' ? patientPortalTabIds : studentPortalTabIds
@@ -5712,6 +5714,7 @@ function AppContent() {
                 uiTheme={uiTheme}
               />
             )}
+            {activeView === 'comunidade' && <CommunityWorkspace professional students={data.students || []} ranking={buildCoachStudentRanking(data.students || [], data.workoutLogs || [], data.studentQuestionnaireAssignments || [])} />}
             {activeView === 'alunos' && (
               <Students
                 nutritionist={nutritionistUser}
@@ -21625,6 +21628,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     { id: 'historico', label: 'Histórico', icon: 'dashboard', tone: 'slate' },
     { id: 'conta', label: 'Conta e privacidade', icon: 'settings', tone: 'slate' },
     { id: 'equipe', label: 'Equipe e permissões', icon: 'users', tone: 'teal' },
+    { id: 'comunidade', label: 'Comunidade', icon: 'users', tone: 'teal' },
   ].filter((item) => !patientMode || item.id !== 'treino')
   const primaryStudentNavItems = [
     ...(patientMode
@@ -21632,13 +21636,13 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       : ['inicio', 'treino', 'dieta', 'compras', 'agua', 'progresso']),
   ].map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const secondaryStudentNavIds = patientMode
-    ? ['notificacoes', 'mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
-    : ['notificacoes', 'mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    ? ['comunidade', 'notificacoes', 'mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    : ['comunidade', 'notificacoes', 'mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
   const bottomStudentNavIds = patientMode
     ? ['inicio', 'dieta', 'agua', 'progresso']
     : ['inicio', 'treino', 'agua', 'dieta']
   const secondaryStudentNavItems = secondaryStudentNavIds
-    .filter((id) => id !== 'equipe' || Boolean(accountEmail))
+    .filter((id) => !['equipe', 'comunidade'].includes(id) || Boolean(accountEmail))
     .map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const bottomNavItems = bottomStudentNavIds.map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const activeTitle = navItems.find((item) => item.id === activeTab)?.label || 'Início'
@@ -22154,6 +22158,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         />
       )
     }
+    if (activeTab === 'comunidade' && accountEmail) return <CommunityWorkspace reward={studentReward} />
     if (activeTab === 'equipe' && accountEmail) {
       return (
         <StudentProfessionalCollaborationRequests
