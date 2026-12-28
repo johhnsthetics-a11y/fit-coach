@@ -1,3 +1,4 @@
+import './student-ranking-enhanced.css'
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './student-workout-build30.css'
 import './student-reminder-shopping.css'
@@ -9287,62 +9288,83 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
 }
 
 function StudentRankingPanel({ nutritionist = false, ranking, onSelectStudent, selectedStudentId }) {
+  const [query, setQuery] = useState('')
+  const [levelFilter, setLevelFilter] = useState('all')
+  const levels = [...new Set(ranking.map((item) => item.levelName))]
+  const normalizedQuery = query.trim().toLocaleLowerCase('pt-BR')
+  const filtered = ranking.filter((item) =>
+    (!normalizedQuery || String(item.student.name || '').toLocaleLowerCase('pt-BR').includes(normalizedQuery)) &&
+    (levelFilter === 'all' || item.levelName === levelFilter)
+  )
+  const totalXp = ranking.reduce((sum, item) => sum + item.xp, 0)
+  const activeCount = ranking.filter((item) => item.xp > 0).length
+  const showingAll = !normalizedQuery && levelFilter === 'all'
   return (
     <Panel title={nutritionist ? 'Ranking dos pacientes' : 'Ranking dos alunos'} action={`${ranking.length} no placar`}>
       {ranking.length ? (
-        <div className="student-ranking-panel grid gap-4 xl:grid-cols-[1.05fr_1fr]">
-          <div className="student-ranking-podium rounded-2xl border border-emerald-300/20 bg-gradient-to-br from-emerald-300/12 via-white/[0.035] to-blue-400/10 p-4">
-            <p className="text-xs font-black uppercase text-emerald-200">Pódio de evolução</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              {ranking.slice(0, 3).map((item, index) => (
+        <div className="ranking-dashboard">
+          <div className="ranking-overview">
+            <div><span>Participantes</span><strong>{ranking.length}</strong></div>
+            <div><span>Com XP acumulado</span><strong>{activeCount}</strong></div>
+            <div><span>XP do grupo</span><strong>{totalXp.toLocaleString('pt-BR')} XP</strong></div>
+            <div><span>Líder atual</span><strong>{ranking[0].xp ? ranking[0].student.name : 'Sem XP ainda'}</strong></div>
+          </div>
+          <div className="ranking-podium">
+            <div className="ranking-heading"><div><h4>Pódio de evolução</h4><p>Os três maiores resultados em XP acumulado.</p></div></div>
+            <div className="ranking-podium-grid">
+              {ranking.filter((item) => item.xp > 0).slice(0, 3).map((item, index) => (
                 <button
                   key={item.student.id}
                   type="button"
                   onClick={() => onSelectStudent(item.student.id)}
-                  className={`student-ranking-podium-card min-w-0 rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${
-                    String(selectedStudentId) === String(item.student.id)
-                      ? 'border-emerald-300/60 bg-emerald-300/15'
-                      : 'border-white/10 bg-black/25 hover:border-emerald-300/35'
-                  } ${index === 0 ? 'sm:order-2 sm:-mt-2' : index === 1 ? 'sm:order-1 sm:mt-5' : 'sm:order-3 sm:mt-8'}`}
+                  className={`ranking-podium-card rank-${index + 1}`}
                 >
-                  <div className="flex items-center justify-between gap-3">
+                  <div className="ranking-card-top">
                     <RankMedal icon={item.levelIcon} label={item.levelName} size="sm" />
-                    <span className="student-ranking-position rounded-full border border-white/10 px-2 py-1 text-[11px] font-black text-zinc-300">#{item.position}</span>
+                    <span className="ranking-position">#{item.position}</span>
                   </div>
-                  <h4 className="mt-4 truncate text-base font-black text-white">{item.student.name}</h4>
-                  <p className="mt-1 text-xs font-bold text-zinc-400">{item.levelName}</p>
-                  <p className="mt-3 text-2xl font-black text-emerald-100">{item.xp} XP</p>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-black/45">
-                    <div className="h-full rounded-full bg-gradient-to-r from-emerald-300 to-blue-400" style={{ width: `${item.progress}%` }} />
-                  </div>
+                  <strong>{item.student.name}</strong>
+                  <span>{item.levelName}</span>
+                  <b>{item.xp.toLocaleString('pt-BR')} XP</b>
+                  <div className="ranking-progress" role="progressbar" aria-label="Progresso do selo" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${item.progress}%` }} /></div>
+                  <small>{item.remainingXp ? `Faltam ${item.remainingXp} XP para ${item.nextLevelName}` : 'Selo máximo alcançado'}</small>
                 </button>
               ))}
+              {!activeCount && <p className="ranking-empty">O pódio aparece quando houver XP registrado.</p>}
             </div>
           </div>
-
-          <div className="grid gap-3">
-            {ranking.slice(0, 6).map((item) => (
+          <div className="ranking-standings">
+            <div className="ranking-heading"><div><h4>Classificação completa</h4><p>Selecione um participante para abrir a ficha.</p></div></div>
+            <div className="ranking-filters">
+              <label>Buscar participante<input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Nome" /></label>
+              <label>Selo<select aria-label="Filtrar por selo" value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)}>
+                <option value="all">Todos os selos</option>
+                {levels.map((level) => <option key={level} value={level}>{level}</option>)}
+              </select></label>
+            </div>
+            <div className="ranking-list">
+            {filtered.map((item) => (
               <button
                 key={item.student.id}
                 type="button"
                 onClick={() => onSelectStudent(item.student.id)}
-                className={`student-ranking-list-card flex min-w-0 items-center gap-3 rounded-2xl border p-3 text-left transition ${
-                  String(selectedStudentId) === String(item.student.id)
-                    ? 'border-blue-300/60 bg-blue-400/12'
-                    : 'border-white/10 bg-white/[0.035] hover:border-blue-300/35'
-                }`}
+                className={`ranking-list-card ${String(selectedStudentId) === String(item.student.id) ? 'is-selected' : ''}`}
               >
+                <span className="ranking-position">#{item.position}</span>
                 <RankMedal icon={item.levelIcon} label={item.levelName} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center justify-between gap-2">
-                    <p className="truncate text-sm font-black text-white">{item.student.name}</p>
-                    <p className="shrink-0 text-sm font-black text-emerald-100">{item.xp} XP</p>
-                  </div>
-                  <p className="mt-1 truncate text-xs text-zinc-500">{item.levelName} · {nutritionist ? `${item.questionnaireCount} questionários respondidos` : `${item.completedCount} treinos concluídos`}</p>
+                <div className="ranking-list-identity">
+                  <strong>{item.student.name}</strong>
+                  <span>{item.levelName} · {nutritionist ? `${item.questionnaireCount} questionários` : `${item.completedCount} treinos`}</span>
+                  <div className="ranking-progress" role="progressbar" aria-label="Progresso do selo" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${item.progress}%` }} /></div>
                 </div>
+                <b>{item.xp.toLocaleString('pt-BR')} XP</b>
               </button>
             ))}
+            {!filtered.length && <p className="ranking-empty">Nenhum participante corresponde aos filtros.</p>}
+            </div>
+            {!showingAll && <button type="button" className="ranking-reset" onClick={() => { setQuery(''); setLevelFilter('all') }}>Limpar filtros</button>}
           </div>
+          <p className="ranking-note">A classificação usa o XP registrado no aplicativo. Os selos avançam conforme a pontuação acumulada.</p>
         </div>
       ) : (
         <Empty text={nutritionist ? 'Cadastre pacientes e acompanhe os questionários respondidos para montar o ranking.' : 'Cadastre alunos e registre treinos concluídos para montar o ranking.'} />

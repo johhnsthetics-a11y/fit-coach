@@ -33,6 +33,11 @@ try {
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS' }
       let result = []
       if (method === 'OPTIONS') return route.fulfill({ status: 204, headers })
+      if (url.pathname.startsWith('/storage/v1/object/sign/')) {
+        if (method === 'POST') return route.fulfill({ status: 200, headers, json: { signedURL: '/object/sign/community-photos/test.jpg?token=test' } })
+        return route.fulfill({ status: 200, headers, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })
+      }
+      if (url.pathname.startsWith('/storage/v1/object/community-photos/')) return route.fulfill({ status: 200, headers, json: {} })
       const body = method === 'POST' ? req.postDataJSON() : null
       if (table === 'professional_communities') {
         if (method === 'POST') community = [{ id: 'community-1', owner_id: 'coach', name: body.name }]
@@ -54,9 +59,13 @@ try {
     await page.getByRole('button', { name: 'Criar comunidade' }).click()
     await page.getByRole('button', { name: 'Gerenciar membros' }).click()
     await page.getByRole('button', { name: 'Adicionar todos' }).click()
+    await page.getByRole('button', { name: /Compartilhe uma novidade/ }).click()
     await page.getByLabel('Mensagem').fill('Treino atualizado')
+    await page.getByLabel('Adicionar foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })
     await page.getByRole('button', { name: 'Publicar', exact: true }).click()
     await page.getByText('Treino atualizado', { exact: true }).waitFor()
+    await page.locator('.community-post-image').waitFor()
+    await page.waitForFunction(() => document.querySelector('.community-post-image')?.naturalWidth > 0)
     await page.getByRole('complementary', { name: 'Ranking dos participantes' }).getByText('Ana Lima').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
     await page.goto(server.resolvedUrls.local[0] + 'community-test?role=student')

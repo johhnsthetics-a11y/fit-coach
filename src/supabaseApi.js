@@ -293,6 +293,9 @@ export const communityApi = {
     })))
     return { posts, hasMore: rows.length > 10 }
   },
+  async photoUrl(path) {
+    return signStorageObject('community-photos', path, 600)
+  },
   async publish(id, body, photo) {
     const actor = communityActorId()
     if (!actor) throw new Error('Entre na sua conta para publicar.')
@@ -2871,7 +2874,9 @@ async function signStorageObject(bucket, storageValue, expiresIn = 3600) {
 
   const signedPath = payload.signedURL || payload.signedUrl || ''
   if (!signedPath) return ''
-  return signedPath.startsWith('http') ? signedPath : `${SUPABASE_URL}${signedPath}`
+  if (/^https?:\/\//i.test(signedPath)) return signedPath
+  const relative = signedPath.startsWith('/') ? signedPath : `/${signedPath}`
+  return `${SUPABASE_URL}${relative.startsWith('/object/') ? '/storage/v1' : ''}${relative}`
 }
 
 function extractStoragePath(value, bucket = PHOTO_BUCKET) {

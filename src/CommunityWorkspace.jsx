@@ -9,6 +9,72 @@ function errorText(error) {
     : message
 }
 
+function CommunityIcon({ name }) {
+  const paths = {
+    heart: <path d="M20.8 8.6c0 4.5-8.8 10-8.8 10s-8.8-5.5-8.8-10a4.6 4.6 0 0 1 8.8-1.9 4.6 4.6 0 0 1 8.8 1.9Z" />,
+    message: <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z" />,
+    image: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8.5" cy="8.5" r="1.5" /><path d="m21 15-5-5L5 21" /></>,
+    more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>,
+    close: <path d="m6 6 12 12M18 6 6 18" />,
+    lock: <><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></>,
+  }
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
+}
+
+function CommunityPhoto({ post }) {
+  const [url, setUrl] = useState(post.imageUrl || '')
+  const [failed, setFailed] = useState(false)
+  const retried = useRef(false)
+  useEffect(() => {
+    setUrl(post.imageUrl || ''); setFailed(false); retried.current = false
+  }, [post.imageUrl, post.image_path])
+  async function retry() {
+    if (retried.current) { setFailed(true); return }
+    retried.current = true
+    try {
+      const fresh = await api.photoUrl(post.image_path)
+      if (!fresh || fresh === url) { setFailed(true); return }
+      setUrl(fresh)
+    } catch { setFailed(true) }
+  }
+  if (failed) return <p className="community-photo-error" role="status">Foto indisponível no momento.</p>
+  if (!url) return <button type="button" className="community-photo-error" onClick={retry}>Carregar foto</button>
+  return <img className="community-post-image" src={url} alt="Foto da publicação" loading="lazy" onError={retry} />
+}
+
+function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose, onSubmit, onError }) {
+  const dialog = useRef(null)
+  const [preview, setPreview] = useState('')
+  useEffect(() => {
+    const el = dialog.current
+    el?.showModal()
+    return () => { if (el?.open) el.close() }
+  }, [])
+  useEffect(() => {
+    if (!photo) { setPreview(''); return undefined }
+    const url = URL.createObjectURL(photo)
+    setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [photo])
+  function choosePhoto(event) {
+    const file = event.target.files?.[0]
+    if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2097152)) {
+      onError('A foto deve ser JPG, PNG ou WebP de até 2 MB.')
+      event.target.value = ''; setPhoto(null)
+    } else setPhoto(file || null)
+  }
+  return <dialog ref={dialog} className="community-dialog" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
+    <form onSubmit={onSubmit}>
+      <header><h3>Criar publicação</h3><button type="button" className="community-icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><CommunityIcon name="close" /></button></header>
+      <div className="community-publisher-identity"><span className="community-avatar">P</span><span><strong>Nova publicação</strong><small><CommunityIcon name="lock" /> Comunidade privada</small></span></div>
+      <label className="community-body-label"><span className="sr-only">Mensagem</span><textarea autoFocus required maxLength={2000} placeholder="Compartilhe uma novidade com o grupo…" value={body} onChange={event => setBody(event.target.value)} /></label>
+      {preview && <div className="community-preview"><img src={preview} alt="Prévia da foto" /><button type="button" aria-label="Remover foto" onClick={() => { setPhoto(null); if (fileRef.current) fileRef.current.value = '' }}><CommunityIcon name="close" /></button></div>}
+      <div className="community-add-photo"><strong>Adicionar à publicação</strong><label title="Adicionar foto"><CommunityIcon name="image" /><span className="sr-only">Adicionar foto</span><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} /></label></div>
+      <button className="community-primary" disabled={busy || !body.trim()}>{busy ? 'Publicando…' : 'Publicar'}</button>
+    </form>
+  </dialog>
+}
+
 function PostCard({ post, actor, owner, onChanged, onError }) {
   const [comments, setComments] = useState(null)
   const [comment, setComment] = useState('')
@@ -43,16 +109,21 @@ function PostCard({ post, actor, owner, onChanged, onError }) {
       <header className="community-post-head">
         <span className="community-avatar" aria-hidden="true">{(post.author_label || 'P')[0].toUpperCase()}</span>
         <div><strong>{post.author_label}</strong><small>{new Date(post.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
+        <details className="community-post-menu">
+          <summary aria-label="Opções da publicação"><CommunityIcon name="more" /></summary>
+          <div onClick={event => { event.currentTarget.parentElement.open = false }}>
+            {!ownPost && <button type="button" onClick={() => setReport(report === null ? '' : null)}>Denunciar</button>}
+            {!ownPost && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Bloquear este participante no seu feed?')) void run(async () => { await api.block(post.author_id); await onChanged() }) }}>Bloquear</button>}
+            {(owner || ownPost) && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Excluir esta publicação e seus comentários?')) void run(async () => { await api.deletePost(post); await onChanged() }) }}>Excluir</button>}
+            {owner && <button type="button" disabled={busy} onClick={() => run(async () => setReports(reports === null ? await api.reports([post.id]) : null))}>Denúncias</button>}
+          </div>
+        </details>
       </header>
       <p className="community-post-body">{post.body}</p>
-      {post.imageUrl && <img className="community-post-image" src={post.imageUrl} alt="Foto da publicação" loading="lazy" />}
+      {post.image_path && <CommunityPhoto post={post} />}
       <div className="community-actions">
-        <button type="button" aria-pressed={liked} disabled={busy} onClick={() => run(async () => { await api.like(post.id, liked); await onChanged() })}>{liked ? 'Curtido' : 'Curtir'} · {post.community_likes?.length || 0}</button>
-        <button type="button" onClick={toggleComments} disabled={busy}>{comments !== null ? 'Fechar comentários' : 'Comentários'} · {count}</button>
-        {!ownPost && <button type="button" onClick={() => setReport(report === null ? '' : null)}>Denunciar</button>}
-        {!ownPost && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Bloquear este participante no seu feed?')) void run(async () => { await api.block(post.author_id); await onChanged() }) }}>Bloquear</button>}
-        {(owner || ownPost) && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Excluir esta publicação e seus comentários?')) void run(async () => { await api.deletePost(post); await onChanged() }) }}>Excluir</button>}
-        {owner && <button type="button" disabled={busy} onClick={() => run(async () => setReports(reports === null ? await api.reports([post.id]) : null))}>Denúncias</button>}
+        <button type="button" aria-pressed={liked} disabled={busy} onClick={() => run(async () => { await api.like(post.id, liked); await onChanged() })}><CommunityIcon name="heart" /> {liked ? 'Curtido' : 'Curtir'} · {post.community_likes?.length || 0}</button>
+        <button type="button" onClick={toggleComments} disabled={busy}><CommunityIcon name="message" /> {comments !== null ? 'Fechar comentários' : 'Comentários'} · {count}</button>
       </div>
       {report !== null && <form className="community-inline-form" onSubmit={event => { event.preventDefault(); void run(async () => { await api.report(post.id, report); setReport(null) }) }}>
         <label>Motivo da denúncia<textarea required maxLength={500} value={report} onChange={event => setReport(event.target.value)} /></label>
@@ -102,6 +173,7 @@ export default function CommunityWorkspace({ professional = false, students = []
   const [name, setName] = useState('')
   const [body, setBody] = useState('')
   const [photo, setPhoto] = useState(null)
+  const [composerOpen, setComposerOpen] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
@@ -176,7 +248,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     if (!body.trim()) return
     await run(async () => {
       await api.publish(selected, body, photo)
-      setBody(''); setPhoto(null); if (fileRef.current) fileRef.current.value = ''
+      setBody(''); setPhoto(null); setComposerOpen(false); if (fileRef.current) fileRef.current.value = ''
       await refreshFeed(); setNotice('Publicação enviada.')
     })
   }
@@ -225,11 +297,11 @@ export default function CommunityWorkspace({ professional = false, students = []
           <div className="community-members">{students.map(student => <label key={student.id}><input type="checkbox" checked={members.includes(student.id)} disabled={busy} onChange={() => toggleMember(student.id)} />{student.name}</label>)}</div>
           {!students.length && <p>Cadastre alunos ou pacientes na carteira primeiro.</p>}
         </div>}
-        <form className="community-compose" onSubmit={publish}>
-          <h3>Nova publicação</h3><label>Mensagem<textarea required maxLength={2000} value={body} onChange={event => setBody(event.target.value)} placeholder="Compartilhe uma novidade com o grupo…" /></label>
-          <label>Foto opcional (até 2 MB)<input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; if (file && file.size > 2097152) { setError('A foto deve ter até 2 MB.'); event.target.value = ''; setPhoto(null) } else setPhoto(file || null) }} /></label>
-          <button disabled={busy || !body.trim()}>Publicar</button>
-        </form>
+        <div className="community-composer">
+          <div><span className="community-avatar" aria-hidden="true">P</span><button type="button" onClick={() => setComposerOpen(true)}>Compartilhe uma novidade com o grupo…</button></div>
+          <button type="button" className="community-photo-launch" onClick={() => setComposerOpen(true)}><CommunityIcon name="image" /> Foto ou publicação</button>
+        </div>
+        {composerOpen && <PublishDialog body={body} setBody={setBody} photo={photo} setPhoto={setPhoto} fileRef={fileRef} busy={busy} onClose={() => setComposerOpen(false)} onSubmit={publish} onError={setError} />}
         <div className="community-content">
           <div className="community-feed">
             {posts.map(post => <PostCard key={post.id} post={post} actor={actor} owner={owner} onChanged={refreshFeed} onError={setError} />)}
