@@ -10,7 +10,7 @@ const server = await createServer({
 await server.listen()
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH })
 try {
-  for (const width of [390, 1440]) {
+  for (const width of [390, 1024, 1280, 1440]) {
     for (const profile of [
       { email: 'sac@coachfitpro.com.br', role: 'Nutricionista', master: true },
       { email: 'nutrition@example.test', role: 'Nutricionista', nutritionist: true },
@@ -21,7 +21,9 @@ try {
       const page = await context.newPage()
       const errors = []
       page.on('pageerror', error => errors.push(error.message))
-      await page.addInitScript(user => localStorage.setItem('fitcoach-ai-pro-v2', JSON.stringify({ user, students: [], workouts: [] })), { ...profile, id: 'qa-professional', name: 'Profissional QA' })
+      await page.addInitScript(user => {
+        if (!localStorage.getItem('fitcoach-ai-pro-v2')) localStorage.setItem('fitcoach-ai-pro-v2', JSON.stringify({ user, students: [], workouts: [] }))
+      }, { ...profile, id: 'qa-professional', name: 'Profissional QA' })
       const base = server.resolvedUrls.local[0]
       await page.goto(base + '?area=treinos')
       await page.locator('.coach-nav-item').first().waitFor({ state: 'attached' })
@@ -39,6 +41,18 @@ try {
       await page.goto(base + '?area=alunos')
       await page.getByRole('button', { name: profile.nutritionist ? 'Novo paciente' : 'Novo aluno', exact: true }).click()
       await page.getByRole('button', { name: profile.nutritionist ? 'Salvar paciente' : 'Salvar aluno', exact: true }).waitFor()
+      await page.getByLabel('Nome completo').fill('Aluno QA')
+      await page.getByLabel('E-mail', { exact: true }).fill('aluno-qa@example.test')
+      await page.getByRole('button', { name: profile.nutritionist ? 'Salvar paciente' : 'Salvar aluno', exact: true }).click()
+      await page.getByText('Aluno QA salvo com sucesso.').waitFor()
+      await page.waitForFunction(() => JSON.parse(localStorage.getItem('fitcoach-ai-pro-v2') || '{}').students?.some(student => student.name === 'Aluno QA'))
+      await page.reload()
+      await page.getByRole('button', { name: /Aluno QA/ }).first().waitFor()
+      await page.getByRole('tab', { name: 'Anamnese' }).click()
+      const anamnesis = page.locator('.student-anamnesis-workspace')
+      await anamnesis.waitFor()
+      assert.equal(await anamnesis.evaluate(element => element.scrollWidth > element.clientWidth + 1), false)
+      assert.equal(await anamnesis.locator('.student-anamnesis-workspace__main').evaluate(element => element.scrollWidth > element.clientWidth + 1), false)
       if (profile.master) {
         await page.goto(base + '?area=admin-master')
         await page.getByRole('button', { name: 'Acessos gratuitos', exact: true }).click()
