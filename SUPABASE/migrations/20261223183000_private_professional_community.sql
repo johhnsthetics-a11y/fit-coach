@@ -174,19 +174,19 @@ on conflict (id) do nothing;
 create policy community_photo_read on storage.objects for select to authenticated using (
   bucket_id = 'community-photos' and exists (
     select 1 from public.professional_communities c
-    where c.id::text = (storage.foldername(name))[1] and community_private.can_read(c.id)
+    where c.id::text = (storage.foldername(objects.name))[1] and community_private.can_read(c.id)
   )
 );
 create policy community_photo_add on storage.objects for insert to authenticated with check (
-  bucket_id = 'community-photos' and (storage.foldername(name))[2] = auth.uid()::text and exists (
+  bucket_id = 'community-photos' and (storage.foldername(objects.name))[2] = auth.uid()::text and exists (
     select 1 from public.professional_communities c
-    where c.id::text = (storage.foldername(name))[1] and community_private.can_read(c.id)
+    where c.id::text = (storage.foldername(objects.name))[1] and community_private.can_read(c.id)
   )
 );
 create policy community_photo_remove on storage.objects for delete to authenticated using (
-  bucket_id = 'community-photos' and ((storage.foldername(name))[2] = auth.uid()::text or exists (
+  bucket_id = 'community-photos' and ((storage.foldername(objects.name))[2] = auth.uid()::text or exists (
     select 1 from public.professional_communities c
-    where c.id::text = (storage.foldername(name))[1] and community_private.owns(c.id)
+    where c.id::text = (storage.foldername(objects.name))[1] and community_private.owns(c.id)
   ))
 );
 -- Only feed changes are broadcast; comments and likes are fetched on demand.
