@@ -9033,7 +9033,7 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
           </Panel>
         </aside>
 
-        <main className="student-wallet-detail" aria-label={nutritionist ? 'Ficha do paciente' : 'Ficha do aluno'}>
+        <main className="student-wallet-detail" tabIndex={0} aria-label={nutritionist ? 'Ficha do paciente' : 'Ficha do aluno'}>
           <button type="button" className="student-wallet-mobile-back" onClick={() => setWalletMobileView('list')}>
             <NavIcon name="arrowLeft" className="h-5 w-5" />
             Voltar para a carteira

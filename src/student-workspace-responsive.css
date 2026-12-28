@@ -96,3 +96,27 @@
 @container (min-width: 850px) {
   .students-ranking-workspace .student-ranking-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+@media (min-width: 1024px) {
+  .students-workspace .student-wallet-columns {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .students-workspace .student-wallet-detail {
+    height: auto;
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior-y: auto;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: #00a991 transparent;
+    padding: 0 0 0.75rem;
+    scroll-padding-block: 0.75rem;
+  }
+  .students-workspace .student-wallet-detail::-webkit-scrollbar { width: 8px; }
+  .students-workspace .student-wallet-detail::-webkit-scrollbar-thumb { background: #00a991; border-radius: 8px; }
+  .students-workspace .student-wallet-detail:focus-visible { outline: 2px solid #00a991; outline-offset: 2px; }
+}
