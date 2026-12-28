@@ -1,0 +1,98 @@
+.students-workspace {
+  container-type: inline-size;
+  width: 100%;
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .coach-auth-main:has(.students-workspace) { width: calc(100% - 292px); }
+}
+@media (min-width: 1280px) {
+  .coach-auth-main:has(.students-workspace) { width: calc(100% - 304px); }
+}
+
+.students-workspace [role='tabpanel'][hidden] { display: none !important; }
+.students-workspace-tabs { display: inline-flex; flex-wrap: wrap; align-items: center; }
+.students-workspace-tabs button { min-width: 0; }
+.app-theme-dark .students-workspace .student-wallet-workspace {
+  --wallet-accent: #00d2b2;
+  --wallet-accent-strong: #00d2b2;
+  --wallet-accent-ink: #0b1516;
+  --wallet-border-accent: rgba(0, 210, 178, 0.42);
+}
+.app-theme-dark .students-workspace :is(.students-workspace-tabs button.is-active,
+  .student-wallet-primary-action, .student-wallet-anamnesis__heading > button, .student-form-save):not(:disabled) {
+  background: #00d2b2;
+  border-color: #00d2b2;
+  color: #0b1516;
+}
+.app-theme-dark .students-workspace :is(button, summary):focus-visible {
+  outline: 2px solid #00d2b2;
+  outline-offset: 2px;
+}
+.student-wallet-workspace, .students-ranking-workspace { min-width: 0; width: 100%; }
+.student-wallet-columns { align-items: start; }
+.student-wallet-detail > section, .student-wallet-directory > section { min-width: 0; }
+.student-wallet-detail { container-type: inline-size; }
+.student-wallet-detail-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.student-wallet-detail-section dd, .student-wallet-person__identity small { overflow-wrap: anywhere; }
+.student-wallet-snapshot__topline, .student-wallet-snapshot__actions,
+.student-wallet-header-actions { flex-wrap: wrap; }
+.student-wallet-snapshot__identity { flex: 1 1 200px; }
+.student-wallet-snapshot__actions { flex: 0 1 auto; max-width: 100%; }
+.student-wallet-plan-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.student-wallet-plan-summary__item, .student-wallet-detail section,
+.student-wallet-detail form, .student-wallet-detail label { min-width: 0; }
+.student-wallet-detail form input:not([type='checkbox']):not([type='radio']),
+.student-wallet-detail form select { width: 100%; min-width: 0; }
+
+@container (max-width: 560px) {
+  .student-wallet-snapshot__topline { flex-direction: column; }
+  .student-wallet-snapshot__identity { flex-basis: auto; }
+  .student-wallet-access-panel { grid-template-columns: minmax(0, 1fr); }
+  .student-wallet-detail-section dl > div { grid-template-columns: minmax(0, 1fr); gap: 0.2rem; }
+  .student-wallet-detail form .sm\:grid-cols-2,
+  .student-wallet-detail form .lg\:grid-cols-2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+@container (max-width: 849px) {
+  .student-wallet-columns[data-mobile-view] { height: auto; max-height: none; overflow: visible; grid-template-columns: minmax(0, 1fr); }
+  .student-wallet-columns[data-mobile-view='detail'] .student-wallet-directory,
+  .student-wallet-columns[data-mobile-view='list'] .student-wallet-detail { display: none; }
+  .student-wallet-directory { position: static; height: auto; }
+  .student-wallet-directory > section, .student-wallet-detail { height: auto; max-height: none; overflow: visible; }
+  .student-wallet-directory__list { max-height: none; overflow: visible; }
+  .student-wallet-mobile-back { display: inline-flex; }
+}
+
+@container (min-width: 850px) {
+  .student-wallet-columns[data-mobile-view] {
+    display: grid;
+    grid-template-columns: minmax(250px, 30%) minmax(0, 1fr);
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    gap: 20px;
+  }
+  .student-wallet-columns[data-mobile-view] .student-wallet-directory,
+  .student-wallet-columns[data-mobile-view] .student-wallet-detail { display: block; }
+  .student-wallet-directory {
+    position: sticky;
+    top: 12px;
+    height: auto;
+  }
+  .student-wallet-directory > section { height: auto; max-height: none; }
+  .student-wallet-directory__list { max-height: min(64vh, 720px); overflow-y: auto; }
+  .student-wallet-detail { height: auto; overflow: visible; padding-right: 0; }
+  .student-wallet-mobile-back { display: none; }
+  .student-wallet-detail > section { width: 100%; }
+}
+
+@container (min-width: 1100px) {
+  .student-wallet-columns[data-mobile-view] { grid-template-columns: minmax(300px, 27%) minmax(0, 1fr); gap: 24px; }
+}
+
+.students-ranking-workspace .student-ranking-panel { grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 850px) {
+  .students-ranking-workspace .student-ranking-panel { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

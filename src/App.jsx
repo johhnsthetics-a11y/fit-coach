@@ -8804,7 +8804,10 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
   function handleStudentTabsKeyDown(event) {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
-    const nextSection = event.key === 'ArrowLeft' || event.key === 'Home' ? 'wallet' : 'anamnesis'
+    const sections = ['wallet', 'ranking', 'anamnesis']
+    const current = sections.indexOf(studentSection)
+    const nextSection = event.key === 'Home' ? sections[0] : event.key === 'End' ? sections.at(-1)
+      : sections[(current + (event.key === 'ArrowRight' ? 1 : -1) + sections.length) % sections.length]
     setStudentSection(nextSection)
     window.requestAnimationFrame(() => document.getElementById(`students-tab-${nextSection}`)?.focus())
   }
@@ -8885,6 +8888,14 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
           Carteira
         </button>
         <button
+          type="button" role="tab" id="students-tab-ranking" aria-controls="students-panel-ranking"
+          aria-selected={studentSection === 'ranking'} tabIndex={studentSection === 'ranking' ? 0 : -1}
+          onClick={() => setStudentSection('ranking')}
+          className={`min-h-11 rounded-md px-4 text-sm font-black transition ${studentSection === 'ranking' ? 'is-active' : ''}`}
+        >
+          Ranking
+        </button>
+        <button
           type="button"
           role="tab"
           id="students-tab-anamnesis"
@@ -8896,6 +8907,13 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
         >
           Anamnese
         </button>
+      </div>
+
+      <div id="students-panel-ranking" role="tabpanel" aria-labelledby="students-tab-ranking" tabIndex={0} hidden={studentSection !== 'ranking'} className="students-ranking-workspace">
+        <StudentRankingPanel nutritionist={nutritionist} ranking={ranking} selectedStudentId={selectedStudent?.id} onSelectStudent={(id) => {
+          handleWalletStudentSelect(id)
+          setStudentSection('wallet')
+        }} />
       </div>
 
       <div id="students-panel-anamnesis" role="tabpanel" aria-labelledby="students-tab-anamnesis" tabIndex={0} hidden={studentSection !== 'anamnesis'}>
@@ -8912,8 +8930,6 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
         />
       </div>
       <div id="students-panel-wallet" role="tabpanel" aria-labelledby="students-tab-wallet" tabIndex={0} hidden={studentSection !== 'wallet'} className="student-wallet-workspace grid gap-4 lg:gap-6">
-        <StudentRankingPanel nutritionist={nutritionist} ranking={ranking} onSelectStudent={setSelectedStudentId} selectedStudentId={selectedStudent?.id} />
-
         {walletFeedback ? (
           <div
             role={walletFeedback.status === 'error' ? 'alert' : 'status'}
@@ -9590,7 +9606,7 @@ function StudentForm({ nutritionist = false, student, coachPlans = plans, onSave
         </p>
       ) : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <button disabled={saving} className="rounded-md bg-blue-500 px-4 py-3 text-sm font-black text-zinc-950 disabled:opacity-60">
+        <button disabled={saving} className="student-form-save rounded-md bg-blue-500 px-4 py-3 text-sm font-black text-zinc-950 disabled:opacity-60">
           {saving ? 'Salvando...' : nutritionist ? 'Salvar paciente' : 'Salvar aluno'}
         </button>
         <button type="button" disabled={saving} onClick={onCancel} className="rounded-md border border-white/10 px-4 py-3 text-sm font-black text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50">

@@ -24,6 +24,7 @@ import './build46-sales-showcase-v0.css'
 import './build46-ux-polish.css'
 import './student-workout-video-cta.css'
 import './workout-experience.css'
+import './student-workspace-responsive.css'
 import './sales-appstore-header.css'
 import './sales-iphone-showcase.css'
 
