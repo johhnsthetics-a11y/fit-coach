@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 const normalizeNewlines = (value) => value.replace(/\r\n/g, '\n')
 const app = normalizeNewlines(readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8'))
 const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8')
+const rankingCss = readFileSync(new URL('../src/student-ranking-enhanced.css', import.meta.url), 'utf8')
 const studentWorkoutPolish = readFileSync(new URL('../src/student-workout-polish-build36.css', import.meta.url), 'utf8')
 const studentWorkoutPolish37 = readFileSync(new URL('../src/student-workout-polish-build37.css', import.meta.url), 'utf8')
 const studentWorkoutPolish38 = readFileSync(new URL('../src/student-workout-polish-build38.css', import.meta.url), 'utf8')
@@ -74,7 +75,7 @@ const checks = [
   ['Nutrition primary and secondary actions are polished', app.includes('nutrition-primary-action') && app.includes('nutrition-secondary-action') && css.includes('nutrition-actions-polish-v1')],
   ['Nutrition meal controls are touch friendly', app.includes('nutrition-inline-add-action') && app.includes('nutrition-danger-action') && css.includes('.nutrition-inline-add-action')],
   ['Ranking medals keep visible icons in light theme', app.includes('rank-medal-icon') && css.includes('rank-light-theme-polish-v1') && css.includes('.app-theme-light .rank-medal .rank-medal-icon')],
-  ['Ranking panels have dedicated light theme polish', app.includes('student-ranking-panel') && app.includes('student-reward-ranking-card') && css.includes('.app-theme-light .student-ranking-panel')],
+  ['Ranking panels have dedicated light theme polish', app.includes('ranking-dashboard') && app.includes('student-reward-ranking-card') && app.includes("import './student-ranking-enhanced.css'") && rankingCss.includes('.app-theme-light .ranking-dashboard') && rankingCss.includes('--rank-text: #17332d') && css.includes('.app-theme-light .student-reward-ranking-card')],
   ['Light mode menu icons have dedicated polish', app.includes('coach-menu-icon-shell') && app.includes('coach-nav-item') && css.includes('menu-icon-light-polish-v1') && css.includes('.app-theme-light .coach-nav-item .coach-menu-icon-shell')],
   ['Notification shortcut opens an overlay instead of navigating immediately', app.includes('coach-notification-popover') && app.includes('notificationPopoverOpen') && app.includes('Ver todas as notificações') && app.includes('onOpenAll')],
 ['Notification overlay supports close controls', app.includes('handleNotificationKeyDown') && app.includes('coach-notification-popover-backdrop') && app.includes('Fechar notificações')],
@@ -201,28 +202,3 @@ if (failed.length) {
 }
 
 console.log('Theme smoke check passed')
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
