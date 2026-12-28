@@ -240,6 +240,107 @@ async function request(path, options = {}, retryStudentSchema = true) {
   return payload
 }
 
+function communityActorId() {
+  try {
+    const payload = sessionToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    return JSON.parse(atob(payload)).sub || ''
+  } catch { return '' }
+}
+
+const communityWrite = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) })
+const communityDelete = (path) => request(path, { method: 'DELETE' })
+
+async function removeCommunityPhoto(path) {
+  if (!path) return
+  await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/community-photos`, {
+    method: 'DELETE', headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ prefixes: [path] }),
+  })
+}
+
+export const communityApi = {
+  actorId: communityActorId,
+  async subscribe(id, onChange) {
+    const client = await getRealtimeClient()
+    if (!client || !sessionToken) return () => {}
+    await client.realtime.setAuth(sessionToken)
+    const channel = client.channel(`community-feed-${id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_posts', filter: `community_id=eq.${id}` }, onChange)
+      .subscribe()
+    return () => { void client.removeChannel(channel) }
+  },
+  async communities() {
+    return request('professional_communities?select=*&order=created_at.desc')
+  },
+  async create(name) {
+    return (await communityWrite('professional_communities', { name: name.trim() }))[0]
+  },
+  async members(id) {
+    return request(`community_members?select=student_id&community_id=eq.${encodeURIComponent(id)}`)
+  },
+  async addMembers(id, studentIds) {
+    if (!studentIds.length) return
+    await communityWrite('community_members', studentIds.map(student_id => ({ community_id: id, student_id })))
+  },
+  async removeMember(id, studentId) {
+    await communityDelete(`community_members?community_id=eq.${encodeURIComponent(id)}&student_id=eq.${encodeURIComponent(studentId)}`)
+  },
+  async posts(id, offset = 0) {
+    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count)&community_id=eq.${encodeURIComponent(id)}&order=created_at.desc,id.desc&limit=11&offset=${offset}`)
+    const posts = await Promise.all(rows.slice(0, 10).map(async row => ({
+      ...row,
+      imageUrl: row.image_path ? await signStorageObject('community-photos', row.image_path, 600).catch(() => '') : '',
+    })))
+    return { posts, hasMore: rows.length > 10 }
+  },
+  async publish(id, body, photo) {
+    const actor = communityActorId()
+    if (!actor) throw new Error('Entre na sua conta para publicar.')
+    let path = null
+    if (photo) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(photo.type) || photo.size > 2097152) {
+        throw new Error('A foto deve ser JPG, PNG ou WebP de até 2 MB.')
+      }
+      const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[photo.type]
+      path = `${id}/${actor}/${crypto.randomUUID()}.${extension}`
+      const response = await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/community-photos/${encodeStoragePath(path)}`, {
+        method: 'POST', headers: authHeaders({ 'Content-Type': photo.type }), body: photo,
+      })
+      if (!response.ok) throw serviceError(response.status, await response.text())
+    }
+    try {
+      await communityWrite('community_posts', { community_id: id, body: body.trim(), image_path: path })
+    } catch (error) {
+      if (path) await removeCommunityPhoto(path).catch(() => {})
+      throw error
+    }
+  },
+  async deletePost(post) {
+    const deleted = await communityDelete(`community_posts?id=eq.${encodeURIComponent(post.id)}`)
+    if (!deleted?.length) throw new Error('Não foi possível excluir a publicação.')
+    if (post.image_path) await removeCommunityPhoto(post.image_path).catch(() => {})
+  },
+  async comments(postId) {
+    return request(`community_comments?select=*&post_id=eq.${encodeURIComponent(postId)}&order=created_at.asc&limit=100`)
+  },
+  async comment(postId, body) {
+    await communityWrite('community_comments', { post_id: postId, body: body.trim() })
+  },
+  async deleteComment(id) { await communityDelete(`community_comments?id=eq.${encodeURIComponent(id)}`) },
+  async like(postId, liked) {
+    if (liked) await communityDelete(`community_likes?post_id=eq.${encodeURIComponent(postId)}&user_id=eq.${encodeURIComponent(communityActorId())}`)
+    else await communityWrite('community_likes', { post_id: postId })
+  },
+  async report(postId, reason) { await communityWrite('community_reports', { post_id: postId, reason: reason.trim() }) },
+  async reports(postIds) {
+    if (!postIds.length) return []
+    return request(`community_reports?select=post_id,reason,created_at&post_id=in.(${postIds.map(encodeURIComponent).join(',')})&order=created_at.desc`)
+  },
+  async block(id) { await communityWrite('community_blocks', { blocked_id: id }) },
+  async blocks() { return request('community_blocks?select=blocked_id') },
+  async unblock(id) { await communityDelete(`community_blocks?blocked_id=eq.${encodeURIComponent(id)}`) },
+}
+
 async function optionalTableRequest(path) {
   try {
     return await request(path)
