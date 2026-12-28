@@ -23,3 +23,10 @@ test('build de produção inclui somente a configuração pública do Supabase',
   assert.match(env.VITE_SUPABASE_ANON_KEY, /^sb_publishable_[A-Za-z0-9_-]+$/)
   assert.doesNotMatch(env.VITE_SUPABASE_ANON_KEY, /service_role|sb_secret/i)
 })
+
+test('cadastro repete apenas uma rejeição de cache de esquema sem remover campos', async () => {
+  const source = await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8')
+  assert.match(source, /retryStudentSchema && code === 'PGRST204'/)
+  assert.match(source, /return request\(path, options, false\)/)
+  assert.match(source, /assertCurrentSession\(revision\)\s*\n\s*return request\(path, options, false\)/)
+})

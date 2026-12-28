@@ -203,7 +203,7 @@ function authHeaders(extra = {}) {
   }
 }
 
-async function request(path, options = {}) {
+async function request(path, options = {}, retryStudentSchema = true) {
   const revision = sessionRevision
   if (!supabaseEnabled) {
     throw new Error('Supabase não configurado')
@@ -221,6 +221,16 @@ async function request(path, options = {}) {
   assertCurrentSession(revision)
   if (!response.ok) {
     const message = await response.text()
+    let code = ''
+    try { code = JSON.parse(message).code || '' } catch { /* Non-JSON response. */ }
+    if (retryStudentSchema && code === 'PGRST204' && /^students(?:\?|$)/.test(path)
+      && ['POST', 'PATCH'].includes(options.method)) {
+      // PostgREST rejects unknown columns before executing the write. A refreshed
+      // schema cache can therefore be retried once without duplicating the student.
+      await new Promise((resolve) => setTimeout(resolve, 750))
+      assertCurrentSession(revision)
+      return request(path, options, false)
+    }
     throw serviceError(response.status, message)
   }
 
