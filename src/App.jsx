@@ -8097,20 +8097,20 @@ function SalesPhoneShowcase() {
     {
       title: 'Visão geral',
       scrolled: false,
-      imageDark: '/assets/sales-screens/iphone-overview-dark.png',
-      imageLight: '/assets/sales-screens/iphone-overview-light.png',
+      imageDark: '/assets/sales-screens/overview-dark.png',
+      imageLight: '/assets/sales-screens/overview-light.png',
     },
     {
-      title: 'Seus planos de treino',
-      scrolled: true,
-      imageDark: '/assets/sales-screens/iphone-plans-dark.png',
-      imageLight: '/assets/sales-screens/iphone-plans-light.png',
+      title: 'Planos de treino',
+      scrolled: false,
+      imageDark: '/assets/sales-screens/workouts-dark.png',
+      imageLight: '/assets/sales-screens/workouts-light.png',
     },
     {
-      title: 'Alunos e evolução',
-      scrolled: true,
-      imageDark: '/assets/sales-screens/iphone-ranking-dark.png',
-      imageLight: '/assets/sales-screens/iphone-ranking-light.png',
+      title: 'Planos alimentares',
+      scrolled: false,
+      imageDark: '/assets/sales-screens/nutrition-dark.png',
+      imageLight: '/assets/sales-screens/nutrition-light.png',
     },
   ]
   return (
@@ -21959,12 +21959,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       .history.filter((event) => event.kind === 'workout').length
     if (completedAfter > completedBefore) {
       sendLocalNotification('Treino finalizado', `${student.name} concluiu o treino.`)
-      await onSendMessage?.({
+      void Promise.resolve().then(() => onSendMessage?.({
         studentId: student.id,
         sender: 'student',
         messageKind: 'workout_completion',
         body: `${student.name} concluiu o treino ${log.title}. Esforço: ${log.effort}.${log.notes ? ` Observação: ${log.notes}` : ''}`,
-      }).catch(() => {})
+      })).catch(() => {})
     }
     setWorkoutStartedAt(null)
     setWorkoutElapsedSeconds(0)

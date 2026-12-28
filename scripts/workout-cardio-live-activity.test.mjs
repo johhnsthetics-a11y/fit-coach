@@ -97,11 +97,13 @@ test('servidor valida cardio pelo nome em treinos antigos', async () => {
   assert.match(sql, /revoke all on function public\.validate_workout_execution/)
 })
 
-test('build 71 nos marcadores', async () => {
+test('marcador de origem e build atual alinhada ao workflow', async () => {
   const app = await readSource('src/App.jsx')
   assert.match(app, /coach-fit-pro-workout-experience-build71-20261221/)
   const project = await readSource('ios/App/App.xcodeproj/project.pbxproj')
-  assert.equal([...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].every((m) => m[1] === '71'), true)
   const workflow = await readSource('.github/workflows/coachfit-ios-testflight.yml')
+  const expectedBuild = workflow.match(/build_number:[\s\S]*?default: "(\d+)"/)?.[1]
+  const projectBuilds = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => match[1])
+  assert.ok(expectedBuild && projectBuilds.length > 0 && projectBuilds.every((build) => build === expectedBuild))
   assert.match(workflow, /IOS_BUILD >= 71/)
 })

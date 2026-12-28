@@ -112,3 +112,33 @@
     transition: none !important;
   }
 }
+/* Current interactive iPhone showcase. */
+.sales-showcase-iphone-v4 { position: relative; min-width: 0; width: 100%; }
+.cfa-stage { position: relative; width: 100%; height: clamp(380px, 39vw, 610px); isolation: isolate; }
+.cfa-phone { position: absolute; top: 50%; left: 50%; width: 38%; max-width: 265px; cursor: pointer; outline-offset: 4px; transition: transform 550ms ease, opacity 300ms ease; }
+.cfa-phone.position-center { z-index: 3; transform: translate(-50%, -50%); }
+.cfa-phone.position-left { z-index: 2; transform: translate(-110%, -43%) rotate(-8deg) scale(.84); }
+.cfa-phone.position-right { z-index: 2; transform: translate(10%, -43%) rotate(8deg) scale(.84); }
+.cfa-frame { position: relative; padding: 5px; border: 1px solid #748883; border-radius: 14% / 6.5%; background: #111916; box-shadow: 0 18px 42px #0008, inset 0 0 0 2px #25342f; animation: cfaPulse 4.8s ease-in-out infinite; }
+.position-left .cfa-frame { animation-delay: -1.6s; }
+.position-right .cfa-frame { animation-delay: -3.2s; }
+.cfa-screen { position: relative; overflow: hidden; aspect-ratio: 390 / 844; border-radius: 13% / 6%; background: #0b1512; }
+.cfa-shot { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.cfa-shot-light, .sales-theme-light .cfa-shot-dark { display: none; }
+.cfa-statusbar { position: absolute; inset: 0 0 auto; height: 5%; display: flex; align-items: center; justify-content: space-between; padding: 0 8%; color: white; font-size: clamp(5px, .65vw, 10px); font-weight: 700; pointer-events: none; }
+.cfa-status-icons { display: flex; align-items: center; gap: 3px; }
+.cfa-status-icons svg { width: 10px; height: 7px; }
+.cfa-status-icons .cfa-icon-battery { width: 15px; }
+.sales-theme-light .cfa-statusbar { color: #111; }
+.sales-theme-light .cfa-shot-light { display: block; }
+.cfa-island { position: absolute; top: 1.3%; left: 34%; width: 32%; height: 3.2%; border-radius: 999px; background: #050706; }
+.cfa-home-indicator { position: absolute; bottom: 1.1%; left: 34%; width: 32%; height: .55%; border-radius: 999px; background: #fff; }
+.sales-theme-light .cfa-home-indicator { background: #111; }
+.cfa-btn { position: absolute; width: 2px; background: #51605b; }
+.cfa-btn-action { left: -2px; top: 14%; height: 4%; }
+.cfa-btn-volup { left: -2px; top: 21%; height: 7%; }
+.cfa-btn-voldown { left: -2px; top: 30%; height: 7%; }
+.cfa-btn-power { right: -2px; top: 24%; height: 10%; }
+@keyframes cfaPulse { 0%, 100% { translate: 0 0; } 50% { translate: 0 -6px; } }
+@media (max-width: 767px) { .cfa-stage { height: clamp(300px, 105vw, 440px); } .cfa-phone { width: 40%; } }
+@media (prefers-reduced-motion: reduce) { .cfa-frame { animation: none; } .cfa-phone { transition: none; } }

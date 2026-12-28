@@ -55,7 +55,8 @@ test('build 75: lembrete desligado, normalização e persistência', () => {
 test('build 75: notificações locais agendadas no iPhone e uso no navegador', () => {
   const reminder = read('src/studentHydrationReminder.js')
   assert.match(reminder, /@capacitor\/local-notifications/)
-  assert.match(reminder, /schedule: \{ on: \{ hour: slot\.hour, minute: slot\.minute \}, repeats: true/)
+  assert.match(reminder, /schedule: \{ at, allowWhileIdle: true \}/)
+  assert.match(reminder, /goalReached \? \[1\] : \[0, 1\]/)
   assert.match(reminder, /LocalNotifications\.cancel/)
   const app = read('src/App.jsx')
   assert.doesNotMatch(app, /Notificações indisponíveis neste navegador/)

@@ -160,7 +160,7 @@ test('a prévia usa os tokens oficiais escuros e o fluxo permanece somente local
   assert.match(figmaCss, /--sw-panel:\s*#111E20/)
   assert.match(figmaCss, /--sw-text:\s*#F4FFFD/)
   assert.match(figmaCss, /--sw-muted:\s*#A7BDBA/)
-  assert.match(figmaCss, /--sw-accent:\s*#4EE9D0/)
+  assert.match(figmaCss, /--sw-accent:\s*#00D2B2/)
   assert.match(figmaCss, /\.student-mobile-shell\s+\.mobile-workout-student-experience-v2:not\(\.is-compact\)\.student-workout-figma-screen\s*\{\s*background:\s*var\(--sw-bg\)\s*!important;/)
   assert.match(figmaCss, /--sw-bg:\s*#FFFFFF/)
   assert.match(figmaCss, /--sw-accent:\s*#087F72/)
