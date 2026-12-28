@@ -23565,3 +23565,55 @@ html[data-theme="dark"] body { background: #05070d; }
   .student-mobile-shell.app-theme-light .student-mobile-menu-panel .student-theme-toggle { border-color: var(--student-sidebar-border) !important; background: #fff !important; color: #334b44 !important; }
   .student-mobile-shell.app-theme-light .student-mobile-menu-panel [class*="bg-blue-400"] { border-color: rgba(37,99,235,.16) !important; background: rgba(37,99,235,.06) !important; }
 }
+
+/* wallet-desktop-responsive-v1 */
+@media (min-width: 900px) {
+  .student-wallet-detail-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 0.9rem;
+    align-items: start;
+  }
+  .student-wallet-detail-section {
+    align-self: start;
+    padding: 1rem 1.1rem;
+  }
+  .student-wallet-detail-section h4 {
+    margin-bottom: 0.5rem;
+    font-size: 0.95rem;
+  }
+  .student-wallet-detail-section dl > div {
+    grid-template-columns: minmax(9.5rem, auto) minmax(0, 1fr);
+    gap: 1rem;
+    padding: 0.6rem 0;
+  }
+  .student-wallet-detail-section dt {
+    font-size: 0.8rem;
+  }
+  .student-wallet-detail-section dd {
+    font-size: 0.86rem;
+  }
+  .student-wallet-plan-summary {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+  .student-wallet-access-panel,
+  .student-wallet-anamnesis {
+    padding: 1rem 1.1rem;
+  }
+}
+@media (min-width: 1280px) {
+  .student-wallet-detail > section {
+    max-width: 1240px;
+  }
+  .student-wallet-detail-grid {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  }
+}
+@media (min-width: 1280px) and (max-width: 1500px) {
+  .student-wallet-columns {
+    grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  }
+  .student-wallet-detail-section dl > div {
+    grid-template-columns: minmax(8.5rem, auto) minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+}
