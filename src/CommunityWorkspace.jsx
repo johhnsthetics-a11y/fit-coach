@@ -1,0 +1,244 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { communityApi as api } from './supabaseApi'
+import './community-workspace.css'
+
+function errorText(error) {
+  const message = error?.message || 'Não foi possível concluir a operação.'
+  return /PGRST205|does not exist|schema cache/i.test(message)
+    ? 'A comunidade ainda precisa da atualização do banco de dados.'
+    : message
+}
+
+function PostCard({ post, actor, owner, onChanged, onError }) {
+  const [comments, setComments] = useState(null)
+  const [comment, setComment] = useState('')
+  const [report, setReport] = useState(null)
+  const [reports, setReports] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const liked = (post.community_likes || []).some(item => item.user_id === actor)
+  const count = post.community_comments?.[0]?.count || 0
+  const ownPost = post.author_id === actor
+
+  async function run(action) {
+    if (busy) return
+    setBusy(true)
+    try { await action() } catch (error) { onError(errorText(error)) } finally { setBusy(false) }
+  }
+  async function toggleComments() {
+    if (comments !== null) { setComments(null); return }
+    await run(async () => setComments(await api.comments(post.id)))
+  }
+  async function sendComment(event) {
+    event.preventDefault()
+    if (!comment.trim()) return
+    await run(async () => {
+      await api.comment(post.id, comment)
+      setComment('')
+      setComments(await api.comments(post.id))
+      await onChanged()
+    })
+  }
+  return (
+    <article className="community-post">
+      <header className="community-post-head">
+        <span className="community-avatar" aria-hidden="true">{(post.author_label || 'P')[0].toUpperCase()}</span>
+        <div><strong>{post.author_label}</strong><small>{new Date(post.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
+      </header>
+      <p className="community-post-body">{post.body}</p>
+      {post.imageUrl && <img className="community-post-image" src={post.imageUrl} alt="Foto da publicação" loading="lazy" />}
+      <div className="community-actions">
+        <button type="button" aria-pressed={liked} disabled={busy} onClick={() => run(async () => { await api.like(post.id, liked); await onChanged() })}>{liked ? 'Curtido' : 'Curtir'} · {post.community_likes?.length || 0}</button>
+        <button type="button" onClick={toggleComments} disabled={busy}>{comments !== null ? 'Fechar comentários' : 'Comentários'} · {count}</button>
+        {!ownPost && <button type="button" onClick={() => setReport(report === null ? '' : null)}>Denunciar</button>}
+        {!ownPost && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Bloquear este participante no seu feed?')) void run(async () => { await api.block(post.author_id); await onChanged() }) }}>Bloquear</button>}
+        {(owner || ownPost) && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Excluir esta publicação e seus comentários?')) void run(async () => { await api.deletePost(post); await onChanged() }) }}>Excluir</button>}
+        {owner && <button type="button" disabled={busy} onClick={() => run(async () => setReports(reports === null ? await api.reports([post.id]) : null))}>Denúncias</button>}
+      </div>
+      {report !== null && <form className="community-inline-form" onSubmit={event => { event.preventDefault(); void run(async () => { await api.report(post.id, report); setReport(null) }) }}>
+        <label>Motivo da denúncia<textarea required maxLength={500} value={report} onChange={event => setReport(event.target.value)} /></label>
+        <button disabled={busy || !report.trim()}>Enviar denúncia</button>
+      </form>}
+      {reports !== null && <div className="community-comments"><strong>Denúncias recebidas</strong>{reports.length ? reports.map((r, i) => <p key={i}>{r.reason}</p>) : <p>Nenhuma denúncia.</p>}</div>}
+      {comments !== null && <div className="community-comments">
+        {comments.map(item => <div key={item.id}><strong>{item.author_label}</strong><p>{item.body}</p>
+          {(owner || item.author_id === actor) && <button type="button" disabled={busy} onClick={() => run(async () => { await api.deleteComment(item.id); setComments(await api.comments(post.id)); await onChanged() })}>Excluir comentário</button>}
+        </div>)}
+        <form className="community-inline-form" onSubmit={sendComment}>
+          <label>Comentar<textarea required maxLength={1000} value={comment} onChange={event => setComment(event.target.value)} /></label>
+          <button disabled={busy || !comment.trim()}>Enviar comentário</button>
+        </form>
+      </div>}
+    </article>
+  )
+}
+
+function CommunityRanking({ ranking, reward, professional }) {
+  if (professional) {
+    const leaders = (ranking || []).filter(item => item.xp > 0).slice(0, 3)
+    return <aside className="community-ranking" aria-label="Ranking dos participantes">
+      <h3>Ranking dos alunos</h3><p>Maiores pontuações acumuladas na carteira.</p>
+      {leaders.length ? <ol>{leaders.map(item => <li key={item.student.id}>
+        <span className={`community-rank-place place-${item.position}`}>{item.position}</span>
+        <span><strong>{item.student.name}</strong><small>{item.levelName}</small></span>
+        <b>{item.xp.toLocaleString('pt-BR')} XP</b>
+      </li>)}</ol> : <p>O ranking aparece quando houver XP registrado.</p>}
+    </aside>
+  }
+  if (!reward) return null
+  return <aside className="community-ranking" aria-label="Meu ranking de evolução">
+    <h3>Meu ranking</h3><p>{reward.levelName}</p><strong>{reward.xp.toLocaleString('pt-BR')} XP</strong>
+    <div className="community-rank-progress" role="progressbar" aria-label="Progresso do selo" aria-valuenow={reward.progress} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${reward.progress}%` }} /></div>
+    <p>{reward.remainingXp ? `Faltam ${reward.remainingXp} XP para ${reward.nextLevelName}` : 'Selo máximo alcançado'}</p>
+  </aside>
+}
+
+export default function CommunityWorkspace({ professional = false, students = [], ranking = [], reward = null }) {
+  const actor = api.actorId()
+  const [communities, setCommunities] = useState([])
+  const [selected, setSelected] = useState('')
+  const [members, setMembers] = useState([])
+  const [posts, setPosts] = useState([])
+  const [hasMore, setHasMore] = useState(false)
+  const [name, setName] = useState('')
+  const [body, setBody] = useState('')
+  const [photo, setPhoto] = useState(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
+  const [blocks, setBlocks] = useState(null)
+  const fileRef = useRef(null)
+  const generation = useRef(0)
+  const current = communities.find(item => item.id === selected)
+  const owner = professional && current?.owner_id === actor
+
+  const loadCommunities = useCallback(async () => {
+    const rows = await api.communities()
+    const visible = professional ? rows.filter(item => item.owner_id === api.actorId()) : rows
+    setCommunities(visible)
+    setSelected(previous => visible.some(item => item.id === previous) ? previous : visible[0]?.id || '')
+  }, [professional])
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    if (!actor) { setError('Entre com sua conta para acessar a comunidade.'); setLoading(false); return undefined }
+    loadCommunities().catch(e => { if (active) setError(errorText(e)) }).finally(() => { if (active) setLoading(false) })
+    const refresh = () => { if (document.visibilityState === 'visible') void loadCommunities().catch(() => {}) }
+    const timer = window.setInterval(refresh, 60000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
+  }, [actor, loadCommunities])
+
+  const refreshFeed = useCallback(async () => {
+    if (!selected) return
+    const version = ++generation.current
+    const result = await api.posts(selected)
+    if (version !== generation.current) return
+    setPosts(result.posts); setHasMore(result.hasMore)
+  }, [selected])
+  const refreshMembers = useCallback(async () => {
+    if (selected && owner) setMembers((await api.members(selected)).map(item => item.student_id))
+  }, [selected, owner])
+  useEffect(() => {
+    setPosts([]); setMembers([]); setHasMore(false); setShowMembers(false); setBlocks(null)
+    if (!selected) return undefined
+    let active = true
+    let unsubscribe
+    let timer
+    const refresh = () => { if (active) void refreshFeed().catch(e => { if (active) setError(errorText(e)) }) }
+    refresh()
+    if (owner) void refreshMembers().catch(e => { if (active) setError(errorText(e)) })
+    api.subscribe(selected, () => {
+      clearTimeout(timer)
+      timer = setTimeout(refresh, 500)
+    }).then(stop => { if (active) unsubscribe = stop; else stop() }).catch(() => {})
+    window.addEventListener('focus', refresh)
+    return () => {
+      active = false; generation.current++; clearTimeout(timer); unsubscribe?.()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [selected, owner, refreshFeed, refreshMembers])
+
+  async function run(action) {
+    if (busy) return
+    setBusy(true); setError(''); setNotice('')
+    try { await action() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+  async function create(event) {
+    event.preventDefault()
+    if (!name.trim()) return
+    await run(async () => { const row = await api.create(name); await loadCommunities(); setSelected(row.id); setName(''); setNotice('Comunidade criada. Adicione seus alunos ou pacientes.') })
+  }
+  async function publish(event) {
+    event.preventDefault()
+    if (!body.trim()) return
+    await run(async () => {
+      await api.publish(selected, body, photo)
+      setBody(''); setPhoto(null); if (fileRef.current) fileRef.current.value = ''
+      await refreshFeed(); setNotice('Publicação enviada.')
+    })
+  }
+  async function toggleMember(id) {
+    await run(async () => {
+      if (members.includes(id)) await api.removeMember(selected, id)
+      else await api.addMembers(selected, [id])
+      await refreshMembers()
+    })
+  }
+  async function addAll() {
+    await run(async () => {
+      await api.addMembers(selected, students.filter(s => !members.includes(s.id)).map(s => s.id))
+      await refreshMembers(); setNotice('Vínculos atualizados.')
+    })
+  }
+  async function more() {
+    await run(async () => {
+      const result = await api.posts(selected, posts.length)
+      setPosts(previous => [...previous, ...result.posts.filter(p => !previous.some(old => old.id === p.id))])
+      setHasMore(result.hasMore)
+    })
+  }
+  return (
+    <section className="community-workspace" aria-label="Comunidade privada">
+      <header className="community-title"><div><p>Rede privada</p><h2>Comunidade</h2><span>Publicações exclusivas do seu grupo.</span></div>
+        <button type="button" disabled={busy || loading || !actor} onClick={() => run(async () => { await loadCommunities(); await refreshFeed(); if (owner) await refreshMembers() })}>Atualizar</button>
+      </header>
+      {error && <p className="community-error" role="alert">{error}</p>}
+      {notice && <p className="community-notice" role="status">{notice}</p>}
+      {loading ? <p role="status">Carregando comunidade…</p> : !current ? (
+        professional ? <form className="community-compose" onSubmit={create}>
+          <h3>Criar comunidade</h3><label>Nome da comunidade<input required maxLength={100} value={name} onChange={event => setName(event.target.value)} placeholder="Ex.: Equipe de acompanhamento" /></label>
+          <button disabled={busy || !name.trim() || !actor}>Criar comunidade</button>
+        </form> : <p className="community-empty">Você ainda não foi adicionado a uma comunidade. Seu profissional pode liberar o acesso.</p>
+      ) : <>
+        <div className="community-toolbar">
+          {communities.length > 1 ? <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label> : <h3>{current.name}</h3>}
+          {owner && <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>Gerenciar membros</button>}
+          <button type="button" onClick={() => run(async () => setBlocks(blocks === null ? await api.blocks() : null))}>{blocks === null ? 'Bloqueados' : 'Fechar bloqueados'}</button>
+        </div>
+        {blocks !== null && <div className="community-compose"><h3>Participantes bloqueados</h3>{blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
+        {owner && showMembers && <div className="community-compose">
+          <h3>Membros da comunidade</h3><p>Selecione apenas alunos ou pacientes vinculados à sua carteira.</p>
+          <button type="button" disabled={busy || members.length === students.length} onClick={addAll}>Adicionar todos</button>
+          <div className="community-members">{students.map(student => <label key={student.id}><input type="checkbox" checked={members.includes(student.id)} disabled={busy} onChange={() => toggleMember(student.id)} />{student.name}</label>)}</div>
+          {!students.length && <p>Cadastre alunos ou pacientes na carteira primeiro.</p>}
+        </div>}
+        <form className="community-compose" onSubmit={publish}>
+          <h3>Nova publicação</h3><label>Mensagem<textarea required maxLength={2000} value={body} onChange={event => setBody(event.target.value)} placeholder="Compartilhe uma novidade com o grupo…" /></label>
+          <label>Foto opcional (até 2 MB)<input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; if (file && file.size > 2097152) { setError('A foto deve ter até 2 MB.'); event.target.value = ''; setPhoto(null) } else setPhoto(file || null) }} /></label>
+          <button disabled={busy || !body.trim()}>Publicar</button>
+        </form>
+        <div className="community-content">
+          <div className="community-feed">
+            {posts.map(post => <PostCard key={post.id} post={post} actor={actor} owner={owner} onChanged={refreshFeed} onError={setError} />)}
+            {!posts.length && <p className="community-empty">Nenhuma publicação ainda. Comece a conversa com uma mensagem.</p>}
+            {hasMore && <button type="button" disabled={busy} onClick={more}>Carregar mais</button>}
+          </div>
+          <CommunityRanking ranking={ranking.filter(item => members.some(id => String(id) === String(item.student.id))).map((item, index) => ({ ...item, position: index + 1 }))} reward={reward} professional={professional} />
+        </div>
+      </>}
+    </section>
+  )
+}
