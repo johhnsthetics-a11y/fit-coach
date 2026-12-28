@@ -24,6 +24,7 @@ let sessionRevision = 0
 let cachedSessionRefresh = null
 const avatarUrlCache = new Map()
 const messageAttachmentUrlCache = new Map()
+let exerciseLibraryCache = null
 const REQUEST_TIMEOUT_MS = 25000
 let realtimeClient = null
 let realtimeClientPromise = null
@@ -46,10 +47,27 @@ export function setSupabaseSession(token) {
   if (sessionToken !== (token || '')) {
     sessionRevision += 1
     messageAttachmentUrlCache.clear()
+    exerciseLibraryCache = null
     if (cachedSessionRefresh?.accessToken !== token) cachedSessionRefresh = null
   }
   if (!token) cachedSessionRefresh = null
   sessionToken = token || ''
+}
+
+async function loadCachedPortalExerciseLibrary() {
+  const revision = sessionRevision
+  if (exerciseLibraryCache?.revision === revision && Date.now() < exerciseLibraryCache.expiresAt) {
+    return exerciseLibraryCache.promise
+  }
+  const promise = optionalTableRequest('exercise_library?select=*&active=eq.true&order=muscle_group.asc,name.asc')
+  const entry = { revision, expiresAt: Date.now() + 10 * 60 * 1000, promise }
+  exerciseLibraryCache = entry
+  try {
+    return await promise
+  } catch (error) {
+    if (exerciseLibraryCache === entry) exerciseLibraryCache = null
+    throw error
+  }
 }
 
 async function getRealtimeClient() {
@@ -1600,7 +1618,7 @@ export async function loadRemoteStudentByInvite(code) {
 
   const anamnesisResult = await rpcRequest('get_student_anamnesis', { invite_code: code })
   const anamnesis = Array.isArray(anamnesisResult) ? anamnesisResult[0] : anamnesisResult
-  const exerciseLibrary = await optionalTableRequest('exercise_library?select=*&active=eq.true&order=muscle_group.asc,name.asc')
+  const exerciseLibrary = await loadCachedPortalExerciseLibrary()
   let assignments = []
   let questionnaireError = ''
   try {

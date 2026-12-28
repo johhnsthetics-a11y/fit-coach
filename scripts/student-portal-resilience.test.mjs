@@ -5,6 +5,7 @@ import test from 'node:test'
 import {
   ADMIN_SETTINGS_REFRESH_INTERVAL_MS,
   STUDENT_PORTAL_REFRESH_INTERVAL_MS,
+  getChatSyncMinimumGap,
   readLocalStorage,
   removeLocalStorage,
   shouldRunVisibleRefresh,
@@ -13,6 +14,12 @@ import {
 
 const app = await readFile(new URL('../src/App.jsx', import.meta.url), 'utf8')
 const api = await readFile(new URL('../src/supabaseApi.js', import.meta.url), 'utf8')
+
+test('chat reduz consultas com tempo real e mantém fallback sem conexão', () => {
+  assert.equal(getChatSyncMinimumGap(true), 120000)
+  assert.equal(getChatSyncMinimumGap(false), 30000)
+  assert.match(app, /getChatSyncMinimumGap\(chatRealtimeConnectedRef\.current\)/)
+})
 
 test('portal continua utilizavel quando o navegador bloqueia o armazenamento local', () => {
   const previousWindow = globalThis.window
@@ -34,7 +41,7 @@ test('portal continua utilizavel quando o navegador bloqueia o armazenamento loc
 
 test('sincronizacao visivel evita sobreposicao e rajadas de requisicoes', () => {
   assert.equal(ADMIN_SETTINGS_REFRESH_INTERVAL_MS, 5 * 60 * 1000)
-  assert.equal(STUDENT_PORTAL_REFRESH_INTERVAL_MS, 20 * 1000)
+  assert.equal(STUDENT_PORTAL_REFRESH_INTERVAL_MS, 90 * 1000)
   assert.equal(shouldRunVisibleRefresh({ visibilityState: 'hidden' }), false)
   assert.equal(shouldRunVisibleRefresh({ pending: true }), false)
   assert.equal(shouldRunVisibleRefresh({ lastStartedAt: 9_000, now: 10_000, minimumGapMs: 2_000 }), false)

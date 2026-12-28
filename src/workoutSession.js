@@ -1,5 +1,10 @@
 const COMPLETION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{12,120}$/
 
+export function isWorkoutSessionOwnershipConflict(error) {
+  const message = String(error?.message || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  return /(?:a )?sessao pertence a outro treino/.test(message)
+}
+
 export function isValidWorkoutSetRepetitions(value) {
   const text = String(value ?? '').trim()
   return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) && Number(text) > 0

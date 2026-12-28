@@ -182,7 +182,7 @@ import { getXpEligibleWorkoutLogs } from './studentRewardLedger.js'
 import { buildPlanExpiryAlerts, buildProfessionalAppPlanNotice, buildStudentPlanExpiryNotice } from './planExpiryAlerts.js'
 import { isAppStoreReviewAvailable, requestAppStoreReview } from './appReview.js'
 import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normalizeProfessionalReferralToken } from './professionalReferral'
-import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
+import { isValidWorkoutSetRepetitions, isWorkoutSessionOwnershipConflict, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
 import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutCardio, syncNativeWorkoutRest } from './nativeWorkoutRest'
 import { getWorkoutTechniqueBadge, normalizeWorkoutTechniqueColor, normalizeWorkoutTechniqueName, WORKOUT_TECHNIQUE_COLORS } from './workoutTechnique'
@@ -242,6 +242,7 @@ import { getSafeSubscriptionCheckoutUrl } from './subscriptionPresentation'
 import {
   ADMIN_SETTINGS_REFRESH_INTERVAL_MS,
   STUDENT_PORTAL_REFRESH_INTERVAL_MS,
+  getChatSyncMinimumGap,
   readLocalStorage,
   removeLocalStorage,
   shouldRunVisibleRefresh,
@@ -2131,6 +2132,7 @@ function AppContent() {
   const subscriptionCheckRef = useRef(0)
   const portalRequestRef = useRef(0)
   const messageSnapshotRef = useRef(data.messages ?? [])
+  const chatRealtimeConnectedRef = useRef(false)
   const coachNavigationRef = useRef({ activeView, selectedStudentId })
   const coachAudienceRef = useRef({ students: data.students ?? [], professionalType: 'trainer' })
   const professionalSessionUserIdRef = useRef(data.session?.user?.id || '')
@@ -3296,7 +3298,7 @@ function AppContent() {
       } finally { pending = false }
     }
     sync()
-    const timer = window.setInterval(sync, 15000)
+    const timer = window.setInterval(sync, 120000)
     window.addEventListener('focus', sync)
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', sync) }
   }, [data.session?.access_token, studentAccess?.invite?.code, studentAuthSession])
@@ -3306,10 +3308,14 @@ function AppContent() {
 
     let active = true
     let pending = false
+    let lastSyncAt = 0
 
     async function syncCoachMessages() {
       if (pending || document.visibilityState === 'hidden') return
+      const minimumGap = getChatSyncMinimumGap(chatRealtimeConnectedRef.current)
+      if (Date.now() - lastSyncAt < minimumGap) return
       pending = true
+      lastSyncAt = Date.now()
       try {
         const latestMessages = await loadRemoteMessages()
         if (!active) return
@@ -3351,7 +3357,7 @@ function AppContent() {
     }
 
     syncCoachMessages()
-    const timer = window.setInterval(syncCoachMessages, 4000)
+    const timer = window.setInterval(syncCoachMessages, 30000)
 
     return () => {
       active = false
@@ -3481,6 +3487,7 @@ function AppContent() {
       onChange: refreshMessages,
       onStatus: (status) => {
         if (!active) return
+        chatRealtimeConnectedRef.current = status === 'SUBSCRIBED'
         if (status === 'SUBSCRIBED') setChatSyncError('')
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'TOKEN_REFRESH_ERROR') {
           setChatSyncError('Conexão em tempo real instável. A conversa continuará sendo sincronizada.')
@@ -3495,6 +3502,7 @@ function AppContent() {
 
     return () => {
       active = false
+      chatRealtimeConnectedRef.current = false
       if (unsubscribe) unsubscribe()
     }
   }, [data.session?.access_token, studentAccess?.invite?.code])
@@ -15994,6 +16002,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const availableExerciseLibrary = useMemo(() => getExerciseLibrary(exerciseLibraryItems), [exerciseLibraryItems])
   const days = useMemo(() => buildMobileWorkoutDays(workout || {}, availableExerciseLibrary), [availableExerciseLibrary, workout])
   const executionStorageKey = getStudentWorkoutExecutionStorageKey(student?.id, workout?.id)
+  const [executionOwnerKey, setExecutionOwnerKey] = useState(executionStorageKey)
   const restTimerStorageKey = getRestTimerStorageKey(student?.id, workout?.id)
   const initialExecution = useMemo(() => preview ? null : loadStudentWorkoutExecution(student?.id, workout?.id), [preview, student?.id, workout?.id])
   const initialRestSnapshot = useMemo(() => preview ? null : readRestTimerSnapshot(restTimerStorageKey), [preview, restTimerStorageKey])
@@ -16212,6 +16221,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
 
   useEffect(() => {
     const executionChanged = previousExecutionKeyRef.current !== executionStorageKey
+    setExecutionOwnerKey(executionStorageKey)
     const saved = preview ? null : normalizeWorkoutSession(loadStudentWorkoutExecution(student?.id, workout?.id))
     cardioRecoveryCandidateRef.current = null
     const queueCardioRecovery = (session) => {
@@ -16292,12 +16302,15 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
 
   useEffect(() => {
     if (preview || !student?.id || !workout?.id) return
+    if (executionOwnerKey !== executionStorageKey) return
     if (activeDayIndex < 0) return
     if (skipNextPersistRef.current) {
       skipNextPersistRef.current = false
       return
     }
     const execution = {
+      studentId: student.id,
+      workoutId: workout.id,
       activeDayIndex,
       activeExerciseIndex,
       setLogs,
@@ -16320,12 +16333,16 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         .then(() => { if (active) setSyncState('saved') })
         .catch((saveError) => {
           if (!active) return
+          if (isWorkoutSessionOwnershipConflict(saveError)) {
+            setCompletionToken(createWorkoutCompletionToken())
+            return
+          }
           setSyncState('error')
           setError(saveError?.message || 'Seu progresso está neste aparelho e será sincronizado quando a conexão voltar.')
         })
     }, 450)
     return () => { active = false; window.clearTimeout(syncTimer) }
-  }, [activeDayIndex, activeExerciseIndex, cardioLogs, completedLog, completionToken, effort, onSaveWorkoutSession, preview, remoteHydrated, sessionDurationSeconds, sessionNotes, setLogs, student?.id, timerStartedAt, workout?.id])
+  }, [activeDayIndex, activeExerciseIndex, cardioLogs, completedLog, completionToken, effort, executionOwnerKey, executionStorageKey, onSaveWorkoutSession, preview, remoteHydrated, sessionDurationSeconds, sessionNotes, setLogs, student?.id, timerStartedAt, workout?.id])
 
   useEffect(() => {
     if (!restEndAtMs || restPaused) return undefined
@@ -16938,6 +16955,17 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     }
   }
 
+  async function submitWithSessionConflictRecovery(submit, payload) {
+    try {
+      return await submit(payload)
+    } catch (error) {
+      if (!isWorkoutSessionOwnershipConflict(error)) throw error
+      const newToken = createWorkoutCompletionToken()
+      setCompletionToken(newToken)
+      return submit({ ...payload, completionToken: newToken })
+    }
+  }
+
   async function finishWorkout() {
     if (submissionLockRef.current || saving || completedLog) return
     if (!dayCanFinish) {
@@ -16955,7 +16983,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       let savedLog
       if (!preview) {
         if (!onCompleteWorkout) throw new Error('Não foi possível acessar o histórico do treino.')
-        savedLog = await onCompleteWorkout(payload)
+        savedLog = await submitWithSessionConflictRecovery(onCompleteWorkout, payload)
       } else {
         savedLog = { ...payload, id: completionToken, completedAt: new Date().toISOString() }
       }
@@ -16993,7 +17021,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       let savedLog
       if (!preview) {
         if (!onEndWorkout) throw new Error('Não foi possível encerrar esta sessão.')
-        savedLog = await onEndWorkout(payload)
+        savedLog = await submitWithSessionConflictRecovery(onEndWorkout, payload)
       } else {
         savedLog = { id: completionToken, completedAt: new Date().toISOString(), endedEarly: true }
       }

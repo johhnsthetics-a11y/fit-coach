@@ -5,7 +5,15 @@ import {
   normalizeWorkoutSession,
   serializeWorkoutSession,
   isValidWorkoutSetRepetitions,
+  isWorkoutSessionOwnershipConflict,
 } from '../src/workoutSession.js'
+
+test('recuperação de sessão reconhece apenas conflito de outro treino', () => {
+  assert.equal(isWorkoutSessionOwnershipConflict(new Error('A sessao pertence a outro treino. (22023)')), true)
+  assert.equal(isWorkoutSessionOwnershipConflict(new Error('A sessão pertence a outro treino.')), true)
+  assert.equal(isWorkoutSessionOwnershipConflict(new Error('Conclua todas as séries antes de finalizar. (22023)')), false)
+  assert.equal(isWorkoutSessionOwnershipConflict(new Error('Sessão expirada.')), false)
+})
 
 const base = {
   completionToken: 'session-token-12345',

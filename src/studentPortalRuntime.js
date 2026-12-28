@@ -1,5 +1,9 @@
 export const ADMIN_SETTINGS_REFRESH_INTERVAL_MS = 5 * 60 * 1000
-export const STUDENT_PORTAL_REFRESH_INTERVAL_MS = 20 * 1000
+export const STUDENT_PORTAL_REFRESH_INTERVAL_MS = 90 * 1000
+
+export function getChatSyncMinimumGap(realtimeConnected) {
+  return realtimeConnected ? 120000 : 30000
+}
 
 function getLocalStorage() {
   try {

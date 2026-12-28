@@ -410,3 +410,14 @@ strong > .workout-set-warmup-badge { font-size: 9px; padding: 1px 6px; }
 .app-theme-light .workout-technique-badge.is-coral, [data-theme="light"] .workout-technique-badge.is-coral { --badge-ink: #be123c; }
 .app-theme-light .workout-technique-badge.is-violet, [data-theme="light"] .workout-technique-badge.is-violet { --badge-ink: #7e22ce; }
 .app-theme-light .workout-technique-badge.is-slate, [data-theme="light"] .workout-technique-badge.is-slate { --badge-ink: #334155; }
+
+/* Brand actions in the student's dark workout flow, including legacy button resets. */
+html body .student-mobile-shell.app-theme-dark .student-workout-figma-screen .student-workout-figma-primary:not(:disabled),
+html body .student-mobile-shell.app-theme-dark .student-workout-figma-execution .mobile-workout-set-inline-action-v29:not(:disabled),
+html body .student-mobile-shell.app-theme-dark .student-workout-figma-execution .mobile-workout-cardio-actions-v1 button:not(.is-secondary):not(:disabled),
+html body .student-mobile-shell.app-theme-dark .student-workout-figma-summary .student-workout-rating-submit:not(:disabled) {
+  border-color: #00D2B2 !important;
+  background: #00D2B2 !important;
+  color: #0B1516 !important;
+  -webkit-text-fill-color: #0B1516 !important;
+}
