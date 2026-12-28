@@ -17037,6 +17037,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       <div ref={endDialogRef} className="mobile-workout-end-dialog-v5" role="alertdialog" aria-modal="true" aria-labelledby="workout-end-title" aria-describedby="workout-end-description">
         <strong id="workout-end-title">Deseja encerrar o treino agora?</strong>
         <p id="workout-end-description">Seu progresso realizado até aqui será mantido.</p>
+        {error ? <p role="alert">{error}</p> : null}
         <div>
           <button type="button" className="is-secondary" disabled={saving} onClick={() => setEndConfirmOpen(false)}>Continuar treino</button>
           <button type="button" className="is-end" disabled={saving} onClick={endWorkoutEarly}>{saving ? 'Encerrando...' : 'Encerrar treino'}</button>
@@ -21981,12 +21982,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     if (!onEndWorkout) throw new Error('Não foi possível encerrar esta sessão.')
     const savedLog = await onEndWorkout({ ...log, endedEarly: true })
     sendLocalNotification('Treino encerrado', `${student.name} encerrou o treino.`)
-    await onSendMessage?.({
+    void Promise.resolve().then(() => onSendMessage?.({
       studentId: student.id,
       sender: 'student',
       messageKind: 'workout_completion',
       body: `${student.name} encerrou o treino ${log.title}. O progresso realizado até aqui foi mantido.`,
-    }).catch(() => {})
+    })).catch(() => {})
     setWorkoutStartedAt(null)
     setWorkoutElapsedSeconds(0)
     setWorkoutStartNotified(false)
