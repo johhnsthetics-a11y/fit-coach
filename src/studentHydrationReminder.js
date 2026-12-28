@@ -23,6 +23,7 @@ export const DEFAULT_WATER_REMINDER = Object.freeze({
 
 const FIRST_NATIVE_NOTIFICATION_ID = 7400
 const MAX_DAILY_SLOTS = 48
+const NATIVE_REMINDER_CAPACITY = 99
 const NATIVE_INSTANT_NOTIFICATION_ID = 7499
 
 export function waterReminderStorageKey(studentId = '') {
@@ -182,11 +183,11 @@ export async function requestWaterReminderPermission() {
 
 // Remove os lembretes antigos e, se ativados, agenda um lembrete por horário,
 // repetido todos os dias, direto no iPhone (funciona com o app fechado).
-export async function syncNativeWaterReminders(rawSettings, { studentFirstName = '', goalMl = 0 } = {}) {
+export async function syncNativeWaterReminders(rawSettings, { studentFirstName = '', goalMl = 0, goalReached = false } = {}) {
   if (!isNativeLocalNotificationsAvailable()) return { ok: false, reason: 'web', count: 0 }
   const { LocalNotifications } = await import('@capacitor/local-notifications')
   const pending = await LocalNotifications.getPending()
-  const ours = (pending?.notifications || []).filter((item) => item?.id >= FIRST_NATIVE_NOTIFICATION_ID && item.id < FIRST_NATIVE_NOTIFICATION_ID + MAX_DAILY_SLOTS)
+  const ours = (pending?.notifications || []).filter((item) => item?.id >= FIRST_NATIVE_NOTIFICATION_ID && item.id < FIRST_NATIVE_NOTIFICATION_ID + NATIVE_REMINDER_CAPACITY)
   if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((item) => ({ id: item.id })) })
 
   const permission = await LocalNotifications.checkPermissions()
@@ -196,11 +197,15 @@ export async function syncNativeWaterReminders(rawSettings, { studentFirstName =
 
   const slots = buildDailyReminderSlots(settings)
   const message = buildWaterReminderMessage(studentFirstName, goalMl)
-  const notifications = slots.map((slot, index) => ({
+  const now = new Date()
+  const dates = goalReached ? [1] : [0, 1]
+  const upcoming = dates.flatMap((day) => slots.map((slot) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + day, slot.hour, slot.minute)))
+    .filter((at) => at > now).slice(0, 60)
+  const notifications = upcoming.map((at, index) => ({
     id: FIRST_NATIVE_NOTIFICATION_ID + index,
     title: message.title,
     body: message.body,
-    schedule: { on: { hour: slot.hour, minute: slot.minute }, repeats: true, allowWhileIdle: true },
+    schedule: { at, allowWhileIdle: true },
     foreground: true,
     smallIcon: 'ic_stat_icon_config_sample',
     presentAlert: true,
@@ -216,7 +221,7 @@ export async function clearNativeWaterReminders() {
   try {
     const { LocalNotifications } = await import('@capacitor/local-notifications')
     const pending = await LocalNotifications.getPending()
-    const ours = (pending?.notifications || []).filter((item) => item?.id >= FIRST_NATIVE_NOTIFICATION_ID && item.id < FIRST_NATIVE_NOTIFICATION_ID + MAX_DAILY_SLOTS)
+    const ours = (pending?.notifications || []).filter((item) => item?.id >= FIRST_NATIVE_NOTIFICATION_ID && item.id < FIRST_NATIVE_NOTIFICATION_ID + NATIVE_REMINDER_CAPACITY)
     if (ours.length) await LocalNotifications.cancel({ notifications: ours.map((item) => ({ id: item.id })) })
   } catch {
     // Sem permissão o agendamento simplesmente não existe.

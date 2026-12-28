@@ -9459,7 +9459,7 @@ function StudentForm({ nutritionist = false, student, coachPlans = plans, onSave
         <Field label="Nome completo" name="name" defaultValue={student.name} autoComplete="name" />
         <Field label={student.authUserId ? 'E-mail vinculado ao acesso' : 'E-mail'} name="email" type="email" defaultValue={student.email} autoComplete="email" readOnly={Boolean(student.authUserId)} />
         {student.authUserId ? <p className="self-center text-xs font-semibold leading-5 text-zinc-400 sm:col-span-2">Para proteger o login já ativado, este e-mail não pode ser alterado pelo cadastro. Use o suporte administrativo quando precisar transferir o acesso.</p> : null}
-        <Field label="Celular" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" />
+        <Field label="Celular (opcional)" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" required={false} />
         <Field label="CPF (opcional)" name="cpf" defaultValue={student.cpf} inputMode="numeric" autoComplete="off" maxLength={14} required={false} />
         <Field label="Meta de água por dia (ml)" name="waterGoalMl" type="number" defaultValue={student.waterGoalMl || '2500'} inputMode="numeric" required={false} />
         <Select label="Pagamento" name="payment" defaultValue={student.payment} options={['Pago', 'Pendente']} />
@@ -21513,7 +21513,18 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     : ['treino', 'dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
   const workoutSeconds = workoutElapsedSeconds + (workoutStartedAt ? Math.floor((workoutClock - workoutStartedAt) / 1000) : 0)
   const waterGoalMl = Math.max(500, Number(student?.waterGoalMl || 2500))
-  const waterStorageDate = new Date().toLocaleDateString('sv-SE')
+  const [waterStorageDate, setWaterStorageDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
+  useEffect(() => {
+    const refreshDay = () => setWaterStorageDate(new Date().toLocaleDateString('sv-SE'))
+    const timer = window.setInterval(refreshDay, 15000)
+    window.addEventListener('focus', refreshDay)
+    document.addEventListener('visibilitychange', refreshDay)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshDay)
+      document.removeEventListener('visibilitychange', refreshDay)
+    }
+  }, [])
   const waterStorageKey = `fitcoach-water-${student?.id || 'aluno'}-${waterStorageDate}`
   const waterLogStorageKey = `${waterStorageKey}-entries`
   const waterGoalNoticeKey = `${waterStorageKey}-goal-notified`
@@ -21634,7 +21645,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     if (!nativeLocalNotifications) return
     let active = true
     const delay = window.setTimeout(() => {
-      syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl })
+      syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
         .then((result) => {
           if (!active) return
           if (result?.reason === 'permission') setWaterReminderPermission('denied')
@@ -21643,11 +21654,11 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         .catch(() => undefined)
     }, 900)
     return () => { active = false; window.clearTimeout(delay) }
-  }, [nativeLocalNotifications, waterReminder, studentFirstName, waterGoalMl])
+  }, [nativeLocalNotifications, waterReminder, studentFirstName, waterGoalMl, waterMl >= waterGoalMl, waterStorageDate])
 
   // No navegador, o lembrete aparece enquanto o app estiver aberto.
   useEffect(() => {
-    if (nativeLocalNotifications || !waterReminder.enabled) return undefined
+    if (nativeLocalNotifications || !waterReminder.enabled || waterMl >= waterGoalMl) return undefined
     const check = () => {
       const next = getDueWaterReminder(waterReminder, new Date())
       if (!next) return
@@ -21659,7 +21670,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     check()
     const timer = window.setInterval(check, 20000)
     return () => window.clearInterval(timer)
-  }, [nativeLocalNotifications, waterReminder, waterReminderFiredKey, studentFirstName, student?.name, student?.id, waterGoalMl])
+  }, [nativeLocalNotifications, waterReminder, waterReminderFiredKey, studentFirstName, student?.name, student?.id, waterGoalMl, waterMl])
 
   useEffect(() => {
     // Comemoração da meta de água fora da aba Água: some sozinha.
@@ -21699,7 +21710,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         return
       }
       if (nativeLocalNotifications) {
-        await syncNativeWaterReminders(next, { studentFirstName, goalMl: waterGoalMl })
+        await syncNativeWaterReminders(next, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
       }
     } catch {
       // A configuração fica salva; uma nova tentativa ocorre na próxima abertura.
@@ -21715,7 +21726,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       setWaterReminderPermission(permission)
       if (permission === 'granted') {
         if (!waterReminder.enabled) await updateWaterReminder({ enabled: true })
-        else if (nativeLocalNotifications) await syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl })
+        else if (nativeLocalNotifications) await syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
       }
     } finally {
       setWaterReminderBusy(false)

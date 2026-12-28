@@ -4,7 +4,7 @@ import WidgetKit
 
 private enum CoachFitRestPalette {
     static let background = Color(red: 0.035, green: 0.055, blue: 0.060)
-    static let accent = Color(red: 0.306, green: 0.914, blue: 0.816)
+    static let accent = Color(red: 0, green: 0.824, blue: 0.698)
     static let secondary = Color(red: 0.690, green: 0.765, blue: 0.750)
 }
 
