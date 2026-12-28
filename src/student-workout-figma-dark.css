@@ -366,9 +366,9 @@
   --sw-line: rgba(167, 189, 186, .18);
   --sw-text: #F4FFFD;
   --sw-muted: #A7BDBA;
-  --sw-accent: #4EE9D0;
-  --sw-accent-strong: #4EE9D0;
-  --sw-accent-soft: rgba(78, 233, 208, .12);
+  --sw-accent: #00D2B2;
+  --sw-accent-strong: #00D2B2;
+  --sw-accent-soft: rgba(0, 210, 178, .12);
 }
 
 .student-workout-figma-topbar,

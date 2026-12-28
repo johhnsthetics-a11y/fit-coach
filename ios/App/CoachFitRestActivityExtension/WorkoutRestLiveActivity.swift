@@ -4,7 +4,7 @@ import WidgetKit
 
 private enum CoachFitRestPalette {
     static let background = Color(red: 0.035, green: 0.055, blue: 0.060)
-    static let accent = Color(red: 0.306, green: 0.914, blue: 0.816)
+    static let accent = Color(red: 0, green: 0.824, blue: 0.698)
     static let secondary = Color(red: 0.690, green: 0.765, blue: 0.750)
 }
 
@@ -71,8 +71,11 @@ private func cardioElapsedText(_ state: CoachFitWorkoutRestAttributes.ContentSta
         let seconds = max(0, state.cardioPausedSeconds)
         return Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
     }
+    // build77: intervalo limitado ao fim da atividade (8h) em vez de Date.distantFuture,
+    // que pode quebrar a renderizacao do widget.
+    let upperBound = max(Date.now, state.endsAt)
     return Text(
-        timerInterval: state.cardioStartedAt...Date.distantFuture,
+        timerInterval: state.cardioStartedAt...upperBound,
         countsDown: false,
         showsHours: true
     )
@@ -157,15 +160,21 @@ struct CoachFitWorkoutRestLiveActivity: Widget {
                         .foregroundStyle(CoachFitRestPalette.secondary)
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isCardio ? "figure.walk" : "timer")
                     .foregroundStyle(CoachFitRestPalette.accent)
             } compactTrailing: {
-                restCountdownText(context.state, stale: restActivityIsStale(context))
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(CoachFitRestPalette.accent)
+                Group {
+                    if context.state.isCardio {
+                        cardioElapsedText(context.state)
+                    } else {
+                        restCountdownText(context.state, stale: restActivityIsStale(context))
+                    }
+                }
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(CoachFitRestPalette.accent)
             } minimal: {
-                Image(systemName: "timer")
+                Image(systemName: context.state.isCardio ? "figure.walk" : "timer")
                     .foregroundStyle(CoachFitRestPalette.accent)
             }
             .keylineTint(CoachFitRestPalette.accent)

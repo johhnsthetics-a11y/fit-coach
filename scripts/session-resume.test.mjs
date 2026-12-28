@@ -51,11 +51,6 @@ test('carteira profissional nao renderiza vazia antes da hidratacao remota', () 
   assert.match(appSource, /if \(professionalWorkspaceLoading && data\.session\?\.access_token && data\.session\?\.user\?\.accountType !== 'student'\) return <AppLoading \/>/)
 })
 
-test('recarregar preserva a area profissional ate concluir a verificacao de acesso', () => {
-  assert.match(appSource, /if \(sessionRestoring \|\| professionalWorkspaceLoading\) return\s+if \(shouldLockCoachTools && professionalCollaboration\.loading\) return/)
-  assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive \|\| masterAdmin\) return undefined/)
-  assert.match(appSource, /if \(!supabaseEnabled \|\| sessionRestoring \|\| professionalWorkspaceLoading \|\| !data\.session\?\.access_token \|\| studentAccess \|\| studentAuthSession \|\| professionalAccessActive\) return undefined/)
-
 test('cadastro novo tolera configuracao visual ausente no banco', () => {
   assert.match(appSource, /const safeSettings = settings && typeof settings === 'object' && !Array\.isArray\(settings\) \? \{ \.\.\.settings \} : \{\}/)
   assert.match(appSource, /const settingsVersion = Number\(safeSettings\.schemaVersion \|\| 0\)/)

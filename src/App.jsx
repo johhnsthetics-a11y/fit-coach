@@ -1,5 +1,27 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import './student-workout-build30.css'
+import './student-reminder-shopping.css'
+// coach-fit-pro-student-enhancements-build76-20261221
+import LaunchTransition from './LaunchTransition'
+import {
+  DEFAULT_WATER_REMINDER,
+  WATER_REMINDER_INTERVAL_OPTIONS,
+  buildWaterReminderMessage,
+  clearNativeWaterReminders,
+  countDailyWaterReminders,
+  describeReminderWindow,
+  getNextWaterReminder,
+  getDueWaterReminder,
+  sendNativeLocalNotification,
+  getWaterReminderPermissionState,
+  isNativeLocalNotificationsAvailable,
+  loadWaterReminder,
+  normalizeWaterReminder,
+  requestWaterReminderPermission,
+  saveWaterReminder,
+  syncNativeWaterReminders,
+  waterReminderStorageKey,
+} from './studentHydrationReminder'
 import { createPortal } from 'react-dom'
 import TrainerExerciseLibrary from './TrainerExerciseLibrary'
 import WorkoutCompletionRating from './WorkoutCompletionRating'
@@ -163,6 +185,7 @@ import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normal
 import { isValidWorkoutSetRepetitions, mergeWorkoutSession, normalizeWorkoutSession, serializeWorkoutSession } from './workoutSession'
 import { clearRestTimerSnapshot, getRestTimerRemainingSeconds, getRestTimerStorageKey, normalizeRestSeconds, readRestTimerSnapshot, writeRestTimerSnapshot } from './workoutRestTimer'
 import { getNativeWorkoutRestCapabilities, isNativeWorkoutRestAvailable, openNativeWorkoutRestSettings, requestNativeWorkoutRestNotifications, syncNativeWorkoutCardio, syncNativeWorkoutRest } from './nativeWorkoutRest'
+import { getWorkoutTechniqueBadge, normalizeWorkoutTechniqueColor, normalizeWorkoutTechniqueName, WORKOUT_TECHNIQUE_COLORS } from './workoutTechnique'
 import {
   CARDIO_EXERCISES,
   buildCardioHistoryLine,
@@ -170,6 +193,7 @@ import {
   formatCardioPrescription,
   getCardioFieldDefinitions,
   getCardioModeByName,
+  getRunningCardioActivity,
   isCardioExercise,
   normalizeCardioExercise,
 } from './workoutCardio'
@@ -751,8 +775,20 @@ const navItems = [
 
 const masterAdminViewIds = new Set(__WEB_ADMIN__ ? ['admin-master', 'admin-affiliate-finance'] : [])
 const coachViewIds = new Set([...navItems.map((item) => item.id), ...masterAdminViewIds])
-const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
-const patientPortalTabIds = new Set(['inicio', 'dieta', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const STUDENT_NOTIF_PREFS_DEFAULT = Object.freeze({ waterGoal: true, checkin: true })
+function studentNotifPrefsKey(studentId = '') {
+  return `fitcoach-notif-prefs-${studentId || 'aluno'}`
+}
+function loadStudentNotifPrefs(studentId = '') {
+  try {
+    const parsed = JSON.parse(readLocalStorage(studentNotifPrefsKey(studentId), '{}')) || {}
+    return { waterGoal: parsed.waterGoal !== false, checkin: parsed.checkin !== false }
+  } catch {
+    return { ...STUDENT_NOTIF_PREFS_DEFAULT }
+  }
+}
+const studentPortalTabIds = new Set(['inicio', 'treino', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
+const patientPortalTabIds = new Set(['inicio', 'dieta', 'compras', 'notificacoes', 'agua', 'checkin', 'mensagens', 'pagamentos', 'agenda', 'progresso', 'historico', 'conta', 'equipe'])
 const nutritionistViewIds = new Set(['visao', 'agenda', 'alunos', 'avaliacoes', 'nutricao', 'checkins', 'pagamentos', 'comissoes', 'notificacoes', 'mensagens', 'aluno-app', 'equipe', 'configuracoes', 'assinatura', 'guia', 'avaliar'])
 
 function resolveStudentPortalTab(professionalType, tab) {
@@ -1951,16 +1987,7 @@ class AppErrorBoundary extends Component {
     return { error }
   }
 
-  componentDidMount() {
-    // App carregou sem erro: zera o contador de recuperação.
-    try {
-      window.setTimeout(() => window.sessionStorage.removeItem(ERROR_RECOVERY_KEY), 8000)
-    } catch {
-      // Storage opcional.
-    }
-  }
-
-  componentDidCatch(error, info) {
+  componentDidCatch(error) {
     try {
       window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
         message: 'Erro inesperado',
@@ -1971,16 +1998,11 @@ class AppErrorBoundary extends Component {
     } catch {
       // A tela de contingência continua funcionando mesmo se o navegador bloquear storage.
     }
-    // Build 71: recupera sozinho. Primeiro recarrega; se a tela falhar de novo,
-    // descarta o cache local gravado por outra versão do app e recarrega uma vez.
+    // Uma tentativa por sessão evita ciclos de recarga sem apagar rascunhos locais.
     try {
       const stage = window.sessionStorage.getItem(ERROR_RECOVERY_KEY) || '0'
       if (stage === '0') {
         window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '1')
-        window.location.reload()
-      } else if (stage === '1') {
-        window.sessionStorage.setItem(ERROR_RECOVERY_KEY, '2')
-        window.localStorage.clear()
         window.location.reload()
       }
     } catch {
@@ -2008,21 +2030,6 @@ class AppErrorBoundary extends Component {
               className="rounded-xl bg-emerald-400 px-5 py-3 text-sm font-black text-zinc-950 shadow-xl shadow-emerald-950/30"
             >
               Atualizar aplicativo
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                try {
-                  window.sessionStorage.removeItem(ERROR_RECOVERY_KEY)
-                  window.localStorage.clear()
-                } catch {
-                  // A recarga ainda acontece.
-                }
-                window.location.reload()
-              }}
-              className="rounded-xl border border-white/15 px-5 py-3 text-sm font-bold text-zinc-200"
-            >
-              Limpar dados do app e recarregar
             </button>
           </div>
         </section>
@@ -5777,7 +5784,7 @@ function AppContent() {
                 ) : null}
                 {delegatedWorkoutEntries.length ? (
                   <aside className="rounded-2xl border border-emerald-300/25 bg-emerald-300/[0.07] p-4 text-sm leading-6 text-zinc-300">
-                    <strong className="text-emerald-200">Treinador colaborador: {data.coachSettings?.publicName || data.user?.name || 'sua conta'}.</strong>{' '}
+                    <strong className="text-emerald-200">{patientMode ? 'Profissional colaborador' : 'Treinador colaborador'}: {data.coachSettings?.publicName || data.user?.name || 'sua conta'}.</strong>{' '}
                     A lista inclui somente pacientes com acesso de Treinos ativo nesta equipe. Responsável(is) da carteira: {[...new Set(delegatedWorkoutEntries.map((entry) => entry.ownerName).filter(Boolean))].join(', ') || 'profissional(is) da equipe'}.
                   </aside>
                 ) : null}
@@ -6652,8 +6659,7 @@ function LoginScreen({ onLogin, onStudentAccess, remoteStatus, remoteError, appA
             className="sales-header-logo-link"
             aria-label="Ir para o início da página Coach Fit Pro"
           >
-            <img className="sales-header-app-icon sales-header-app-icon__dark" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
-            <img className="sales-header-app-icon sales-header-app-icon__light" src={appLogoLight} alt="Coach Fit Pro" width="42" height="42" draggable="false" aria-hidden="true" />
+            <img className="sales-header-app-icon" src={coachFitAppIcon} alt="Coach Fit Pro" width="42" height="42" draggable="false" />
           </button>
 
           {__WEB_ADMIN__ && <nav className="sales-header-nav hidden items-center justify-center gap-1 text-sm font-black text-zinc-300 lg:flex" aria-label="Navegação principal">
@@ -9460,7 +9466,7 @@ function StudentForm({ nutritionist = false, student, coachPlans = plans, onSave
         <Field label="Nome completo" name="name" defaultValue={student.name} autoComplete="name" />
         <Field label={student.authUserId ? 'E-mail vinculado ao acesso' : 'E-mail'} name="email" type="email" defaultValue={student.email} autoComplete="email" readOnly={Boolean(student.authUserId)} />
         {student.authUserId ? <p className="self-center text-xs font-semibold leading-5 text-zinc-400 sm:col-span-2">Para proteger o login já ativado, este e-mail não pode ser alterado pelo cadastro. Use o suporte administrativo quando precisar transferir o acesso.</p> : null}
-        <Field label="Celular" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" />
+        <Field label="Celular (opcional)" name="phone" defaultValue={student.phone} inputMode="tel" autoComplete="tel" required={false} />
         <Field label="CPF (opcional)" name="cpf" defaultValue={student.cpf} inputMode="numeric" autoComplete="off" maxLength={14} required={false} />
         <Field label="Meta de água por dia (ml)" name="waterGoalMl" type="number" defaultValue={student.waterGoalMl || '2500'} inputMode="numeric" required={false} />
         <Select label="Pagamento" name="payment" defaultValue={student.payment} options={['Pago', 'Pendente']} />
@@ -11711,7 +11717,7 @@ function MobileWorkoutManager({ selectedStudent, students, workouts = [], nutrit
     [evolutionStudentId, progressionDecisions],
   )
 
-  // coach-fit-pro-treinos-mobile-build75-20261221
+  // coach-fit-pro-treinos-mobile-build74-20261221
   const renderTrainerAreaTabs = (withScrollRef) => (
     <nav
       ref={withScrollRef ? (node) => { workoutTabsNavRef.current = node; if (node) window.requestAnimationFrame(() => updateWorkoutTabsScrollHint()) } : undefined}
@@ -12773,8 +12779,10 @@ function getExerciseSeriesBlocks(exercise) {
       id: String(block.id || `sb-${index}`),
       sets: String(block.sets ?? ''),
       reps: String(block.reps ?? ''),
-      kind: block.kind === 'warmup' ? 'warmup' : 'work',
+      kind: normalizeWorkoutSetKind(block.kind),
       rest: String(block.rest ?? ''),
+      techniqueName: normalizeWorkoutTechniqueName(block.techniqueName),
+      techniqueColor: normalizeWorkoutTechniqueColor(block.techniqueColor),
     }))
 }
 function getExerciseSeriesBlocksBySet(exercise) {
@@ -12797,9 +12805,30 @@ function getWorkoutSetRestSeconds(exercise, setNumber) {
   const value = String(block?.rest || '').trim() || String(exercise?.rest || '').trim()
   return Math.max(0, Number.parseInt(value, 10) || 0)
 }
+const WORKOUT_SET_KINDS = ['none', 'work', 'warmup', 'feeder']
+const WORKOUT_SET_KIND_LABELS = { none: 'Sem selo', work: 'Trabalho', warmup: 'Aquecimento', feeder: 'Reconhecimento' }
+function normalizeWorkoutSetKind(kind) {
+  return WORKOUT_SET_KINDS.includes(kind) ? kind : 'none'
+}
+function getWorkoutSetKindLabel(kind) {
+  return WORKOUT_SET_KIND_LABELS[normalizeWorkoutSetKind(kind)]
+}
+function getWorkoutSetSeriesKind(exercise, setNumber) {
+  const block = getWorkoutSetSeriesBlock(exercise, setNumber)
+  return normalizeWorkoutSetKind(block?.kind)
+}
 function getWorkoutSetSeriesLabel(exercise, setNumber) {
   const block = getWorkoutSetSeriesBlock(exercise, setNumber)
-  return block?.kind === 'warmup' ? 'Aquecimento' : ''
+  return block && (block.kind === 'warmup' || block.kind === 'feeder') ? getWorkoutSetKindLabel(block.kind) : ''
+}
+function WorkoutSetBadges({ exercise, setNumber }) {
+  const kindLabel = getWorkoutSetSeriesLabel(exercise, setNumber)
+  const technique = getWorkoutTechniqueBadge(getWorkoutSetSeriesBlock(exercise, setNumber))
+  if (!kindLabel && !technique) return null
+  return <span className="workout-set-badges">
+    {kindLabel ? <em className={'workout-set-warmup-badge is-' + getWorkoutSetSeriesKind(exercise, setNumber)}>{kindLabel}</em> : null}
+    {technique ? <em className={'workout-technique-badge is-' + technique.color} title={'Técnica: ' + technique.name}>{technique.name}</em> : null}
+  </span>
 }
 function deriveSeriesFromBlocks(blocks = []) {
   const valid = blocks.filter((block) => (Number.parseInt(String(block?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0) > 0)
@@ -12820,13 +12849,23 @@ function formatSeriesBlocksSummary(exercise) {
   const blocks = getExerciseSeriesBlocks(exercise)
   if (!blocks.length) return ''
   return blocks
-    .map((block) => `${block.sets || '?'}×${block.reps || '?'}${block.kind === 'warmup' ? ' aq.' : ''}`)
+    .map((block) => `${block.sets || '?'}×${block.reps || '?'}${block.kind === 'warmup' ? ' aq.' : block.kind === 'feeder' ? ' rec.' : ''}`)
     .join(' + ')
 }
 function formatStrengthPrescription(exercise, emptyReps = 'livre') {
   const summary = formatSeriesBlocksSummary(exercise)
   if (summary) return summary
   return `${exercise?.sets || '—'} × ${exercise?.reps || emptyReps}`
+}
+function formatWorkoutEditorExerciseSummary(exercise) {
+  const blocks = getExerciseSeriesBlocks(exercise)
+  const blockSets = blocks.reduce((total, block) => total + (Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0), 0)
+  const setCount = blockSets || Number.parseInt(String(exercise?.sets ?? '').replace(/[^\d]/g, ''), 10) || 0
+  const rest = String(exercise?.rest ?? '').trim().replace(/^(\d+)\s*s$/i, '$1 s')
+  const parts = [setCount ? `${setCount} ${setCount === 1 ? 'série' : 'séries'}` : 'Séries não definidas']
+  if (!blocks.length && exercise?.reps) parts.push(`${exercise.reps} repetições`)
+  parts.push(rest ? `descanso ${rest}` : 'descanso livre')
+  return parts.join(' · ')
 }
 // coach-fit-pro-series-blocks-build72-20261221
 function MobileWorkoutEditableDay({
@@ -12851,6 +12890,7 @@ function MobileWorkoutEditableDay({
 }) {
   const [studentPreviewOpen, setStudentPreviewOpen] = useState(false)
   const [studentPreviewStage, setStudentPreviewStage] = useState('overview')
+  const [expandedSeriesBlocks, setExpandedSeriesBlocks] = useState({})
   const dayExercises = getWorkoutExercisesArray(day?.exercises).map((exercise) => enrichExercise(exercise))
 
   return (
@@ -12894,21 +12934,22 @@ function MobileWorkoutEditableDay({
               <span className="workout-exercise-order" aria-hidden="true">{String(exerciseIndex + 1).padStart(2, '0')}</span>
               <span>
                 <strong>{exercise.name || 'Novo exercício'}</strong>
-                <small>{isCardioExercise(exercise) ? formatCardioPrescription(exercise) : `${formatStrengthPrescription(exercise, '-')} · ${exercise.rest || 'descanso livre'}`}</small>
+                <small>{isCardioExercise(exercise) ? formatCardioPrescription(exercise) : formatWorkoutEditorExerciseSummary(exercise)}</small>
                 {exercise.muscleGroup || exercise.group ? <em>{exercise.muscleGroup || exercise.group}</em> : null}
               </span>
               <NavIcon name={expandedExerciseKey === `${dayIndex}-${exerciseIndex}` ? 'chevronDown' : 'chevronRight'} className="h-4 w-4" />
             </button>
             {!isCardioExercise(exercise) ? (() => {
               const seriesBlocks = getExerciseSeriesBlocks(exercise)
-              const blockDerived = deriveSeriesFromBlocks(seriesBlocks)
               const saveBlocks = (nextBlocks) => {
                 const cleanBlocks = nextBlocks.map((block, index) => ({
                   id: String(block.id || `sb-${Date.now()}-${index}`),
                   sets: String(block.sets ?? '').replace(/[^\d]/g, ''),
                   reps: String(block.reps ?? ''),
-                  kind: block.kind === 'warmup' ? 'warmup' : 'work',
+                  kind: normalizeWorkoutSetKind(block.kind),
                   rest: String(block.rest ?? '').replace(/[^\d]/g, ''),
+                  techniqueName: normalizeWorkoutTechniqueName(block.techniqueName),
+                  techniqueColor: normalizeWorkoutTechniqueColor(block.techniqueColor),
                 }))
                 const derived = deriveSeriesFromBlocks(cleanBlocks)
                 updateDraftExercise(dayIndex, exerciseIndex, 'sets', derived.sets)
@@ -12918,16 +12959,20 @@ function MobileWorkoutEditableDay({
               const startBlocks = () => {
                 if (seriesBlocks.length) {
                   const lastBlock = seriesBlocks[seriesBlocks.length - 1]
-                  saveBlocks([...seriesBlocks, { id: `sb-${Date.now()}-${seriesBlocks.length}`, sets: '1', reps: lastBlock?.reps || '', kind: 'work', rest: lastBlock?.rest || '' }])
+                  const id = `sb-${Date.now()}-${seriesBlocks.length}`
+                  saveBlocks([...seriesBlocks, { id, sets: '1', reps: lastBlock?.reps || '', kind: 'work', rest: lastBlock?.rest || '' }])
+                  setExpandedSeriesBlocks((current) => ({ ...current, [`${dayIndex}-${exerciseIndex}`]: id }))
                   return
                 }
                 const currentSets = String(exercise.sets || '3').trim() || '3'
                 const currentReps = String(exercise.reps || '').trim()
                 const stamp = Date.now()
-                saveBlocks([
+                const newBlocks = [
                   { id: `sb-${stamp}-0`, sets: currentSets, reps: currentReps, kind: 'work', rest: '' },
                   { id: `sb-${stamp}-1`, sets: '1', reps: currentReps, kind: 'work', rest: '' },
-                ])
+                ]
+                saveBlocks(newBlocks)
+                setExpandedSeriesBlocks((current) => ({ ...current, [`${dayIndex}-${exerciseIndex}`]: newBlocks[1].id }))
               }
               const updateBlock = (blockIndex, field, value) => {
                 saveBlocks(seriesBlocks.map((block, index) => (index === blockIndex ? { ...block, [field]: value } : block)))
@@ -12948,24 +12993,43 @@ function MobileWorkoutEditableDay({
                     const firstSet = seriesBlocks.slice(0, blockIndex).reduce((total, item) => total + (Number.parseInt(String(item.sets).replace(/[^\d]/g, ''), 10) || 0), 0) + 1
                     const blockCount = Number.parseInt(String(block.sets).replace(/[^\d]/g, ''), 10) || 0
                     const blockLabel = blockCount > 1 ? `Séries ${firstSet}–${firstSet + blockCount - 1}` : `Série ${firstSet}`
+                    const exerciseSeriesKey = `${dayIndex}-${exerciseIndex}`
+                    const isExpanded = expandedSeriesBlocks[exerciseSeriesKey] === block.id
                     return (
-                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : ''}`}>
+                    <div key={block.id} className={`workout-series-block${block.kind === 'warmup' ? ' is-warmup' : block.kind === 'feeder' ? ' is-feeder' : ''}${isExpanded ? '' : ' is-collapsed'}`}>
                       <div className="workout-series-block-head">
-                        <span>{blockLabel}</span>
-                        <button type="button" className="workout-series-block-kind" aria-pressed={block.kind === 'warmup'} onClick={() => updateBlock(blockIndex, 'kind', block.kind === 'warmup' ? 'work' : 'warmup')}>{block.kind === 'warmup' ? 'Aquecimento' : 'Trabalho'}</button>
+                        <button type="button" className="workout-series-block-toggle" aria-expanded={isExpanded} aria-label={`${isExpanded ? 'Recolher' : 'Abrir'} ${blockLabel.toLowerCase()}`} onClick={() => setExpandedSeriesBlocks((current) => ({ ...current, [exerciseSeriesKey]: current[exerciseSeriesKey] === block.id ? '' : block.id }))}>
+                          <span><strong>{blockLabel}</strong><small className="workout-series-block-summary"><span>{blockCount || '—'} {blockCount === 1 ? 'série' : 'séries'}</span><span>{block.reps ? `${block.reps} repetições` : 'repetições livres'}</span>{block.kind !== 'none' ? <span>{WORKOUT_SET_KIND_LABELS[block.kind]}</span> : null}{block.techniqueName ? <span>{block.techniqueName}</span> : null}</small></span>
+                          <NavIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} className="h-4 w-4" />
+                        </button>
                         <button type="button" className="workout-series-block-remove" aria-label={`Remover ${blockLabel.toLowerCase()}`} onClick={() => removeBlock(blockIndex)}><span aria-hidden="true">×</span></button>
                       </div>
+                      {isExpanded ? <>
+                        <div className="workout-series-block-kind-group" role="group" aria-label={blockLabel + ': tipo de série'}>
+                          {WORKOUT_SET_KINDS.map((kind) => (
+                            <button key={kind} type="button" className={'workout-series-block-kind is-' + kind} aria-pressed={block.kind === kind} onClick={() => updateBlock(blockIndex, 'kind', kind)}>{WORKOUT_SET_KIND_LABELS[kind]}</button>
+                          ))}
+                        </div>
                       <label>Séries<input inputMode="numeric" value={block.sets} onChange={(event) => updateBlock(blockIndex, 'sets', event.target.value)} placeholder="Séries" /></label>
                       <label>Repetições<input value={block.reps} onChange={(event) => updateBlock(blockIndex, 'reps', event.target.value)} placeholder="Reps" /></label>
                       <label className="workout-series-block-rest">Descanso (s)<input inputMode="numeric" value={block.rest} onChange={(event) => updateBlock(blockIndex, 'rest', event.target.value)} placeholder={exercise.rest ? `${exercise.rest} (padrão)` : 'Padrão'} /></label>
+                      <div className="workout-series-technique-editor">
+                        <label>Técnica da série<input value={block.techniqueName} maxLength={28} onChange={(event) => updateBlock(blockIndex, 'techniqueName', event.target.value)} placeholder="Ex.: drop set" /></label>
+                        <div className="workout-series-technique-color" role="group" aria-label={'Cor do selo de ' + blockLabel}>
+                          <span>Cor do selo</span>
+                          <div>
+                            {WORKOUT_TECHNIQUE_COLORS.map((color) => <button key={color.id} type="button" className={'workout-technique-swatch is-' + color.id} aria-label={color.label} title={color.label} aria-pressed={block.techniqueColor === color.id} onClick={() => updateBlock(blockIndex, 'techniqueColor', color.id)} />)}
+                          </div>
+                        </div>
+                        {getWorkoutTechniqueBadge(block) ? <span className={'workout-technique-badge is-' + block.techniqueColor}>{getWorkoutTechniqueBadge(block).name}</span> : null}
+                      </div>
+                      </> : null}
                     </div>
                     )
                   })())}
                   <div className="workout-series-blocks-footer">
-                    <span>{formatSeriesBlocksSummary(exercise)} · {blockDerived.sets} {blockDerived.sets === '1' ? 'série' : 'séries'}</span>
                     <button type="button" className="workout-series-block-add" onClick={startBlocks}><b aria-hidden="true">+</b> Adicionar série</button>
                   </div>
-                  <label>Descanso<input value={exercise.rest || ''} onChange={(event) => updateDraftExercise(dayIndex, exerciseIndex, 'rest', event.target.value)} placeholder="Descanso" /></label>
                 </div>
               ) : (
                 <>
@@ -15938,6 +16002,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const [setLogs, setSetLogs] = useState(initialExecution?.setLogs || {})
   const [cardioLogs, setCardioLogs] = useState(initialExecution?.cardioLogs || {})
   const [cardioTick, setCardioTick] = useState(0)
+  const [cardioRecoveryNonce, setCardioRecoveryNonce] = useState(0)
   const [effort, setEffort] = useState(initialExecution?.effort || 'Moderado')
   const [sessionNotes, setSessionNotes] = useState(initialExecution?.sessionNotes || '')
   const [completionToken, setCompletionToken] = useState(initialExecution?.completionToken || createWorkoutCompletionToken)
@@ -15975,6 +16040,8 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const restActivityDetailsRef = useRef(initialRestSnapshot?.activityDetails || null)
   const restNativeCleanupPolicyRef = useRef(initialRestSnapshot?.expired ? 'keep' : 'none')
   const restNativeSyncSequenceRef = useRef(0)
+  const cardioRecoveryCandidateRef = useRef(null)
+  const cardioRecoveredNonceRef = useRef(-1)
   const skipNextPersistRef = useRef(false)
   const submissionLockRef = useRef(false)
   const endDialogRef = useModalFocusTrap(endConfirmOpen, () => setEndConfirmOpen(false))
@@ -16146,6 +16213,15 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   useEffect(() => {
     const executionChanged = previousExecutionKeyRef.current !== executionStorageKey
     const saved = preview ? null : normalizeWorkoutSession(loadStudentWorkoutExecution(student?.id, workout?.id))
+    cardioRecoveryCandidateRef.current = null
+    const queueCardioRecovery = (session) => {
+      cardioRecoveryCandidateRef.current = {
+        key: executionStorageKey,
+        logs: session?.cardioLogs || {},
+        completed: Boolean(session?.completedLog),
+      }
+      setCardioRecoveryNonce((value) => value + 1)
+    }
     previousExecutionKeyRef.current = executionStorageKey
     if (preview || executionChanged) {
       setXpCelebration(null)
@@ -16174,6 +16250,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     setMessage(saved?.completedLog ? (saved.completedLog.endedEarly ? 'Treino encerrado. Seu progresso foi mantido.' : 'Treino já concluído. O XP foi registrado uma única vez.') : '')
     setError('')
     if (preview || !onLoadWorkoutSession || !workout?.id) {
+      queueCardioRecovery(saved)
       setRemoteHydrated(true)
       return undefined
     }
@@ -16199,11 +16276,13 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         } else if (executionChanged) {
           onSessionHydrated?.({ durationSeconds: 0, timerStartedAt: '' })
         }
+        queueCardioRecovery(merged || saved)
         setRemoteHydrated(true)
         setSyncState('saved')
       })
       .catch((loadError) => {
         if (!active) return
+        queueCardioRecovery(saved)
         setRemoteHydrated(false)
         setSyncState('error')
         setError(loadError?.message || 'Não foi possível recuperar o progresso salvo na nuvem.')
@@ -16336,6 +16415,12 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         setRestLiveActivityActive(Boolean(result?.liveActivityEnabled))
         if (action === 'start' && restNativeCapabilities?.notificationAllowed && !result?.notificationScheduled) setRestBackgroundError(true)
         else setRestBackgroundError(false)
+        // build77: se a Live Activity nao iniciou, rele as capacidades para mostrar o aviso certo.
+        if (action !== 'end' && !result?.liveActivityEnabled) {
+          Promise.resolve().then(() => getNativeWorkoutRestCapabilities())
+            .then((capabilities) => { if (active && capabilities) setRestNativeCapabilities((current) => ({ ...(current || {}), ...capabilities })) })
+            .catch(() => {})
+        }
       })
       .catch(() => {
         if (active && syncSequence === restNativeSyncSequenceRef.current) setRestBackgroundError(true)
@@ -16345,6 +16430,19 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       if (restNativeSyncSequenceRef.current === syncSequence) restNativeSyncSequenceRef.current += 1
     }
   }, [preview, restActivityDetails, restEndAtMs, restNativeCapabilities?.notificationAllowed, restNativePlatform, restNativeEffectNonce, restPaused, restRemaining > 0])
+
+  useEffect(() => {
+    if (preview || !restNativePlatform || restRemaining > 0) return
+    const candidate = cardioRecoveryCandidateRef.current
+    if (!candidate || candidate.key !== executionStorageKey || cardioRecoveredNonceRef.current === cardioRecoveryNonce) return
+    cardioRecoveredNonceRef.current = cardioRecoveryNonce
+    if (candidate.completed) return
+    const activity = getRunningCardioActivity(candidate.logs, days)
+    if (!activity) return
+    Promise.resolve()
+      .then(() => syncNativeWorkoutCardio({ action: 'start', ...activity }))
+      .catch(() => {})
+  }, [cardioRecoveryNonce, days, executionStorageKey, preview, restNativePlatform, restRemaining > 0])
 
   useEffect(() => {
     if (preview) return
@@ -16637,10 +16735,43 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   }
 
   function updateCardioLog(changes) {
-    setCardioLogs((current) => ({
-      ...current,
-      [currentCardioKey]: createCardioLog({ ...current[currentCardioKey], ...changes }),
-    }))
+    const nextCardioLogs = {
+      ...cardioLogs,
+      [currentCardioKey]: createCardioLog({ ...cardioLogs[currentCardioKey], ...changes }),
+    }
+    if (!preview && student?.id && workout?.id) {
+      persistStudentWorkoutExecution(student.id, workout.id, {
+        activeDayIndex: safeDayIndex,
+        activeExerciseIndex: safeExerciseIndex,
+        setLogs,
+        cardioLogs: nextCardioLogs,
+        effort,
+        sessionNotes,
+        completionToken,
+        completedLog,
+        durationSeconds: Math.max(0, Number(sessionDurationSeconds) || 0),
+        timerStartedAt,
+        updatedAt: new Date().toISOString(),
+      })
+    }
+    setCardioLogs(nextCardioLogs)
+  }
+
+  function syncNativeCardioActivity(action, cardioName = '', elapsedSeconds = 0) {
+    if (preview || !isNativeWorkoutRestAvailable()) return
+    try {
+      const safeElapsed = Math.max(0, Math.floor(Number(elapsedSeconds) || 0))
+      Promise.resolve()
+        .then(() => syncNativeWorkoutCardio({
+          action,
+          exerciseName: String(cardioName || 'Cardio').slice(0, 80),
+          startedAtMs: action === 'end' ? 0 : Date.now() - safeElapsed * 1000,
+          elapsedSeconds: safeElapsed,
+        }))
+        .catch(() => {})
+    } catch {
+      // A Live Activity e opcional: falha nao bloqueia o treino.
+    }
   }
 
   function syncNativeCardioActivity(action, cardioName = '', elapsedSeconds = 0) {
@@ -16930,6 +17061,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       <div ref={endDialogRef} className="mobile-workout-end-dialog-v5" role="alertdialog" aria-modal="true" aria-labelledby="workout-end-title" aria-describedby="workout-end-description">
         <strong id="workout-end-title">Deseja encerrar o treino agora?</strong>
         <p id="workout-end-description">Seu progresso realizado até aqui será mantido.</p>
+        {error ? <p role="alert">{error}</p> : null}
         <div>
           <button type="button" className="is-secondary" disabled={saving} onClick={() => setEndConfirmOpen(false)}>Continuar treino</button>
           <button type="button" className="is-end" disabled={saving} onClick={endWorkoutEarly}>{saving ? 'Encerrando...' : 'Encerrar treino'}</button>
@@ -16988,21 +17120,26 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const restTotalSeconds = Math.max(1, getWorkoutSetRestSeconds(exercise, nextPendingSet?.number || 1) || 75)
   const restNotificationAllowed = Boolean(restNativeCapabilities?.notificationAllowed)
   const restNotificationStatus = restNativeCapabilities?.notificationAuthorizationStatus || 'unknown'
-  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && !restNotificationAllowed
+  // build77: Atividades ao Vivo desligadas em Ajustes > Coach Fit Pro.
+  const liveActivityOff = restNativePlatform && Boolean(restNativeCapabilities) && restNativeCapabilities.liveActivitiesSupported !== false && restNativeCapabilities.liveActivitiesEnabled === false
+  const showRestNotificationAction = restNativePlatform && Boolean(restNativeCapabilities) && (!restNotificationAllowed || liveActivityOff)
+  const showLiveActivitySettings = Boolean(restNativeCapabilities) && liveActivityOff && restNotificationAllowed
   const restBackgroundHint = preview
     ? 'Prévia: nenhum alerta ou atividade é criado no aparelho.'
     : !restNativePlatform
       ? 'No app web, o cronômetro só é acompanhado enquanto esta tela permanece aberta.'
       : restBackgroundError
         ? 'O cronômetro continua nesta tela, mas não foi possível confirmar o aviso em segundo plano.'
+        : liveActivityOff
+          ? 'Atividades ao Vivo desligadas neste iPhone. Ative em Ajustes > Coach Fit Pro para ver o descanso na tela bloqueada.'
         : restPaused
           ? 'Descanso pausado. Retome para atualizar o cronômetro e o aviso.'
           : restNotificationScheduled && restLiveActivityActive
-            ? 'Cronômetro ativo na Tela Bloqueada e aviso programado para o final.'
+            ? 'Pode bloquear o celular: o aviso chega no fim do descanso.'
             : restNotificationScheduled
               ? 'Aviso local programado para o final do descanso.'
               : restLiveActivityActive
-                ? 'Cronômetro ativo na Tela Bloqueada; não há alerta local autorizado.'
+                ? 'Ative os avisos para saber quando o descanso acabar.'
                 : restNotificationAllowed
                   ? 'Permissão ativa. O aparelho está sincronizando o cronômetro do descanso.'
                   : 'Ative os avisos para acompanhar o fim do descanso fora do app.'
@@ -17030,7 +17167,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <button type="button" onClick={() => adjustRestTimer(15)}>+15 s</button>
         </div>
         <div className="student-workout-figma-next-set">
-          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}{getWorkoutSetSeriesLabel(exercise, nextPendingSet?.number || 1) ? <em className="workout-set-warmup-badge">AQUECIMENTO</em> : null}</p>
+          <p>A SEGUIR • SÉRIE {nextPendingSet?.number || exerciseSetCount} DE {exerciseSetCount}<WorkoutSetBadges exercise={exercise} setNumber={nextPendingSet?.number || 1} /></p>
           <strong>{exercise?.name || 'Próximo exercício'}</strong>
           <span>{nextPendingSet?.targetReps || exercise?.reps ? `Meta prescrita: ${nextPendingSet?.targetReps || exercise?.reps} reps` : 'Sem meta de reps'}{previousSetRecords.get(nextPendingSet?.number)?.load ? ` • Última carga: ${previousSetRecords.get(nextPendingSet?.number)?.load} kg` : ''}</span>
         </div>
@@ -17041,9 +17178,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
               type="button"
               className="student-workout-rest-background-status__action"
               disabled={restNotificationBusy}
-              onClick={restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
+              onClick={showLiveActivitySettings || restNotificationStatus === 'denied' ? openRestNotificationSettings : requestRestNotificationPermission}
             >
-              {restNotificationBusy ? 'Solicitando…' : restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
+              {restNotificationBusy ? 'Solicitando…' : showLiveActivitySettings || restNotificationStatus === 'denied' ? 'Abrir Ajustes' : 'Ativar aviso'}
             </button>
           ) : null}
         </div>
@@ -17243,7 +17380,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           {visibleSets.map((setItem) => (
             <div key={setItem.key} className="student-workout-figma-set-record">
               <span className="student-workout-figma-record-check"><NavIcon name="check" className="h-3 w-3" /></span>
-              <strong>Série {setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
+              <strong>Série {setItem.number}<WorkoutSetBadges exercise={exercise} setNumber={setItem.number} /></strong>
               {expandedSetKey === setItem.key ? (
                 <div className="student-workout-figma-record-edit">
                   <label>Carga<input inputMode="decimal" value={setRecordDraft?.load ?? setItem.load} onChange={(event) => setSetRecordDraft({ ...setRecordDraft, load: event.target.value })} placeholder="kg" /></label>
@@ -17349,6 +17486,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   ) : (
                     <button type="button" onClick={startOrResumeCardio}>{currentCardioLog.status === 'paused' ? 'Retomar cardio' : 'Iniciar cardio'}</button>
                   )}
+                  {liveActivityOff && !currentCardioLog.completed ? (
+                    <p className="mobile-workout-cardio-live-activity-note" role="status">Atividades ao Vivo desligadas neste iPhone. <button type="button" onClick={openRestNotificationSettings}>Abrir Ajustes</button></p>
+                  ) : null}
                   <button type="button" className="is-finish" disabled={currentCardioLog.completed} onClick={finishCardio}>Finalizar cardio</button>
                 </div>
               </div>
@@ -17381,7 +17521,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   return (
                     <div key={setItem.key} className={`mobile-workout-set-card-v11 mobile-workout-set-card-v29 ${setItem.completed ? 'is-complete' : 'is-pending'} ${isCurrent ? 'is-current' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}`} aria-current={isCurrent ? 'step' : undefined}>
                       <div className="mobile-workout-set-label-v4">
-                        <strong>{'Série ' + setItem.number}{getWorkoutSetSeriesLabel(exercise, setItem.number) ? <em className="workout-set-warmup-badge">Aquecimento</em> : null}</strong>
+                        <strong>{'Série ' + setItem.number}<WorkoutSetBadges exercise={exercise} setNumber={setItem.number} /></strong>
                         <span className={'mobile-workout-set-state-v29 ' + (setItem.completed ? 'is-complete' : isCurrent ? 'is-current' : 'is-pending')}>{setItem.completed ? 'Concluída' : isCurrent ? 'Série atual' : 'Pendente'}</span>
                         <small id={'workout-set-target-' + setItem.key}>{setItem.targetReps ? 'Meta prescrita: ' + setItem.targetReps + ' reps' : 'Sem meta prescrita'}</small>
                         {previous ? <em>{'Último registro: ' + (previous.load || '0') + ' kg × ' + (previous.reps || '-') + ' reps'}</em> : null}
@@ -21033,6 +21173,8 @@ function formatAppPaymentStatus(status) {
 }
 
 async function sendLocalNotification(title, body, options = {}) {
+  // No iPhone (app nativo) o aviso vira uma notificação local do sistema.
+  if (options.nativeFallback && await sendNativeLocalNotification(title, body, { url: options.data?.url || '' })) return true
   if (!('Notification' in window) || Notification.permission !== 'granted') return false
   try {
     let registration = await navigator.serviceWorker?.getRegistration()
@@ -21392,11 +21534,22 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     ? serverFinancialAccessOpen
     : temporaryAccessOpen || hasStudentAccess(student)
   const restrictedTabs = patientMode
-    ? ['dieta', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
-    : ['treino', 'dieta', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
+    ? ['dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
+    : ['treino', 'dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
   const workoutSeconds = workoutElapsedSeconds + (workoutStartedAt ? Math.floor((workoutClock - workoutStartedAt) / 1000) : 0)
   const waterGoalMl = Math.max(500, Number(student?.waterGoalMl || 2500))
-  const waterStorageDate = new Date().toLocaleDateString('sv-SE')
+  const [waterStorageDate, setWaterStorageDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
+  useEffect(() => {
+    const refreshDay = () => setWaterStorageDate(new Date().toLocaleDateString('sv-SE'))
+    const timer = window.setInterval(refreshDay, 15000)
+    window.addEventListener('focus', refreshDay)
+    document.addEventListener('visibilitychange', refreshDay)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refreshDay)
+      document.removeEventListener('visibilitychange', refreshDay)
+    }
+  }, [])
   const waterStorageKey = `fitcoach-water-${student?.id || 'aluno'}-${waterStorageDate}`
   const waterLogStorageKey = `${waterStorageKey}-entries`
   const waterGoalNoticeKey = `${waterStorageKey}-goal-notified`
@@ -21405,11 +21558,21 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const [waterEntries, setWaterEntries] = useState([])
   const [waterGoalCelebration, setWaterGoalCelebration] = useState(false)
   const [waterNotificationStatus, setWaterNotificationStatus] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
+  const nativeLocalNotifications = isNativeLocalNotificationsAvailable()
+  const waterReminderKey = waterReminderStorageKey(student?.id)
+  const waterReminderFiredKey = `${waterReminderKey}-fired`
+  const [waterReminder, setWaterReminder] = useState(() => loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
+  const [waterReminderPermission, setWaterReminderPermission] = useState(nativeLocalNotifications ? 'checking' : (typeof Notification !== 'undefined' ? Notification.permission : 'web'))
+  const [waterReminderBusy, setWaterReminderBusy] = useState(false)
+  const [notifPrefs, setNotifPrefs] = useState(() => loadStudentNotifPrefs(student?.id))
+  const [waterReminderNotice, setWaterReminderNotice] = useState(null)
   const navItems = [
     { id: 'inicio', label: 'Início', icon: 'dashboard', tone: 'emerald' },
     { id: 'treino', label: 'Treino', icon: 'dumbbell', tone: 'lime' },
     { id: 'dieta', label: 'Dieta', icon: 'nutrition', tone: 'orange' },
     { id: 'agua', label: 'Água', icon: 'water', tone: 'sky' },
+  { id: 'compras', label: 'Lista de compras', icon: 'cart', tone: 'amber' },
+    { id: 'notificacoes', label: 'Notificações', icon: 'bell', tone: 'sky' },
     { id: 'checkin', label: 'Check-in', icon: 'camera', tone: 'rose' },
     { id: 'mensagens', label: 'Chat', icon: 'message', tone: 'blue' },
     { id: 'pagamentos', label: 'Fatura', icon: 'wallet', tone: 'green' },
@@ -21421,12 +21584,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   ].filter((item) => !patientMode || item.id !== 'treino')
   const primaryStudentNavItems = [
     ...(patientMode
-      ? ['inicio', 'dieta', 'agua', 'progresso', 'checkin']
-      : ['inicio', 'treino', 'dieta', 'agua', 'progresso']),
+      ? ['inicio', 'dieta', 'compras', 'agua', 'progresso', 'checkin']
+      : ['inicio', 'treino', 'dieta', 'compras', 'agua', 'progresso']),
   ].map((id) => navItems.find((item) => item.id === id)).filter(Boolean)
   const secondaryStudentNavIds = patientMode
-    ? ['mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
-    : ['mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    ? ['notificacoes', 'mensagens', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
+    : ['notificacoes', 'mensagens', 'checkin', 'agenda', 'pagamentos', 'historico', 'conta', 'equipe']
   const bottomStudentNavIds = patientMode
     ? ['inicio', 'dieta', 'agua', 'progresso']
     : ['inicio', 'treino', 'agua', 'dieta']
@@ -21482,6 +21645,118 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   useEffect(() => {
     persistStudentTab(student?.id, activeTab)
   }, [activeTab, student?.id])
+
+  useEffect(() => {
+    setWaterReminder(loadWaterReminder(window.localStorage, waterReminderStorageKey(student?.id)))
+    setNotifPrefs(loadStudentNotifPrefs(student?.id))
+    setWaterReminderNotice(null)
+  }, [student?.id])
+  function updateNotifPref(patch = {}) {
+    setNotifPrefs((current) => {
+      const next = { ...current, ...patch }
+      writeLocalStorage(studentNotifPrefsKey(student?.id), JSON.stringify(next))
+      return next
+    })
+  }
+
+  useEffect(() => {
+    getWaterReminderPermissionState()
+      .then((state) => setWaterReminderPermission(state))
+      .catch(() => setWaterReminderPermission(nativeLocalNotifications ? 'unsupported' : 'web'))
+  }, [nativeLocalNotifications])
+
+  // No iPhone, os lembretes ficam agendados no sistema: chegam mesmo com o app fechado.
+  useEffect(() => {
+    if (!nativeLocalNotifications) return
+    let active = true
+    const delay = window.setTimeout(() => {
+      syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
+        .then((result) => {
+          if (!active) return
+          if (result?.reason === 'permission') setWaterReminderPermission('denied')
+          else if (result?.ok) setWaterReminderPermission('granted')
+        })
+        .catch(() => undefined)
+    }, 900)
+    return () => { active = false; window.clearTimeout(delay) }
+  }, [nativeLocalNotifications, waterReminder, studentFirstName, waterGoalMl, waterMl >= waterGoalMl, waterStorageDate])
+
+  // No navegador, o lembrete aparece enquanto o app estiver aberto.
+  useEffect(() => {
+    if (nativeLocalNotifications || !waterReminder.enabled || waterMl >= waterGoalMl) return undefined
+    const check = () => {
+      const next = getDueWaterReminder(waterReminder, new Date())
+      if (!next) return
+      if (next.key === readLocalStorage(waterReminderFiredKey, '')) return
+      writeLocalStorage(waterReminderFiredKey, next.key)
+      setWaterReminderNotice({ text: 'Hora de beber água! Lembre-se de registrar no app.', at: Date.now() })
+      void sendLocalNotification('Hora de beber água', buildWaterReminderMessage(studentFirstName, waterGoalMl).body, { tag: `water-reminder-${student?.id}` })
+    }
+    check()
+    const timer = window.setInterval(check, 20000)
+    return () => window.clearInterval(timer)
+  }, [nativeLocalNotifications, waterReminder, waterReminderFiredKey, studentFirstName, student?.name, student?.id, waterGoalMl, waterMl])
+
+  useEffect(() => {
+    // Comemoração da meta de água fora da aba Água: some sozinha.
+    if (!waterGoalCelebration || activeTab === 'agua') return undefined
+    const timer = window.setTimeout(() => setWaterGoalCelebration(false), 5200)
+    return () => window.clearTimeout(timer)
+  }, [waterGoalCelebration, activeTab])
+  useEffect(() => {
+    if (!waterReminderNotice) return undefined
+    const timer = window.setTimeout(() => setWaterReminderNotice(null), 9000)
+    return () => window.clearTimeout(timer)
+  }, [waterReminderNotice])
+
+  async function updateWaterReminder(patch = {}) {
+    const next = normalizeWaterReminder({ ...waterReminder, ...patch })
+    setWaterReminder(next)
+    saveWaterReminder(window.localStorage, waterReminderKey, next)
+    if (patch.enabled === false) {
+      setWaterReminderNotice(null)
+      await clearNativeWaterReminders()
+      return
+    }
+    if (!next.enabled) return
+    setWaterReminderBusy(true)
+    try {
+      let permission = await getWaterReminderPermissionState()
+      setWaterReminderPermission(permission)
+      if (permission === 'prompt' || permission === 'web') {
+        permission = await requestWaterReminderPermission()
+        setWaterReminderPermission(permission)
+        if (!nativeLocalNotifications && typeof Notification !== 'undefined') setWaterNotificationStatus(Notification.permission)
+      }
+      if (permission === 'denied' || permission === 'unsupported') {
+        const off = { ...next, enabled: false }
+        setWaterReminder(off)
+        saveWaterReminder(window.localStorage, waterReminderKey, off)
+        return
+      }
+      if (nativeLocalNotifications) {
+        await syncNativeWaterReminders(next, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
+      }
+    } catch {
+      // A configuração fica salva; uma nova tentativa ocorre na próxima abertura.
+    } finally {
+      setWaterReminderBusy(false)
+    }
+  }
+
+  async function askWaterReminderPermission() {
+    setWaterReminderBusy(true)
+    try {
+      const permission = await requestWaterReminderPermission()
+      setWaterReminderPermission(permission)
+      if (permission === 'granted') {
+        if (!waterReminder.enabled) await updateWaterReminder({ enabled: true })
+        else if (nativeLocalNotifications) await syncNativeWaterReminders(waterReminder, { studentFirstName, goalMl: waterGoalMl, goalReached: waterMl >= waterGoalMl })
+      }
+    } finally {
+      setWaterReminderBusy(false)
+    }
+  }
 
   useEffect(() => {
     if (activeTab !== 'dieta' || !student?.id || !onLoadMealLogs) return undefined
@@ -21554,18 +21829,21 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   }, [waterGoalCelebration])
 
   useEffect(() => {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return
+    if (!nativeLocalNotifications && (!('Notification' in window) || Notification.permission !== 'granted')) return
     if (!shouldNotifyCheckinSchedule({
       studentId: student?.id,
       dueDate: checkinScheduleStatus.dueDate,
       kind: checkinScheduleStatus.kind,
     })) return
-    sendLocalNotification(
+    if (!notifPrefs.checkin) return
+    const checkinNoticeKey = `fitcoach-checkin-notified-${student?.id || 'aluno'}-${checkinScheduleStatus.dueDate}-${checkinScheduleStatus.kind}`
+    if (readLocalStorage(checkinNoticeKey, '') === '1') return
+    void sendLocalNotification(
       checkinScheduleStatus.kind === 'overdue' ? 'Check-in pendente' : 'Check-in de hoje',
       `${studentFirstName}, envie sua atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`,
-      { tag: `checkin-${student?.id}-${checkinScheduleStatus.dueDate}`, data: { url: `${window.location.pathname}?alunoTab=checkin` } },
-    )
-  }, [checkinScheduleStatus.dueDate, checkinScheduleStatus.kind, patientMode, student?.id, studentFirstName])
+      { tag: `checkin-${student?.id}-${checkinScheduleStatus.dueDate}`, data: { url: `${window.location.pathname}?alunoTab=checkin` }, nativeFallback: true },
+    ).then((delivered) => { if (delivered) writeLocalStorage(checkinNoticeKey, '1') })
+  }, [checkinScheduleStatus.dueDate, checkinScheduleStatus.kind, patientMode, student?.id, studentFirstName, notifPrefs.checkin])
 
   useEffect(() => {
     function handleBeforeInstallPrompt(event) {
@@ -21613,11 +21891,11 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
 
     if (current < waterGoalMl && next >= waterGoalMl) {
       setWaterGoalCelebration(true)
-      if (readLocalStorage(waterGoalNoticeKey, '') !== '1') {
+      if (notifPrefs.waterGoal && readLocalStorage(waterGoalNoticeKey, '') !== '1') {
         const notificationDelivered = await sendLocalNotification(
           'Meta de água concluída',
           `Parabéns, ${studentFirstName}! Você completou sua hidratação de hoje.`,
-          { tag: `water-goal-${student?.id}-${waterStorageDate}`, data: { url: `${window.location.pathname}?alunoTab=agua` } },
+          { tag: `water-goal-${student?.id}-${waterStorageDate}`, data: { url: `${window.location.pathname}?alunoTab=agua` }, nativeFallback: true },
         )
         if (notificationDelivered) writeLocalStorage(waterGoalNoticeKey, '1')
       }
@@ -21705,12 +21983,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       .history.filter((event) => event.kind === 'workout').length
     if (completedAfter > completedBefore) {
       sendLocalNotification('Treino finalizado', `${student.name} concluiu o treino.`)
-      await onSendMessage?.({
+      void Promise.resolve().then(() => onSendMessage?.({
         studentId: student.id,
         sender: 'student',
         messageKind: 'workout_completion',
         body: `${student.name} concluiu o treino ${log.title}. Esforço: ${log.effort}.${log.notes ? ` Observação: ${log.notes}` : ''}`,
-      }).catch(() => {})
+      })).catch(() => {})
     }
     setWorkoutStartedAt(null)
     setWorkoutElapsedSeconds(0)
@@ -21728,12 +22006,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     if (!onEndWorkout) throw new Error('Não foi possível encerrar esta sessão.')
     const savedLog = await onEndWorkout({ ...log, endedEarly: true })
     sendLocalNotification('Treino encerrado', `${student.name} encerrou o treino.`)
-    await onSendMessage?.({
+    void Promise.resolve().then(() => onSendMessage?.({
       studentId: student.id,
       sender: 'student',
       messageKind: 'workout_completion',
       body: `${student.name} encerrou o treino ${log.title}. O progresso realizado até aqui foi mantido.`,
-    }).catch(() => {})
+    })).catch(() => {})
     setWorkoutStartedAt(null)
     setWorkoutElapsedSeconds(0)
     setWorkoutStartNotified(false)
@@ -21796,6 +22074,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           entries={waterEntries}
           celebration={waterGoalCelebration}
           notificationStatus={waterNotificationStatus}
+          reminder={waterReminder}
+          reminderPermission={waterReminderPermission}
+          reminderBusy={waterReminderBusy}
+          nativeReminders={nativeLocalNotifications}
+          onUpdateReminder={updateWaterReminder}
+          onAskReminderPermission={askWaterReminderPermission}
           professionalReference={patientMode ? 'pela nutricionista' : 'pelo treinador'}
           onAddWater={addWater}
           onUndoLast={undoLastWater}
@@ -21806,6 +22090,26 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
       )
     }
 
+    if (activeTab === 'compras') {
+      return <StudentShoppingList studentId={student?.id} patientMode={patientMode} professionalName={professionalName} />
+    }
+
+    if (activeTab === 'notificacoes') {
+      return (
+        <StudentNotificationsPage
+          patientMode={patientMode}
+          reminder={waterReminder}
+          reminderPermission={waterReminderPermission}
+          reminderBusy={waterReminderBusy}
+          nativeReminders={nativeLocalNotifications}
+          prefs={notifPrefs}
+          onUpdateReminder={updateWaterReminder}
+          onAskReminderPermission={askWaterReminderPermission}
+          onTogglePref={updateNotifPref}
+          onOpenWater={() => openTab('agua')}
+        />
+      )
+    }
     if (activeTab === 'equipe' && accountEmail) {
       return (
         <StudentProfessionalCollaborationRequests
@@ -21840,7 +22144,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           {studentProfessionalCollaborators.filter((collaborator) => collaborator.area === 'workout').map((collaborator) => (
             <div key={collaborator.delegationId || `${collaborator.professionalId}-workout`} className="mb-4 flex items-center gap-3 rounded-2xl border border-emerald-300/20 bg-white/[0.04] p-3">
               {collaborator.professionalAvatarUrl ? <img src={collaborator.professionalAvatarUrl} alt={`Foto de ${collaborator.professionalName || 'treinador'}`} className="h-11 w-11 rounded-full object-cover" /> : <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-300/15 font-black text-emerald-100">{String(collaborator.professionalName || 'T').split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toLocaleUpperCase('pt-BR')}</span>}
-              <span className="min-w-0"><small className="block text-xs font-bold uppercase tracking-[.12em] text-emerald-300">Treinador colaborador</small><strong className="block truncate text-sm">{collaborator.professionalName}</strong><small className="block truncate text-xs text-zinc-400">{collaborator.teamName || 'Equipe profissional'}</small></span>
+              <span className="min-w-0"><small className="block text-xs font-bold uppercase tracking-[.12em] text-emerald-300">{patientMode ? 'Profissional colaborador' : 'Treinador colaborador'}</small><strong className="block truncate text-sm">{collaborator.professionalName}</strong><small className="block truncate text-xs text-zinc-400">{collaborator.teamName || 'Equipe profissional'}</small></span>
             </div>
           ))}
           {studentWorkouts.length > 1 ? (
@@ -22005,7 +22309,27 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
 
   return (
     <div className={`app-shell student-mobile-shell ${activeTab === 'mensagens' ? 'student-chat-active' : ''} ${activeTab === 'treino' ? 'student-workout-active' : ''} student-theme-sync-v1 fit-gradient-bg app-theme-${theme} min-h-screen w-full max-w-full text-zinc-100`} data-theme={theme} data-build={COACH_FIT_PRO_BUILD_MARKER} style={mergeThemeStyle(appAdminSettings, theme)}>
+      <StudentEntranceLaunch />
       {xpGain > 0 && activeTab !== 'treino' && <div className="student-xp-gain" role="status" aria-live="polite"><strong>+{xpGain} XP</strong><span>Progresso registrado</span></div>}
+      {waterGoalCelebration && activeTab !== 'agua' ? (
+        <div className="student-water-goal-overlay" role="status" aria-live="polite" onClick={() => setWaterGoalCelebration(false)}>
+          <div className="student-water-goal-card">
+            <span className="student-water-goal-burst" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /><i /></span>
+            <span className="student-water-goal-badge" aria-hidden="true"><NavIcon name="water" className="h-6 w-6" /></span>
+            <strong>Meta de água concluída!</strong>
+            <small>Parabéns{studentFirstName ? ', ' + studentFirstName : ''}! Você bebeu {(waterGoalMl / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} L hoje.</small>
+            <button type="button" onClick={(event) => { event.stopPropagation(); setWaterGoalCelebration(false); openTab('agua') }}>Ver minha hidratação</button>
+          </div>
+        </div>
+      ) : null}
+      {waterReminderNotice ? (
+        <div className="student-water-reminder-toast" role="status" aria-live="polite">
+          <span aria-hidden="true"><NavIcon name="water" className="h-5 w-5" /></span>
+          <strong>{waterReminderNotice.text}</strong>
+          <button type="button" onClick={() => { setWaterReminderNotice(null); openTab('agua') }}>Registrar</button>
+          <button type="button" aria-label="Fechar aviso" onClick={() => setWaterReminderNotice(null)}><NavIcon name="close" className="h-4 w-4" /></button>
+        </div>
+      ) : null}
       <header className="student-header-nav sticky top-0 z-30 border-b border-white/10 bg-zinc-950/94 px-3 py-2.5 shadow-2xl shadow-black/25 backdrop-blur-xl lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           <button type="button" aria-label={patientMode ? 'Abrir menu do paciente' : 'Abrir menu do aluno'} aria-expanded={menuOpen} aria-controls="student-mobile-menu-dialog" onClick={() => setMenuOpen(true)} className="grid h-11 w-11 shrink-0 place-items-center rounded-md border border-white/10 text-zinc-100">
@@ -22037,7 +22361,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
             </div>
             <div className="rounded-md border border-emerald-300/20 bg-emerald-400/10 p-3">
               <p className="text-xs font-black uppercase text-emerald-200">Área do {patientMode ? 'paciente' : 'aluno'}</p>
-              <p className="mt-1 text-lg font-black">{student.name}</p>
+              <div className="mt-1 flex items-center gap-3"><ProfileAvatar name={student.name} src={student.photo} size="md" /><p className="min-w-0 truncate text-lg font-black">{student.name}</p></div>
               <p className="mt-1 text-xs leading-5 text-zinc-400">{student.goal || 'Acompanhamento em andamento'}</p>
             </div>
             <div className="mt-3 flex items-center gap-3 rounded-md border border-white/10 bg-white/[0.025] p-3">
@@ -22740,7 +23064,7 @@ function StudentWaterQuickCard({ goalMl, currentMl, onOpen }) {
   )
 }
 
-function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = false, notificationStatus = 'default', professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
+function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = false, notificationStatus = 'default', reminder = DEFAULT_WATER_REMINDER, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
   const safeGoal = Math.max(500, Number(goalMl || 2500))
   const safeCurrent = Math.max(0, Math.min(Number(currentMl || 0), safeGoal))
   const percent = Math.round((safeCurrent / safeGoal) * 100)
@@ -22748,13 +23072,13 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
   const currentLiters = (safeCurrent / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
   const goalLiters = (safeGoal / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
   const milestones = [25, 50, 75, 100]
+  const safeReminder = normalizeWaterReminder(reminder)
+  const reminderActive = safeReminder.enabled && (reminderPermission === 'granted' || reminderPermission === 'web' || reminderPermission === 'checking')
   const permissionLabel = notificationStatus === 'granted'
-    ? 'Notificações ativas'
+    ? 'Avisos de meta ativos'
     : notificationStatus === 'denied'
-      ? 'Notificações bloqueadas no navegador'
-      : notificationStatus === 'unsupported'
-        ? 'Notificações indisponíveis neste navegador'
-        : 'Ativar notificações'
+      ? 'Avisos bloqueados no navegador'
+      : 'Ativar avisos de meta'
 
   return (
     <StudentAppSection title="Hidratação" action="Meta diária">
@@ -22830,12 +23154,70 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
           </div>
 
           <aside className="student-hydration-settings">
-            <p>Lembrete de conquista</p>
-            <span>Ao concluir 100%, o aplicativo comemora e pode avisar no celular.</span>
-            <button type="button" disabled={notificationStatus !== 'default'} onClick={onRequestNotifications} className="student-water-notification-button">
-              <NavIcon name={notificationStatus === 'granted' ? 'check' : 'notifications'} className="h-4 w-4" />
-              {permissionLabel}
-            </button>
+            <div className="student-water-reminder-panel" data-native={nativeReminders ? 'true' : 'false'}>
+              <div className="student-water-reminder-head">
+                <span className="student-water-reminder-icon" aria-hidden="true"><NavIcon name="bell" className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <strong>Lembrete para beber água</strong>
+                  <small>{reminderActive ? describeReminderWindow(safeReminder) : 'Desligado. Ative para receber avisos no horário.'}</small>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={reminderActive}
+                  aria-label="Ativar lembrete para beber água"
+                  disabled={reminderBusy}
+                  onClick={() => onUpdateReminder({ enabled: !reminderActive })}
+                  className={`student-water-reminder-switch ${reminderActive ? 'is-on' : ''}`}
+                >
+                  <span />
+                </button>
+              </div>
+              {reminderActive ? (
+                <div className="student-water-reminder-fields">
+                  <label>
+                    <span>Lembrar a cada</span>
+                    <select value={safeReminder.intervalMinutes} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ intervalMinutes: Number(event.target.value) })}>
+                      {WATER_REMINDER_INTERVAL_OPTIONS.map((option) => <option key={option.minutes} value={option.minutes}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  <div className="student-water-reminder-times">
+                    <label>
+                      <span>Das</span>
+                      <input type="time" value={safeReminder.startTime} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ startTime: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>Até</span>
+                      <input type="time" value={safeReminder.endTime} disabled={reminderBusy} onChange={(event) => onUpdateReminder({ endTime: event.target.value })} />
+                    </label>
+                  </div>
+                  <p className="student-water-reminder-preview">{countDailyWaterReminders(safeReminder)} {countDailyWaterReminders(safeReminder) === 1 ? 'aviso' : 'avisos'} por dia.</p>
+                </div>
+              ) : null}
+              {reminderPermission === 'denied' || (safeReminder.enabled && reminderPermission === 'unsupported') ? (
+                <p className="student-water-reminder-note is-warning">
+                  {nativeReminders
+                    ? 'As notificações estão bloqueadas. Libere em Ajustes do iPhone › Coach Fit Pro › Notificações.'
+                    : 'As notificações estão bloqueadas neste dispositivo. Libere para o site nas configurações do navegador.'}
+                </p>
+              ) : (safeReminder.enabled || reminderPermission === 'prompt') && reminderPermission !== 'granted' ? (
+                <button type="button" onClick={onAskReminderPermission} disabled={reminderBusy} className="student-water-notification-button">
+                  <NavIcon name="bell" className="h-4 w-4" /> {reminderBusy ? 'Ativando...' : 'Permitir notificações'}
+                </button>
+              ) : null}
+              <p className="student-water-reminder-note">
+                {nativeReminders
+                  ? 'No iPhone, os lembretes chegam mesmo com o app fechado.'
+                  : 'No navegador, os lembretes aparecem enquanto o app estiver aberto, com um aviso na tela.'}
+              </p>
+            </div>
+            {!nativeReminders && (notificationStatus === 'default' || notificationStatus === 'granted') ? (
+              <button type="button" disabled={notificationStatus !== 'default'} onClick={onRequestNotifications} className="student-water-notification-button">
+                <NavIcon name={notificationStatus === 'granted' ? 'check' : 'trophy'} className="h-4 w-4" />
+                {permissionLabel}
+              </button>
+            ) : null}
+            <span className="student-water-reminder-goal-note">Ao concluir 100%, o aplicativo comemora sua meta.</span>
             <button type="button" onClick={onReset} disabled={!safeCurrent} className="student-water-action student-water-action--reset">Reiniciar dia</button>
           </aside>
         </div>
@@ -22844,6 +23226,57 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
   )
 }
 
+function StudentNotificationsPage({ patientMode = false, reminder, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, prefs = STUDENT_NOTIF_PREFS_DEFAULT, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, onTogglePref = () => {}, onOpenWater = () => {} }) {
+  const safeReminder = normalizeWaterReminder(reminder)
+  const reminderActive = safeReminder.enabled && (reminderPermission === 'granted' || reminderPermission === 'web' || reminderPermission === 'checking')
+  const switchClass = (on) => `student-water-reminder-switch ${on ? 'is-on' : ''}`
+  const togglePref = (patch) => {
+    onTogglePref(patch)
+    if (reminderPermission === 'prompt' && (patch.waterGoal === true || patch.checkin === true)) onAskReminderPermission()
+  }
+  const rows = [
+    { id: 'water', title: 'Lembrete para beber água', text: reminderActive ? describeReminderWindow(safeReminder) : 'Desligado.', on: reminderActive, onToggle: () => onUpdateReminder({ enabled: !reminderActive }) },
+    { id: 'goal', title: 'Meta de água batida', text: 'Aviso de parabéns quando você completa a água do dia.', on: prefs.waterGoal !== false, onToggle: () => togglePref({ waterGoal: prefs.waterGoal === false }) },
+    { id: 'checkin', title: 'Check-in do dia', text: `Lembrete para enviar a atualização para ${patientMode ? 'sua nutricionista' : 'seu treinador'}.`, on: prefs.checkin !== false, onToggle: () => togglePref({ checkin: prefs.checkin === false }) },
+  ]
+  return (
+    <StudentAppSection title="Notificações" action="Escolha o que receber">
+      <div className="student-notif-page">
+        <p className="student-notif-intro">Ative só o que faz sentido para você. As escolhas ficam salvas neste dispositivo.</p>
+        <ul className="student-notif-list">
+          {rows.map((row) => (
+            <li key={row.id} data-on={row.on ? 'true' : 'false'}>
+              <span className="student-notif-icon" aria-hidden="true"><NavIcon name={row.id === 'water' ? 'water' : row.id === 'goal' ? 'trophy' : 'camera'} className="h-5 w-5" /></span>
+              <span className="student-notif-copy">
+                <strong>{row.title}</strong>
+                <small>{row.text}</small>
+              </span>
+              <button type="button" role="switch" aria-checked={row.on} aria-label={row.title} disabled={reminderBusy} onClick={row.onToggle} className={switchClass(row.on)}><span /></button>
+            </li>
+          ))}
+        </ul>
+        {reminderActive && reminderPermission !== 'granted' && !nativeReminders ? null : null}
+        {(safeReminder.enabled || reminderPermission === 'prompt') && reminderPermission !== 'granted' && reminderPermission !== 'denied' ? (
+          <button type="button" onClick={onAskReminderPermission} disabled={reminderBusy} className="student-water-notification-button">
+            <NavIcon name="bell" className="h-4 w-4" /> {reminderBusy ? 'Ativando...' : 'Permitir notificações do iPhone'}
+          </button>
+        ) : null}
+        {reminderPermission === 'denied' ? (
+          <p className="student-water-reminder-note is-warning">
+            {nativeReminders
+              ? 'As notificações estão bloqueadas. Libere em Ajustes do iPhone › Coach Fit Pro › Notificações.'
+              : 'As notificações estão bloqueadas neste dispositivo. Libere para o site nas configurações do navegador.'}
+          </p>
+        ) : null}
+        <div className="student-notif-extra">
+          <strong>Mensagens do chat e vencimento do plano</strong>
+          <small>{nativeReminders ? 'Chegam pelo iPhone como qualquer notificação. Para silenciar, use Ajustes do iPhone › Coach Fit Pro › Notificações.' : 'Chegam pelo iPhone com o app instalado. Para silenciar, use Ajustes do iPhone › Coach Fit Pro › Notificações.'}</small>
+        </div>
+        <button type="button" onClick={onOpenWater} className="student-notif-link"><span>Ajustar horários do lembrete de água</span><NavIcon name="arrowLeft" className="h-4 w-4" style={{ transform: 'rotate(180deg)' }} /></button>
+      </div>
+    </StudentAppSection>
+  )
+}
 function StudentPaymentLock({ student, coachSettings, professionalType = 'trainer', paymentReturnPending = false, onActivateAccess, onOpenPayments, onOpenChat }) {
   const nativeIosApp = !__WEB_ADMIN__ || isNativeIosApp()
   const billingBrand = getBillingBrand(coachSettings)
@@ -28027,6 +28460,186 @@ function AppStoreReviewPanel({ onBack }) {
   )
 }
 
+const STUDENT_ENTRANCE_LAUNCH_KEY = 'coachfit-student-entrance-launch-build76'
+
+// Build 74 - abertura "Traço" também na entrada do aluno/paciente (uma vez por sessão).
+function StudentEntranceLaunch() {
+  const [visible, setVisible] = useState(() => {
+    try {
+      return window.sessionStorage.getItem(STUDENT_ENTRANCE_LAUNCH_KEY) !== '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    if (!visible) return
+    try { window.sessionStorage.setItem(STUDENT_ENTRANCE_LAUNCH_KEY, '1') } catch {}
+  }, [visible])
+  if (!visible) return null
+  return <LaunchTransition onDone={() => setVisible(false)} />
+}
+
+const SHOPPING_SUGGESTIONS = ['Frutas', 'Verduras', 'Legumes', 'Ovos', 'Frango', 'Carne', 'Peixe', 'Iogurte', 'Aveia', 'Arroz', 'Feijão', 'Castanhas', 'Azeite']
+
+function shoppingListStorageKey(studentId = '') {
+  return `fitcoach-shopping-list-${studentId || 'aluno'}`
+}
+
+function createShoppingItemId() {
+  return `shop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+}
+
+function StudentShoppingList({ studentId = '', patientMode = false, professionalName = '' }) {
+  const storageKey = shoppingListStorageKey(studentId)
+  const [items, setItems] = useState(() => {
+    try {
+      const parsed = JSON.parse(readLocalStorage(storageKey, '[]'))
+      return Array.isArray(parsed) ? parsed.filter((item) => item?.id && item?.text).slice(0, 200) : []
+    } catch {
+      return []
+    }
+  })
+  const [draft, setDraft] = useState('')
+  const [quantity, setQuantity] = useState('')
+  const [showSuggestions, setShowSuggestions] = useState(false)
+
+  useEffect(() => {
+    let parsed = []
+    try {
+      const raw = JSON.parse(readLocalStorage(storageKey, '[]'))
+      parsed = Array.isArray(raw) ? raw.filter((item) => item?.id && item?.text).slice(0, 200) : []
+    } catch {
+      parsed = []
+    }
+    setItems(parsed)
+  }, [storageKey])
+
+  useEffect(() => {
+    writeLocalStorage(storageKey, JSON.stringify(items.slice(0, 200)))
+  }, [items, storageKey])
+
+  const pending = items.filter((item) => !item.done)
+  const bought = items.filter((item) => item.done)
+
+  function addItem(text, qty = '') {
+    try { if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur() } catch { /* noop */ }
+    const cleanText = String(text || '').trim().replace(/\s+/g, ' ').slice(0, 80)
+    if (!cleanText) return
+    const cleanQty = String(qty || '').trim().replace(/\s+/g, ' ').slice(0, 24)
+    setItems((current) => {
+      const existing = current.find((item) => item.text.toLocaleLowerCase('pt-BR') === cleanText.toLocaleLowerCase('pt-BR') && !item.done)
+      if (existing) {
+        return current.map((item) => (item.id === existing.id ? { ...item, quantity: cleanQty || item.quantity } : item))
+      }
+      return [{ id: createShoppingItemId(), text: cleanText, quantity: cleanQty, done: false, at: new Date().toISOString() }, ...current].slice(0, 200)
+    })
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault()
+    addItem(draft, quantity)
+    setDraft('')
+    setQuantity('')
+  }
+
+  function toggleItem(id) {
+    setItems((current) => current.map((item) => (item.id === id ? { ...item, done: !item.done } : item)))
+  }
+
+  function removeItem(id) {
+    setItems((current) => current.filter((item) => item.id !== id))
+  }
+
+  function clearBought() {
+    setItems((current) => current.filter((item) => !item.done))
+  }
+
+  function clearAll() {
+    setItems([])
+  }
+
+  return (
+    <StudentAppSection title="Lista de compras" action={items.length ? `${bought.length}/${items.length} comprados` : 'Vazia'}>
+      <div className="student-shopping-page">
+        <p className="student-shopping-intro">
+          Anote o que precisa comprar para {patientMode ? 'sua dieta' : 'a sua semana de treinos e dieta'}{professionalName ? ` e mantenha a lista perto de ${professionalName}` : ''}. A lista fica salva neste dispositivo.
+        </p>
+        <form className="student-shopping-form" onSubmit={handleSubmit}>
+          <input
+            type="text"
+            inputMode="text"
+            value={draft}
+            maxLength={80}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Digite o que deseja comprar"
+            aria-label="Digite o que deseja comprar"
+            autoComplete="off"
+            autoFocus={false}
+            className="student-shopping-input"
+          />
+          <input
+            type="text"
+            value={quantity}
+            maxLength={24}
+            onChange={(event) => setQuantity(event.target.value)}
+            placeholder="Qtd."
+            aria-label="Quantidade"
+            className="student-shopping-qty"
+          />
+          <button type="submit" disabled={!draft.trim()} className="student-shopping-add">
+            <NavIcon name="plus" className="h-4 w-4" /> Adicionar
+          </button>
+        </form>
+
+        <div className="student-shopping-suggest-toggle">
+          <button type="button" aria-expanded={showSuggestions} onClick={() => setShowSuggestions((current) => !current)}>
+            <NavIcon name="lightbulb" className="h-4 w-4" /> {showSuggestions ? 'Ocultar sugestões' : 'Ver sugestões rápidas (opcional)'}
+          </button>
+        </div>
+        {showSuggestions ? (
+          <div className="student-shopping-suggestions" aria-label="Sugestões rápidas">
+            {SHOPPING_SUGGESTIONS.filter((name) => !items.some((item) => item.text.toLocaleLowerCase('pt-BR') === name.toLocaleLowerCase('pt-BR') && !item.done)).map((name) => (
+              <button key={name} type="button" onClick={() => addItem(name)}>+ {name}</button>
+            ))}
+          </div>
+        ) : null}
+
+        {items.length ? (
+          <>
+            <ul className="student-shopping-list" aria-label="Itens a comprar">
+              {[...pending, ...bought].map((item) => (
+                <li key={item.id} className={item.done ? 'is-done' : ''}>
+                  <button type="button" role="checkbox" aria-checked={item.done} aria-label={`${item.done ? 'Desmarcar' : 'Marcar como comprado'}: ${item.text}`} onClick={() => toggleItem(item.id)} className="student-shopping-check">
+                    <NavIcon name={item.done ? 'check' : 'cart'} className="h-4 w-4" />
+                  </button>
+                  <span className="student-shopping-text">
+                    <strong>{item.text}</strong>
+                    {item.quantity ? <small>{item.quantity}</small> : null}
+                  </span>
+                  <button type="button" aria-label={`Remover ${item.text}`} onClick={() => removeItem(item.id)} className="student-shopping-remove">
+                    <NavIcon name="trash" className="h-4 w-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div className="student-shopping-footer">
+              <span>{pending.length} {pending.length === 1 ? 'item para comprar' : 'itens para comprar'}</span>
+              <button type="button" onClick={clearBought} disabled={!bought.length} className="student-shopping-clear">Limpar comprados</button>
+              <button type="button" onClick={clearAll} className="student-shopping-clear is-danger">Limpar lista</button>
+            </div>
+          </>
+        ) : (
+          <div className="student-shopping-empty">
+            <span aria-hidden="true"><NavIcon name="cart" className="h-7 w-7" /></span>
+            <strong>Sua lista está vazia</strong>
+            <small>Digite o nome e a quantidade de cada item. Pode ser qualquer coisa que você precise comprar.</small>
+          </div>
+        )}
+      </div>
+    </StudentAppSection>
+  )
+}
+
 function NavIcon({ name, className = '' }) {
   const common = {
     fill: 'none',
@@ -28054,6 +28667,7 @@ function NavIcon({ name, className = '' }) {
     settings: <><path d="M12 15.5A3.5 3.5 0 1 0 12 8a3.5 3.5 0 0 0 0 7.5Z" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.65 1.65 0 0 0 15 19.4a1.65 1.65 0 0 0-1 .6 1.65 1.65 0 0 0-.33 1.82V22h-3.34v-.18A1.65 1.65 0 0 0 9.4 20a1.65 1.65 0 0 0-1.82-.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-.6-1 1.65 1.65 0 0 0-1.82-.33H2v-3.34h.18A1.65 1.65 0 0 0 4 9.4a1.65 1.65 0 0 0 .33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-.6 1.65 1.65 0 0 0 .33-1.82V2h3.34v.18A1.65 1.65 0 0 0 14.6 4a1.65 1.65 0 0 0 1.82.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.36.4.71.6 1h2v3.34h-.18A1.65 1.65 0 0 0 20 14.6c-.2.14-.4.27-.6.4Z" /></>,
     credit: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h3" /></>,
     water: <><path d="M12 2s6 6.5 6 12a6 6 0 0 1-12 0C6 8.5 12 2 12 2Z" /><path d="M9.5 15.5A3.1 3.1 0 0 0 12 17" /></>,
+    cart: <><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2.5 3h2.2l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.9a1.6 1.6 0 0 0 1.6-1.2L21 7H6" /></>,
     trophy: <><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M5 5H3v2a4 4 0 0 0 4 4" /><path d="M19 5h2v2a4 4 0 0 1-4 4" /></>,
     muscle: <><path d="M12 3a3 3 0 0 1 3 3c0 1.1-.6 2-1.4 2.5l2.2 1.8 2 7.2-2.4.7-1.4-5-1.1 4.4.8 4.4h-3.4l.8-4.4-1.1-4.4-1.4 5-2.4-.7 2-7.2 2.2-1.8A2.9 2.9 0 0 1 9 6a3 3 0 0 1 3-3Z" /></>,
     layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z" /><path d="m3 12 9 5 9-5" /><path d="m3 16 9 5 9-5" /></>,
@@ -30107,3 +30721,6 @@ function Badge({ tone, children }) {
 
   return <span className={`rounded border px-2 py-1 text-xs font-black ${className}`}>{formatUiText(children)}</span>
 }
+
+// Build 74 - export para testes e previas automatizadas.
+export { StudentHydrationPage, StudentShoppingList, StudentEntranceLaunch, StudentNotificationsPage }

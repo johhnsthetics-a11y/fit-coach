@@ -2,28 +2,44 @@
 <html lang="pt-br">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="impact-site-verification" value="6e8b57f2-de6e-486e-ada4-99db4db4c1a6" />
     <meta name="theme-color" content="#05070d" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="description" content="FIT COACH - gestão profissional para treinadores e alunos." />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="FIT COACH" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/fit-coach-icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/fit-coach-icon.svg" />
-    <title>FIT COACH</title>
+    <style>html,body{background:#05070d;}</style>
+    <meta name="color-scheme" content="light dark" />
     <script>
-      if (window.location.protocol === 'file:') {
-        window.location.href = 'http://127.0.0.1:5173/'
+      try {
+        var storedTheme = window.localStorage.getItem('coachfitpro-ui-theme-20260831') || 'dark'
+        if (storedTheme !== 'dark' && storedTheme !== 'light') storedTheme = 'dark'
+        document.documentElement.dataset.theme = storedTheme
+        document.documentElement.style.colorScheme = storedTheme
+        document.querySelector('meta[name="theme-color"]').content = storedTheme === 'dark' ? '#05070d' : '#ffffff'
+      } catch (_) {
+        document.documentElement.dataset.theme = 'dark'
+        document.documentElement.style.colorScheme = 'dark'
       }
     </script>
-    <script type="module" crossorigin src="/assets/index-BdZhzhXR.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DEIliYtJ.css">
+    <meta name="description" content="Coach Fit Pro - gestão profissional para treinadores e nutricionistas, com acompanhamento de alunos e pacientes." />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Coach Fit Pro" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico?v=20261221b" sizes="16x16 32x32 48x48" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=20261221b" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=20261221b" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=20261221b" />
+    <link rel="shortcut icon" href="/favicon.ico?v=20261221b" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=20261221b" />
+    <link rel="preload" href="/assets/fonts/PlusJakartaSans-VF.ttf" as="font" type="font/ttf" crossorigin />
+    <title>Coach Fit Pro</title>
+    <script type="module" crossorigin src="/assets/index-DM0LSIjr.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/react-vendor-DJ1oPbzn.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DAi70JbQ.css">
   </head>
   <body>
     <div id="root"></div>
-    <noscript>Ative o JavaScript para abrir o FIT COACH.</noscript>
+    <noscript>Ative o JavaScript para abrir o Coach Fit Pro.</noscript>
   </body>
 </html>

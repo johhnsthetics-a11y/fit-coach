@@ -104,11 +104,13 @@ Deno.serve(async (request) => {
     ? 'https://api.push.apple.com'
     : 'https://api.sandbox.push.apple.com'
   const studentId = String(invite.student_id)
+  const studentName = String(student.name || '').trim().slice(0, 80) || 'Seu aluno'
+  const endedEarly = notes.includes('[coachfitpro-ended-early:')
   const payload = {
     aps: {
       alert: {
-        title: 'Treino encerrado',
-        body: 'Um aluno encerrou uma sessão de treino.',
+        title: studentName,
+        body: endedEarly ? 'Encerrou o treino antes de concluir.' : 'Finalizou o treino.',
       },
       sound: 'default',
       'thread-id': `coachfit-workout-${studentId}`,

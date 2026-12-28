@@ -26,6 +26,7 @@ import './student-workout-video-cta.css'
 import './workout-experience.css'
 import './sales-appstore-header.css'
 import './sales-iphone-showcase.css'
+
 const RECOVERY_KEY = 'coachfitpro-error-recovery-stage'
 function recoverFromUnexpectedError(error, source) {
   try {
@@ -43,19 +44,11 @@ function recoverFromUnexpectedError(error, source) {
     if (stage === '0') {
       window.sessionStorage.setItem(RECOVERY_KEY, '1')
       window.location.reload()
-    } else if (stage === '1') {
-      window.sessionStorage.setItem(RECOVERY_KEY, '2')
-      window.localStorage.clear()
-      window.location.reload()
     }
   } catch {
     // Sem storage, o botao manual continua disponivel.
   }
 }
-
-import './sales-appstore-header.css'
-import './sales-iphone-showcase.css'
-
 class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props)

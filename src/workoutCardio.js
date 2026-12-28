@@ -96,6 +96,26 @@ export function isCardioExercise(exercise = {}) {
   return Boolean(getCardioModeByName(exercise.name))
 }
 
+export function getRunningCardioActivity(cardioLogs = {}, days = [], nowMs = Date.now()) {
+  for (const [key, log] of Object.entries(cardioLogs || {})) {
+    if (log?.status !== 'running') continue
+    const position = /^(\d+)-(\d+)$/.exec(key)
+    if (!position) continue
+    const exercise = days[Number(position[1])]?.exercises?.[Number(position[2])]
+    if (!exercise || !isCardioExercise(exercise)) continue
+    const startedAtMs = Date.parse(log.startedAt || '')
+    if (!Number.isFinite(startedAtMs) || startedAtMs > nowMs) continue
+    const elapsedSeconds = Math.max(0, Math.floor(Number(log.elapsedSeconds) || 0))
+      + Math.floor((nowMs - startedAtMs) / 1000)
+    return {
+      exerciseName: String(exercise.name || 'Cardio').slice(0, 80),
+      startedAtMs: nowMs - elapsedSeconds * 1000,
+      elapsedSeconds,
+    }
+  }
+  return null
+}
+
 export function getCardioFieldDefinitions(mode = '') {
   return (CARDIO_MODE_FIELDS[mode] || CARDIO_MODE_FIELDS.treadmill).map((key) => CARDIO_FIELDS[key])
 }
