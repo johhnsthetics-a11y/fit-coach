@@ -42,6 +42,9 @@ try {
       if (table === 'professional_communities') {
         if (method === 'POST') community = [{ id: 'community-1', owner_id: 'coach', name: body.name }]
         result = community
+      } else if (table === 'update_community_branding') {
+        community = community.map(row => ({ ...row, brand_color: body.p_color, brand_accent: body.p_accent, brand_logo_path: body.p_logo_path }))
+        result = null
       } else if (table === 'community_members') {
         if (method === 'POST') members = body
         result = members
@@ -57,8 +60,12 @@ try {
     try { await page.getByLabel('Nome da comunidade').fill('Equipe privada', { timeout: 10000 }) }
     catch (error) { console.error(page.url(), (await page.content()).slice(0, 1600), errors); throw error }
     await page.getByRole('button', { name: 'Criar comunidade' }).click()
-    await page.getByRole('button', { name: 'Gerenciar membros' }).click()
+    await page.getByRole('button', { name: 'Personalizar' }).click()
+    await page.getByRole('button', { name: 'Salvar identidade' }).click()
+    await page.getByRole('dialog').waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Membros', exact: true }).click()
     await page.getByRole('button', { name: 'Adicionar todos' }).click()
+    await page.getByRole('button', { name: 'Publicações', exact: true }).click()
     await page.getByRole('button', { name: /Compartilhe uma novidade/ }).click()
     await page.getByLabel('Mensagem').fill('Treino atualizado')
     await page.getByLabel('Adicionar foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })

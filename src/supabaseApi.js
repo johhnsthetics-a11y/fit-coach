@@ -296,6 +296,31 @@ export const communityApi = {
   async photoUrl(path) {
     return signStorageObject('community-photos', path, 600)
   },
+  async saveBranding(id, color, accent, logo, previousPath) {
+    const actor = communityActorId()
+    if (!actor) throw new Error('Entre na sua conta para continuar.')
+    let path = previousPath || null
+    let uploaded = false
+    if (logo) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(logo.type) || logo.size > 2097152) {
+        throw new Error('A logo deve ser JPG, PNG ou WebP de até 2 MB.')
+      }
+      const extension = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[logo.type]
+      path = `${id}/${actor}/branding-${crypto.randomUUID()}.${extension}`
+      const response = await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/community-photos/${encodeStoragePath(path)}`, {
+        method: 'POST', headers: authHeaders({ 'Content-Type': logo.type }), body: logo,
+      })
+      if (!response.ok) throw serviceError(response.status, await response.text())
+      uploaded = true
+    }
+    try {
+      await communityWrite('rpc/update_community_branding', { p_id: id, p_color: color, p_accent: accent, p_logo_path: path })
+    } catch (error) {
+      if (uploaded) await removeCommunityPhoto(path).catch(() => {})
+      throw error
+    }
+    if (uploaded && previousPath && previousPath !== path) await removeCommunityPhoto(previousPath).catch(() => {})
+  },
   async publish(id, body, photo) {
     const actor = communityActorId()
     if (!actor) throw new Error('Entre na sua conta para publicar.')
@@ -707,7 +732,7 @@ async function loadStudentAvatarIdentityByInvite(inviteCode) {
   }
 }
 
-async function loadCoachAvatarState() {
+export async function loadCoachAvatarState() {
   const payload = await functionRequest('student-avatar', { action: 'coach-read' })
   return {
     studentUrls: new Map((payload.avatars ?? []).map((avatar) => [

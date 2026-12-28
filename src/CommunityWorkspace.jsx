@@ -1,6 +1,55 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { communityApi as api } from './supabaseApi'
+import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
 import './community-workspace.css'
+
+function contrastText(hex) {
+  const rgb = (hex.match(/[\da-f]{2}/gi) || []).map(v => parseInt(v, 16) / 255)
+  const [r, g, b] = rgb.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#10231c' : '#ffffff'
+}
+
+function MemberAvatar({ student }) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [student.photo])
+  const initials = (student.name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
+  return <span className="community-member-avatar" aria-hidden="true">{student.photo && !failed
+    ? <img src={student.photo} alt="" loading="lazy" onError={() => setFailed(true)} /> : initials}</span>
+}
+
+function BrandingDialog({ current, logoUrl, busy, saveError, onClose, onSave }) {
+  const dialog = useRef(null)
+  const [color, setColor] = useState(current.brand_color || '#08765A')
+  const [accent, setAccent] = useState(current.brand_accent || '#49E5BD')
+  const [file, setFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    if (!file) { setPreview(''); return undefined }
+    const url = URL.createObjectURL(file); setPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+  function choose(event) {
+    const next = event.target.files?.[0]
+    if (!next) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(next.type) || next.size > 2097152) {
+      setError('Escolha uma imagem JPG, PNG ou WebP de até 2 MB.'); event.target.value = ''; return
+    }
+    setError(''); setFile(next)
+  }
+  return <dialog ref={dialog} className="community-dialog" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
+    <form onSubmit={event => { event.preventDefault(); void onSave(color, accent, file) }}>
+      <header><h3>Identidade da comunidade</h3><button type="button" disabled={busy} onClick={onClose} aria-label="Fechar"><CommunityIcon name="close" /></button></header>
+      <div className="community-brand-preview" style={{ background: color, color: contrastText(color), borderBottomColor: accent }}>
+        <span className="community-brand-logo">{preview || logoUrl ? <img src={preview || logoUrl} alt="Prévia da logo" /> : <CommunityIcon name="image" />}</span><strong>{current.name}</strong>
+      </div>
+      <label>Logo da comunidade<input type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} /><small>JPG, PNG ou WebP, até 2 MB.</small></label>
+      <div className="community-color-fields"><label>Cor principal<input type="color" value={color} onChange={event => setColor(event.target.value)} /></label><label>Cor de destaque<input type="color" value={accent} onChange={event => setAccent(event.target.value)} /></label></div>
+      {(error || saveError) && <p role="alert" className="community-error">{error || saveError}</p>}
+      <button className="community-primary" disabled={busy}>{busy ? 'Salvando…' : 'Salvar identidade'}</button>
+    </form>
+  </dialog>
+}
 
 function errorText(error) {
   const message = error?.message || 'Não foi possível concluir a operação.'
@@ -178,12 +227,35 @@ export default function CommunityWorkspace({ professional = false, students = []
   const [notice, setNotice] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [showMembers, setShowMembers] = useState(false)
+  const [tab, setTab] = useState('feed')
+  const [brandingOpen, setBrandingOpen] = useState(false)
+  const [brandLogo, setBrandLogo] = useState('')
+  const [memberSearch, setMemberSearch] = useState('')
+  const [memberPhotos, setMemberPhotos] = useState(null)
   const [blocks, setBlocks] = useState(null)
   const fileRef = useRef(null)
   const generation = useRef(0)
   const current = communities.find(item => item.id === selected)
   const owner = professional && current?.owner_id === actor
+
+  useEffect(() => {
+    if (!owner || tab !== 'members') return undefined
+    let active = true
+    const refresh = () => { void loadCoachAvatarState().then(result => { if (active) setMemberPhotos(result.studentUrls) }).catch(() => {}) }
+    refresh(); window.addEventListener('focus', refresh)
+    return () => { active = false; window.removeEventListener('focus', refresh) }
+  }, [owner, tab])
+
+  useEffect(() => {
+    let active = true
+    const load = () => {
+      if (!current?.brand_logo_path) { setBrandLogo(''); return }
+      void api.photoUrl(current.brand_logo_path).then(url => { if (active) setBrandLogo(url) }).catch(() => { if (active) setBrandLogo('') })
+    }
+    load()
+    const timer = window.setInterval(load, 480000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [current?.brand_logo_path])
 
   const loadCommunities = useCallback(async () => {
     const rows = await api.communities()
@@ -214,7 +286,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     if (selected && owner) setMembers((await api.members(selected)).map(item => item.student_id))
   }, [selected, owner])
   useEffect(() => {
-    setPosts([]); setMembers([]); setHasMore(false); setShowMembers(false); setBlocks(null)
+    setPosts([]); setMembers([]); setHasMore(false); setBlocks(null); setTab('feed'); setMemberSearch(''); setBrandingOpen(false)
     if (!selected) return undefined
     let active = true
     let unsubscribe
@@ -274,9 +346,7 @@ export default function CommunityWorkspace({ professional = false, students = []
   }
   return (
     <section className="community-workspace" aria-label="Comunidade privada">
-      <header className="community-title"><div><p>Rede privada</p><h2>Comunidade</h2><span>Publicações exclusivas do seu grupo.</span></div>
-        <button type="button" disabled={busy || loading || !actor} onClick={() => run(async () => { await loadCommunities(); await refreshFeed(); if (owner) await refreshMembers() })}>Atualizar</button>
-      </header>
+      {!current && <header className="community-title"><h2>Comunidade</h2></header>}
       {error && <p className="community-error" role="alert">{error}</p>}
       {notice && <p className="community-notice" role="status">{notice}</p>}
       {loading ? <p role="status">Carregando comunidade…</p> : !current ? (
@@ -285,18 +355,33 @@ export default function CommunityWorkspace({ professional = false, students = []
           <button disabled={busy || !name.trim() || !actor}>Criar comunidade</button>
         </form> : <p className="community-empty">Você ainda não foi adicionado a uma comunidade. Seu profissional pode liberar o acesso.</p>
       ) : <>
-        <div className="community-toolbar">
-          {communities.length > 1 ? <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label> : <h3>{current.name}</h3>}
-          {owner && <button type="button" aria-expanded={showMembers} onClick={() => setShowMembers(!showMembers)}>Gerenciar membros</button>}
-          <button type="button" onClick={() => run(async () => setBlocks(blocks === null ? await api.blocks() : null))}>{blocks === null ? 'Bloqueados' : 'Fechar bloqueados'}</button>
-        </div>
-        {blocks !== null && <div className="community-compose"><h3>Participantes bloqueados</h3>{blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
-        {owner && showMembers && <div className="community-compose">
-          <h3>Membros da comunidade</h3><p>Selecione apenas alunos ou pacientes vinculados à sua carteira.</p>
-          <button type="button" disabled={busy || members.length === students.length} onClick={addAll}>Adicionar todos</button>
-          <div className="community-members">{students.map(student => <label key={student.id}><input type="checkbox" checked={members.includes(student.id)} disabled={busy} onChange={() => toggleMember(student.id)} />{student.name}</label>)}</div>
+        <header className="community-brand-band" style={{ backgroundColor: current.brand_color || '#08765A', color: contrastText(current.brand_color || '#08765A'), borderBottomColor: current.brand_accent || '#49E5BD' }}>
+          <span className="community-brand-logo">{brandLogo ? <img src={brandLogo} alt="Logo da comunidade" /> : current.name.slice(0, 2).toUpperCase()}</span>
+          <div className="community-brand-name"><h2>{current.name}</h2><span>Comunidade privada</span></div>
+          {owner && <button type="button" onClick={() => { setError(''); setBrandingOpen(true) }}>Personalizar</button>}
+        </header>
+        {communities.length > 1 && <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        <nav className="community-tabs" aria-label="Seções da comunidade">
+          {[['feed', 'Publicações'], ...(owner ? [['members', 'Membros']] : []), ['blocked', 'Bloqueados']].map(([key, label]) =>
+            <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => {
+              setTab(key); setError(''); setNotice('')
+              if (key === 'blocked') void run(async () => setBlocks(await api.blocks()))
+            }}>{label}</button>)}
+        </nav>
+        {brandingOpen && <BrandingDialog current={current} logoUrl={brandLogo} busy={busy} saveError={error} onClose={() => setBrandingOpen(false)} onSave={(color, accent, file) => run(async () => {
+          await api.saveBranding(selected, color, accent, file, current.brand_logo_path); await loadCommunities(); setBrandingOpen(false); setNotice('Identidade atualizada.')
+        })} />}
+        {tab === 'blocked' && <div className="community-compose"><h3>Participantes bloqueados</h3>{blocks === null ? <p>Carregando…</p> : blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" disabled={busy} onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
+        {owner && tab === 'members' && <div className="community-compose">
+          <div className="community-member-heading"><div><h3>Membros da comunidade</h3><p>Selecione alunos ou pacientes da sua carteira.</p></div><button type="button" disabled={busy || !students.some(s => !members.includes(s.id))} onClick={addAll}>Adicionar todos</button></div>
+          <label>Buscar na carteira<input type="search" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="Nome do aluno ou paciente" /></label>
+          <div className="community-members">{students.filter(s => (s.name || '').toLocaleLowerCase().includes(memberSearch.trim().toLocaleLowerCase())).map(student => <label key={student.id}>
+            <MemberAvatar student={{ ...student, photo: memberPhotos ? memberPhotos.get(String(student.id)) || '' : student.photo }} /><span className="community-member-name">{student.name}<small>{members.includes(student.id) ? 'Na comunidade' : 'Na carteira'}</small></span>
+            <input type="checkbox" aria-label={`Incluir ${student.name}`} checked={members.includes(student.id)} disabled={busy} onChange={() => toggleMember(student.id)} />
+          </label>)}</div>
           {!students.length && <p>Cadastre alunos ou pacientes na carteira primeiro.</p>}
         </div>}
+        {tab === 'feed' && <>
         <div className="community-composer">
           <div><span className="community-avatar" aria-hidden="true">P</span><button type="button" onClick={() => setComposerOpen(true)}>Compartilhe uma novidade com o grupo…</button></div>
           <button type="button" className="community-photo-launch" onClick={() => setComposerOpen(true)}><CommunityIcon name="image" /> Foto ou publicação</button>
@@ -310,6 +395,7 @@ export default function CommunityWorkspace({ professional = false, students = []
           </div>
           <CommunityRanking ranking={ranking.filter(item => members.some(id => String(id) === String(item.student.id))).map((item, index) => ({ ...item, position: index + 1 }))} reward={reward} professional={professional} />
         </div>
+        </>}
       </>}
     </section>
   )
