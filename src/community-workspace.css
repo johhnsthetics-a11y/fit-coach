@@ -175,3 +175,33 @@
   .community-content { grid-template-columns: minmax(0, 1fr); }
   .community-ranking { grid-row: 1; }
 }
+
+.community-brand-band, .community-brand-preview {
+  display: flex; align-items: center; gap: 1rem; padding: 1.15rem 1.3rem;
+  border-radius: 14px; border-bottom: 4px solid; min-width: 0;
+}
+.community-brand-logo {
+  display: grid; place-items: center; flex: 0 0 52px; width: 52px; height: 52px;
+  overflow: hidden; border-radius: 13px; background: #ffffff22; font-size: 1.25rem; font-weight: 850;
+}
+.community-brand-logo img, .community-member-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.community-brand-logo img { object-fit: contain; }
+.community-brand-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.community-brand-name h2 { font-size: 1.65rem; font-weight: 800; line-height: 1.2; }
+.community-brand-name span { font-size: 0.85rem; }
+.community-workspace .community-brand-band button { color: inherit; border: 1px solid currentColor; background: transparent; }
+.community-tabs { display: flex; gap: 0.6rem; border-bottom: 1px solid var(--community-border); overflow-x: auto; }
+.community-workspace .community-tabs button { flex: 0 0 auto; border: 0; border-radius: 0; padding: 0.7rem 0.8rem; color: var(--community-muted); }
+.community-workspace .community-tabs button[aria-current='page'] { color: var(--community-accent); border-bottom: 3px solid var(--community-accent); }
+.community-member-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
+.community-member-heading p, .community-member-name small { color: var(--community-muted); font-size: 0.82rem; }
+.community-members label { padding: 0.7rem; border: 1px solid var(--community-border); border-radius: 10px; }
+.community-member-avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border-radius: 50%; overflow: hidden; background: #00d2b21a; color: var(--community-accent); font-weight: 800; }
+.community-member-name { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.community-color-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.community-workspace input[type='color'] { height: 44px; padding: 4px; cursor: pointer; }
+@container (max-width: 480px) {
+  .community-brand-band { flex-wrap: wrap; padding: 0.85rem; }
+  .community-brand-name h2 { font-size: 1.3rem; }
+  .community-workspace .community-brand-band button { margin-left: auto; }
+}
