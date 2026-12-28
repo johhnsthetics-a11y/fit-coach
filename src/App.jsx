@@ -21471,7 +21471,13 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     : ['treino', 'dieta', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
   const workoutSeconds = workoutElapsedSeconds + (workoutStartedAt ? Math.floor((workoutClock - workoutStartedAt) / 1000) : 0)
   const waterGoalMl = Math.max(500, Number(student?.waterGoalMl || 2500))
-  const waterStorageDate = new Date().toLocaleDateString('sv-SE')
+  const [waterStorageDate, setWaterStorageDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
+  useEffect(() => {
+    const refreshDay = () => setWaterStorageDate(new Date().toLocaleDateString('sv-SE'))
+    const timer = window.setInterval(refreshDay, 15000)
+    window.addEventListener('focus', refreshDay)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshDay) }
+  }, [])
   const waterStorageKey = `fitcoach-water-${student?.id || 'aluno'}-${waterStorageDate}`
   const waterLogStorageKey = `${waterStorageKey}-entries`
   const waterGoalNoticeKey = `${waterStorageKey}-goal-notified`
