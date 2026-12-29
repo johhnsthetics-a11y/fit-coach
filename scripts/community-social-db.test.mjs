@@ -12,7 +12,7 @@ try {
     create function auth.uid() returns uuid language sql stable as
       $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     grant usage on schema auth to authenticated, anon;
-    create table public.students(id uuid primary key, coach_id uuid, auth_user_id uuid, name text, avatar_path text);
+    create table public.students(id uuid primary key, coach_id uuid, auth_user_id uuid, name text, avatar_path text, water_goal_ml integer default 500);
     grant select on public.students to authenticated;
     create table public.coach_settings(coach_id uuid primary key, profile_avatar_path text);
     create table public.users(id uuid primary key, name text);
@@ -28,10 +28,10 @@ try {
       $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1)-1] $$;
     create publication supabase_realtime;
     insert into auth.users values ('${coach}'), ('${student}'), ('${outsider}');
-    insert into public.students values ('${studentId}', '${coach}', '${student}', 'Ana', null),
+    insert into public.students(id,coach_id,auth_user_id,name,avatar_path) values ('${studentId}', '${coach}', '${student}', 'Ana', null),
       ('${otherId}', '${outsider}', null, 'Outro', null);
   `)
-  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql']) {
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql']) {
     await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
   }
   async function actor(id) {
@@ -50,18 +50,54 @@ try {
   assert.equal(initialRank[0].xp, 420)
   assert.equal(initialRank[0].weekXp, 420)
   await actor(student)
+  const water = async (action, amount = null, request = null) => (await db.query('select public.student_water_state($1,$2,$3,$4) as r', [studentId, action, amount, request])).rows[0].r
+  assert.equal((await water('get')).totalMl, 0)
+  await water('add', 250, '10000000-0000-0000-0000-000000000001')
+  assert.equal((await water('add', 250, '10000000-0000-0000-0000-000000000001')).totalMl, 250)
+  assert.equal((await water('add', 250, '10000000-0000-0000-0000-000000000002')).awarded, true)
+  assert.equal((await water('undo')).awarded, false)
+  assert.equal((await water('add', 250, '10000000-0000-0000-0000-000000000003')).awarded, true)
+  assert.equal((await db.query('select public.student_activity_summary($1) as r', [studentId])).rows[0].r.filter(e => e.kind === 'water').length, 1)
+  await assert.rejects(db.query('select public.student_water_state($1)', [otherId]))
+  await db.query("insert into public.community_posts(community_id,body) values ($1,'Treino concluído hoje com sucesso')", [community])
+  await db.query("insert into public.community_posts(community_id,body) values ($1,'Outra publicação de teste diferente')", [community])
+  const awards = (await db.query('select public.student_activity_summary($1) as r', [studentId])).rows[0].r
+  assert.equal(awards.filter(e => e.kind === 'community_post').length, 1)
+  assert.equal((await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r[0].xp, 445)
+  await assert.rejects(db.query('select public.student_activity_summary($1)', [otherId]))
+  await actor(coach)
+  const coachPost = (await db.query("insert into public.community_posts(community_id,body) values ($1,'Como foi o treino da turma?') returning id", [community])).rows[0].id
+  await actor(student)
+  for (const body of ['Gostei bastante do treino', 'Gostei bastante do treino', 'Consegui terminar as series', 'Mais um comentario longo']) {
+    await db.query('insert into public.community_comments(post_id,body) values ($1,$2)', [coachPost, body])
+  }
+  const afterComments = (await db.query('select public.student_activity_summary($1) as r', [studentId])).rows[0].r
+  assert.equal(afterComments.filter(e => e.kind === 'community_comment').length, 2)
+  assert.equal((await water('reset')).awarded, false)
+  assert.equal((await water('import', 500)).totalMl, 0)
+  await actor(coach)
+  assert.ok((await db.query('select public.professional_activity_summaries() as r')).rows[0].r[studentId])
+  await actor(student)
   const post = (await db.query("insert into public.community_posts(community_id,body) values ($1,'Olá') returning id", [community])).rows[0].id
   const comment = (await db.query("insert into public.community_comments(post_id,body) values ($1,'Oi') returning id", [post])).rows[0].id
   await db.query("insert into public.community_comments(post_id,parent_id,body) values ($1,$2,'Resposta')", [post, comment])
   await db.query('insert into public.community_comment_likes(comment_id) values ($1)', [comment])
   await assert.rejects(db.query("select public.community_moderate_post($1,'hide')", [post]))
+  await actor(coach)
+  const reply = (await db.query("insert into public.community_comments(post_id,parent_id,body) values ($1,$2,'Resposta do treinador') returning id", [post, comment])).rows[0].id
+  assert.equal((await db.query('delete from public.community_comments where id=$1 returning id', [comment])).rows.length, 0)
+  await actor(student)
+  await db.query('delete from public.community_comments where id=$1', [comment])
+  const retained = (await db.query('select parent_id from public.community_comments where id=$1', [reply])).rows
+  assert.equal(retained.length, 1)
+  assert.equal(retained[0].parent_id, null)
   await db.query('select public.community_set_ranking_visibility($1,false)', [community])
   assert.equal((await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r[0].is_hidden, true)
   await actor(coach)
   assert.deepEqual((await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r, [])
   await db.query("select public.community_moderate_post($1,'hide')", [post])
   await actor(student)
-  assert.equal((await db.query('select id from public.community_posts')).rows.length, 0)
+  assert.equal((await db.query('select id from public.community_posts where id=$1', [post])).rows.length, 0)
   await actor(coach)
   await db.query("select public.community_moderate_post($1,'show')", [post])
   await db.query("select public.community_moderate_post($1,'block')", [post])

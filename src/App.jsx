@@ -156,6 +156,7 @@ import {
   signInCoach,
   signOutCoach,
   signUpCoach,
+  studentActivityApi,
   submitRemoteStudentAnamnesis,
   subscribeRemoteChat,
   supabaseEnabled,
@@ -181,6 +182,7 @@ import {
 } from './chat/chatPushNotifications'
 import { ChatPushSettings } from './chat/ChatPushSettings'
 import { getXpEligibleWorkoutLogs } from './studentRewardLedger.js'
+import { createWaterRequestId } from './studentActivity.js'
 import { buildPlanExpiryAlerts, buildProfessionalAppPlanNotice, buildStudentPlanExpiryNotice } from './planExpiryAlerts.js'
 import { isAppStoreReviewAvailable, requestAppStoreReview } from './appReview.js'
 import { buildProfessionalReferralUrl, PROFESSIONAL_REFERRAL_STORAGE_KEY, normalizeProfessionalReferralToken } from './professionalReferral'
@@ -8707,7 +8709,14 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
     [students, deletingStudentId],
   )
   const visibleStudents = useMemo(() => filterStudents(displayedStudents, studentSearch), [displayedStudents, studentSearch])
-  const ranking = buildCoachStudentRanking(displayedStudents, workoutLogs, questionnaireAssignments)
+  const [activityByStudent, setActivityByStudent] = useState({})
+  useEffect(() => {
+    let active = true
+    const refresh = () => { void studentActivityApi.professionalSummaries().then(data => { if (active) setActivityByStudent(data || {}) }).catch(() => {}) }
+    refresh(); window.addEventListener('focus', refresh)
+    return () => { active = false; window.removeEventListener('focus', refresh) }
+  }, [])
+  const ranking = buildCoachStudentRanking(displayedStudents, workoutLogs, questionnaireAssignments, activityByStudent)
   const selectedStudentPlan = coachPlans.find((plan) => plan.name === selectedStudent?.plan) || null
 
   useEffect(() => {
@@ -9373,7 +9382,7 @@ function StudentRankingPanel({ nutritionist = false, ranking, onSelectStudent, s
   )
 }
 
-export function buildCoachStudentRanking(students = [], workoutLogs = [], questionnaireAssignments = []) {
+export function buildCoachStudentRanking(students = [], workoutLogs = [], questionnaireAssignments = [], activityByStudent = {}) {
   const safeStudents = Array.isArray(students) ? students.filter(Boolean) : []
   const safeLogs = Array.isArray(workoutLogs) ? workoutLogs.filter(Boolean) : []
 
@@ -9384,6 +9393,7 @@ export function buildCoachStudentRanking(students = [], workoutLogs = [], questi
         studentId: student.id,
         workoutLogs: logs,
         questionnaireAssignments,
+        bonusEvents: activityByStudent[student.id] || [],
       })
       return {
         student,
@@ -21561,7 +21571,22 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     () => getCheckinScheduleStatus(student?.nextCheckin, studentCheckins),
     [student?.nextCheckin, studentCheckins],
   )
-  const studentReward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : studentWorkoutLogs, questionnaireAssignments: studentQuestionnaireAssignments, profileType: studentProfileKind })
+  const [activityAwards, setActivityAwards] = useState([])
+  const refreshActivityAwards = useCallback(async () => {
+    if (!student?.id) return
+    const awards = await studentActivityApi.summary(student.id)
+    setActivityAwards(Array.isArray(awards) ? awards : [])
+  }, [student?.id])
+  useEffect(() => {
+    let active = true
+    setActivityAwards([])
+    if (!student?.id) return undefined
+    const refresh = () => { void studentActivityApi.summary(student.id).then(awards => { if (active) setActivityAwards(Array.isArray(awards) ? awards : []) }).catch(() => {}) }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { active = false; window.removeEventListener('focus', refresh) }
+  }, [student?.id])
+  const studentReward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : studentWorkoutLogs, questionnaireAssignments: studentQuestionnaireAssignments, profileType: studentProfileKind, bonusEvents: activityAwards })
   const rewardTotal = studentReward.xp
   const previousRewardRef = useRef({ studentId: student?.id, xp: rewardTotal })
   const [xpGain, setXpGain] = useState(0)
@@ -21606,7 +21631,12 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     ? ['dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
     : ['treino', 'dieta', 'compras', 'agua', 'checkin', 'agenda', 'progresso', 'historico']
   const workoutSeconds = workoutElapsedSeconds + (workoutStartedAt ? Math.floor((workoutClock - workoutStartedAt) / 1000) : 0)
-  const waterGoalMl = Math.max(500, Number(student?.waterGoalMl || 2500))
+  const [serverWaterGoal, setServerWaterGoal] = useState(null)
+  const [waterSyncError, setWaterSyncError] = useState('')
+  const [waterBusy, setWaterBusy] = useState(false)
+  const waterBusyRef = useRef(false)
+  const waterRevisionRef = useRef(0)
+  const waterGoalMl = serverWaterGoal || Math.max(500, Number(student?.waterGoalMl || 2500))
   const [waterStorageDate, setWaterStorageDate] = useState(() => new Date().toLocaleDateString('sv-SE'))
   useEffect(() => {
     const refreshDay = () => setWaterStorageDate(new Date().toLocaleDateString('sv-SE'))
@@ -21620,7 +21650,6 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     }
   }, [])
   const waterStorageKey = `fitcoach-water-${student?.id || 'aluno'}-${waterStorageDate}`
-  const waterLogStorageKey = `${waterStorageKey}-entries`
   const waterGoalNoticeKey = `${waterStorageKey}-goal-notified`
   const [waterMl, setWaterMl] = useState(0)
   const waterMlRef = useRef(0)
@@ -21868,29 +21897,32 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   }, [dismissedQuestionnairePriorityIds, dismissedQuestionnaireStorageKey])
 
   useEffect(() => {
-    const savedWater = Number(readLocalStorage(waterStorageKey, '0'))
-    const nextWater = Number.isFinite(savedWater) ? Math.max(0, Math.min(savedWater, waterGoalMl)) : 0
-    let nextEntries = []
-    try {
-      const parsedEntries = JSON.parse(readLocalStorage(waterLogStorageKey, '[]'))
-      nextEntries = Array.isArray(parsedEntries)
-        ? parsedEntries.filter((entry) => Number(entry?.amountMl) > 0 && entry?.at).slice(0, 40)
-        : []
-    } catch {}
-    waterMlRef.current = nextWater
-    setWaterMl(nextWater)
-    setWaterEntries(nextEntries)
-    setWaterGoalCelebration(false)
-  }, [waterLogStorageKey, waterStorageKey, waterGoalMl])
-
-  useEffect(() => {
-    waterMlRef.current = waterMl
-    writeLocalStorage(waterStorageKey, String(Math.min(waterMl, waterGoalMl)))
-  }, [waterMl, waterGoalMl, waterStorageKey])
-
-  useEffect(() => {
-    writeLocalStorage(waterLogStorageKey, JSON.stringify(waterEntries.slice(0, 40)))
-  }, [waterEntries, waterLogStorageKey])
+    let active = true
+    setServerWaterGoal(null)
+    setWaterSyncError('')
+    waterMlRef.current = 0
+    setWaterMl(0); setWaterEntries([]); setWaterGoalCelebration(false)
+    if (!student?.id) return undefined
+    const refresh = () => {
+      if (waterBusyRef.current) return
+      const revision = waterRevisionRef.current
+      void studentActivityApi.water(student.id).then(async state => {
+        // Preserve today's hydration recorded on this device before server synchronization.
+        const legacy = Number(readLocalStorage(`fitcoach-water-${student.id}-${state.day}`, '0'))
+        if (!state.totalMl && Number.isInteger(legacy) && legacy > 0 && legacy <= 10000) {
+          state = await studentActivityApi.water(student.id, 'import', legacy)
+          if (active) void refreshActivityAwards().catch(() => {})
+        }
+        if (!active || waterBusyRef.current || revision !== waterRevisionRef.current) return
+        setServerWaterGoal(state.goalMl)
+        waterMlRef.current = state.totalMl
+        setWaterMl(state.totalMl); setWaterEntries(state.entries || []); setWaterSyncError('')
+      }).catch(() => { if (active) setWaterSyncError('Não foi possível sincronizar a hidratação. Tente novamente.') })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { active = false; window.removeEventListener('focus', refresh) }
+  }, [student?.id, waterStorageDate, refreshActivityAwards])
 
   useEffect(() => {
     if (!waterGoalCelebration) return undefined
@@ -21948,18 +21980,20 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     openTab(previousTab && previousTab !== 'mensagens' ? previousTab : 'inicio')
   }
 
-  async function addWater(amountMl) {
-    const safeAmount = Math.max(0, Number(amountMl) || 0)
+  async function updateWater(action, amount = null) {
+    if (!student?.id || waterBusyRef.current) return
+    waterRevisionRef.current++
+    waterBusyRef.current = true; setWaterBusy(true); setWaterSyncError('')
     const current = waterMlRef.current
-    const next = Math.min(waterGoalMl, current + safeAmount)
-    const recordedAmount = next - current
-    if (!recordedAmount) return
-
-    waterMlRef.current = next
-    setWaterMl(next)
-    setWaterEntries((entries) => [{ id: createNutritionDraftId('water'), amountMl: recordedAmount, at: new Date().toISOString() }, ...entries].slice(0, 40))
-
-    if (current < waterGoalMl && next >= waterGoalMl) {
+    try {
+      const requestId = action === 'add' ? createWaterRequestId() : null
+      const state = await studentActivityApi.water(student.id, action, amount, requestId)
+      setServerWaterGoal(state.goalMl)
+      waterMlRef.current = state.totalMl
+      setWaterMl(state.totalMl); setWaterEntries(state.entries || [])
+      if (action !== 'add') setWaterGoalCelebration(false)
+      void refreshActivityAwards().catch(() => {})
+      if (current < state.goalMl && state.totalMl >= state.goalMl) {
       setWaterGoalCelebration(true)
       if (notifPrefs.waterGoal && readLocalStorage(waterGoalNoticeKey, '') !== '1') {
         const notificationDelivered = await sendLocalNotification(
@@ -21969,25 +22003,17 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         )
         if (notificationDelivered) writeLocalStorage(waterGoalNoticeKey, '1')
       }
+      }
+    } catch {
+      setWaterSyncError('Não foi possível salvar a hidratação. Verifique a conexão e tente novamente.')
+    } finally {
+      waterBusyRef.current = false; setWaterBusy(false)
     }
   }
 
-  function undoLastWater() {
-    const latestEntry = waterEntries[0]
-    if (!latestEntry) return
-    const next = Math.max(0, waterMlRef.current - Number(latestEntry.amountMl || 0))
-    waterMlRef.current = next
-    setWaterMl(next)
-    setWaterEntries((entries) => entries.slice(1))
-    setWaterGoalCelebration(false)
-  }
-
-  function resetWater() {
-    waterMlRef.current = 0
-    setWaterMl(0)
-    setWaterEntries([])
-    setWaterGoalCelebration(false)
-  }
+  function addWater(amountMl) { return updateWater('add', Number(amountMl)) }
+  function undoLastWater() { return updateWater('undo') }
+  function resetWater() { return updateWater('reset') }
 
   async function requestWaterNotifications() {
     if (!('Notification' in window)) {
@@ -22128,6 +22154,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           assessments={studentAssessments}
           waterMl={waterMl}
           waterGoalMl={waterGoalMl}
+          bonusEvents={activityAwards}
           questionnaireAssignments={studentQuestionnaireAssignments}
           dismissedQuestionnairePriorityIds={dismissedQuestionnairePriorityIds}
           onOpenTab={openTab}
@@ -22142,6 +22169,8 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
           goalMl={waterGoalMl}
           currentMl={waterMl}
           entries={waterEntries}
+          syncError={waterSyncError}
+          syncing={waterBusy}
           celebration={waterGoalCelebration}
           notificationStatus={waterNotificationStatus}
           reminder={waterReminder}
@@ -22180,7 +22209,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         />
       )
     }
-    if (activeTab === 'comunidade' && accountEmail) return <CommunityWorkspace />
+    if (activeTab === 'comunidade' && accountEmail) return <CommunityWorkspace onActivityChanged={refreshActivityAwards} />
     if (activeTab === 'equipe' && accountEmail) {
       return (
         <StudentProfessionalCollaborationRequests
@@ -22693,12 +22722,12 @@ function StudentProgressCharts({ assessments = [], nutritionPlan = null }) {
   )
 }
 
-function StudentHomeDashboard({ student, patientMode = false, planNotice = null, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
+function StudentHomeDashboard({ student, patientMode = false, planNotice = null, workoutLogs = [], weekProgress = [], completedThisWeek, weeklyTarget, completedThisMonth, monthlyTarget, nextWorkout, nextNutritionPlan, nextAppointment, assessments = [], waterMl, waterGoalMl, bonusEvents = [], questionnaireAssignments = [], dismissedQuestionnairePriorityIds = [], onOpenTab, onDismissQuestionnaire }) {
   const firstName = String(student?.name || (patientMode ? 'paciente' : 'aluno')).split(' ')[0]
   const waterPercent = Math.min(100, Math.round((Number(waterMl || 0) / Math.max(1, Number(waterGoalMl || 2500))) * 100))
   const weeklyPercent = Math.min(100, Math.round((completedThisWeek / Math.max(1, weeklyTarget)) * 100))
   const monthlyPercent = Math.min(100, Math.round((completedThisMonth / Math.max(1, monthlyTarget)) * 100))
-  const reward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : workoutLogs, completedThisWeek, completedThisMonth, waterPercent, questionnaireAssignments, profileType: patientMode ? 'patient' : 'student' })
+  const reward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : workoutLogs, completedThisWeek, completedThisMonth, waterPercent, questionnaireAssignments, bonusEvents, profileType: patientMode ? 'patient' : 'student' })
   const priorityQuestionnaire = getStudentQuestionnairePriority(questionnaireAssignments, dismissedQuestionnairePriorityIds)
   const priorityIsAnamnesis = isAnamnesisAssignment(priorityQuestionnaire)
   const priorityIsRequired = Boolean(priorityQuestionnaire && priorityQuestionnaire.priorityRequired)
@@ -22901,7 +22930,7 @@ function getProductDateKey(date) {
   return `${parts.year}-${parts.month}-${parts.day}`
 }
 
-export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPercent = 0, questionnaireAssignments = [], profileType = 'student', now = new Date() }) {
+export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPercent = 0, questionnaireAssignments = [], bonusEvents = [], profileType = 'student', now = new Date() }) {
   // Rebuild the ledger from persisted completions, never from local progress or calendar totals.
   const patientMode = profileType === 'patient'
   const history = []
@@ -22944,6 +22973,14 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
     seen.add(id)
     history.push({ id, kind: 'questionnaire', label: assignment.questionSnapshot?.title || 'Questionário respondido', at, xp: QUESTIONNAIRE_XP_REWARD })
   }
+  const bonusLabels = { water: 'Meta diária de água', community_post: 'Publicação na comunidade', community_comment: 'Comentário na comunidade' }
+  for (const event of Array.isArray(bonusEvents) ? bonusEvents : []) {
+    if (!bonusLabels[event?.kind] || !event.id || seen.has(event.id) || !Number.isFinite(new Date(event.at).getTime())) continue
+    const xp = event.kind === 'water' ? 20 : 5
+    if (event.xp !== xp) continue
+    seen.add(event.id)
+    history.push({ id: event.id, kind: event.kind, label: bonusLabels[event.kind], at: event.at, xp })
+  }
   history.sort((a, b) => new Date(b.at) - new Date(a.at))
   const sum = (kind) => history.filter((event) => event.kind === kind).reduce((total, event) => total + event.xp, 0)
   const workoutXp = sum('workout')
@@ -22951,7 +22988,8 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
   const monthlyBonusXp = sum('monthly')
   const questionnaireXp = sum('questionnaire')
   const questionnaireCount = history.filter((event) => event.kind === 'questionnaire').length
-  const xp = workoutXp + weeklyBonusXp + monthlyBonusXp + questionnaireXp
+  const activityXp = sum('water') + sum('community_post') + sum('community_comment')
+  const xp = workoutXp + weeklyBonusXp + monthlyBonusXp + questionnaireXp + activityXp
   const currentPeriod = periods(now)
   const completedThisWeek = weeks.get(currentPeriod.week) || 0
   const completedThisMonth = months.get(currentPeriod.month) || 0
@@ -22990,7 +23028,7 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
       { label: 'Consistência', done: completedThisMonth >= 8, detail: completedThisMonth >= 8 ? 'ritmo forte no mês' : 'alcance 8 treinos no mês' },
       { label: 'Evolução', done: completedThisMonth >= 12, detail: completedThisMonth >= 12 ? '+300 XP de bônus mensal' : 'busque 12 treinos no mês' },
     ],
-    sources: patientMode ? [
+    sources: [...(patientMode ? [
       { label: 'Questionários', value: `+${questionnaireXp} XP`, detail: `${QUESTIONNAIRE_XP_REWARD} XP por questionário concluído` },
       { label: 'Respostas concluídas', value: questionnaireCount, detail: 'retornos registrados no acompanhamento' },
       { label: 'Hidratação de hoje', value: `${waterPercent}%`, detail: 'progresso salvo neste dispositivo' },
@@ -22999,7 +23037,7 @@ export function buildStudentRewardStats({ studentId, workoutLogs = [], waterPerc
       { label: 'Bônus semanal', value: `+${weeklyBonusXp} XP`, detail: 'meta mínima de treinos da semana' },
       { label: 'Bônus mensal', value: `+${monthlyBonusXp} XP`, detail: '12 treinos ou mais no mês' },
       { label: 'Questionários', value: `+${questionnaireXp} XP`, detail: `${QUESTIONNAIRE_XP_REWARD} XP por questionário concluído` },
-    ],
+    ]), { label: 'Água e comunidade', value: `+${activityXp} XP`, detail: '20 XP pela meta diária de água; até 15 XP por dia na comunidade' }],
   }
 }
 
@@ -23135,7 +23173,7 @@ function StudentWaterQuickCard({ goalMl, currentMl, onOpen }) {
   )
 }
 
-function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = false, notificationStatus = 'default', reminder = DEFAULT_WATER_REMINDER, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
+function StudentHydrationPage({ goalMl, currentMl, entries = [], syncError = '', syncing = false, celebration = false, notificationStatus = 'default', reminder = DEFAULT_WATER_REMINDER, reminderPermission = 'web', reminderBusy = false, nativeReminders = false, onUpdateReminder = () => {}, onAskReminderPermission = () => {}, professionalReference = 'pelo profissional', onAddWater, onUndoLast, onReset, onRequestNotifications, onDismissCelebration }) {
   const safeGoal = Math.max(500, Number(goalMl || 2500))
   const safeCurrent = Math.max(0, Math.min(Number(currentMl || 0), safeGoal))
   const percent = Math.round((safeCurrent / safeGoal) * 100)
@@ -23154,6 +23192,7 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
   return (
     <StudentAppSection title="Hidratação" action="Meta diária">
       <div className={`student-hydration-page ${celebration ? 'is-celebrating' : ''}`}>
+        {syncError && <p role="alert">{syncError}</p>}
         {celebration ? (
           <div className="student-hydration-celebration" role="status" aria-live="polite">
             <span className="student-hydration-celebration-icon"><NavIcon name="check" className="h-6 w-6" /></span>
@@ -23183,9 +23222,9 @@ function StudentHydrationPage({ goalMl, currentMl, entries = [], celebration = f
                 : 'Meta concluída. Pequenos hábitos, repetidos todos os dias, constroem grandes resultados.'}
             </p>
             <div className="student-hydration-actions" aria-label="Registrar água">
-              <button type="button" onClick={() => onAddWater(250)} className="student-water-action student-water-action--250"><strong>+250</strong><span>ml</span></button>
-              <button type="button" onClick={() => onAddWater(350)} className="student-water-action student-water-action--350"><strong>+350</strong><span>ml</span></button>
-              <button type="button" onClick={() => onAddWater(500)} className="student-water-action student-water-action--500"><strong>+500</strong><span>ml</span></button>
+              <button type="button" disabled={syncing} onClick={() => onAddWater(250)} className="student-water-action student-water-action--250"><strong>+250</strong><span>ml</span></button>
+              <button type="button" disabled={syncing} onClick={() => onAddWater(350)} className="student-water-action student-water-action--350"><strong>+350</strong><span>ml</span></button>
+              <button type="button" disabled={syncing} onClick={() => onAddWater(500)} className="student-water-action student-water-action--500"><strong>+500</strong><span>ml</span></button>
             </div>
           </div>
         </div>

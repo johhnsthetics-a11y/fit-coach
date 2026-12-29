@@ -250,6 +250,14 @@ function communityActorId() {
 const communityWrite = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) })
 const communityDelete = (path) => request(path, { method: 'DELETE' })
 
+export const studentActivityApi = {
+  water(studentId, action = 'get', amount = null, requestId = null) {
+    return communityWrite('rpc/student_water_state', { p_student: studentId, p_action: action, p_amount: amount, p_request: requestId })
+  },
+  summary(studentId) { return communityWrite('rpc/student_activity_summary', { p_student: studentId }) },
+  professionalSummaries() { return communityWrite('rpc/professional_activity_summaries', {}) },
+}
+
 async function removeCommunityPhoto(path) {
   if (!path) return
   await fetchWithTimeout(`${SUPABASE_URL}/storage/v1/object/community-photos`, {

@@ -19,6 +19,13 @@ function PostPhoto({ post, onLike }) {
   const retried = useRef(false)
   const lastTap = useRef(0)
   useEffect(() => { setUrl(post.imageUrl || ''); setFailed(false); retried.current = false }, [post.imageUrl])
+  useEffect(() => {
+    let active = true
+    if (!post.imageUrl && post.image_path) {
+      void api.photoUrl(post.image_path).then(fresh => { if (active && fresh) setUrl(fresh) }).catch(() => {})
+    }
+    return () => { active = false }
+  }, [post.imageUrl, post.image_path])
   async function retry() {
     if (retried.current) { setFailed(true); return }
     retried.current = true
@@ -116,6 +123,7 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
 export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) {
   const [sheet, setSheet] = useState(false)
   const [report, setReport] = useState(null)
+  const [reports, setReports] = useState(null)
   const [preview, setPreview] = useState(null)
   const [busy, setBusy] = useState(false)
   const liked = (post.community_likes || []).some(item => item.user_id === actor)
@@ -128,10 +136,11 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
   }
   const like = () => { if (!liked) void run(() => api.like(post.id, false)) }
   return <article className="social-post">
-    <header><SocialAvatar name={post.author_label} photo={post.avatar_url} /><div><strong>{post.author_label}</strong><small>{relativeTime(post.created_at)}{post.pinned_at ? ' · Fixado' : ''}</small></div>
+    <header><SocialAvatar name={post.author_label} photo={post.avatar_url} /><div><strong>{post.author_label}</strong><small>{relativeTime(post.created_at)}{post.pinned_at ? ' · Fixado' : ''}{post.hidden_at ? ' · Oculto' : ''}</small></div>
       <details className="social-menu"><summary aria-label="Opções da publicação"><Icon name="more" /></summary><div onClick={event => { event.currentTarget.parentElement.open = false }}>
         {owner ? <><button type="button" onClick={() => void run(() => api.moderate(post.id, post.pinned_at ? 'unpin' : 'pin'))}>{post.pinned_at ? 'Desafixar' : 'Fixar no topo'}</button>
-          <button type="button" onClick={() => void run(() => api.moderate(post.id, post.hidden_at ? 'show' : 'hide'))}>{post.hidden_at ? 'Mostrar publicação' : 'Ocultar publicação'}</button></> : null}
+          <button type="button" onClick={() => void run(() => api.moderate(post.id, post.hidden_at ? 'show' : 'hide'))}>{post.hidden_at ? 'Mostrar publicação' : 'Ocultar publicação'}</button>
+          <button type="button" onClick={() => void run(async () => setReports(await api.reports([post.id])))}>Ver denúncias</button></> : null}
         {post.author_id !== actor && <><button type="button" onClick={() => setReport('')}>Denunciar</button><button type="button" onClick={() => { if (window.confirm('Bloquear participante?')) void run(() => owner ? api.moderate(post.id, 'block') : api.block(post.author_id)) }}>Bloquear participante</button></>}
         {post.author_id === actor && <button type="button" onClick={() => { if (window.confirm('Excluir publicação?')) void run(() => api.deletePost(post)) }}>Excluir</button>}
       </div></details></header>
@@ -142,6 +151,9 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
     {preview && count > 0 && <p className="social-preview"><strong>{preview.author_label}</strong> {preview.body}</p>}
     {count > 0 && <button type="button" className="social-text-button" onClick={() => setSheet(true)}>Ver os {count} comentários</button>}
     {sheet && <CommentsSheet postId={post.id} actor={actor} avatars={avatars} onClose={() => setSheet(false)} onChanged={onChanged} onError={onError} />}
+    {reports !== null && <section className="community-inline-form"><strong>Denúncias da publicação</strong>
+      {reports.length ? reports.map((item, index) => <p key={index}>{item.reason}</p>) : <p>Nenhuma denúncia recebida.</p>}
+      <button type="button" onClick={() => setReports(null)}>Fechar denúncias</button></section>}
     {report !== null && <form className="community-inline-form" onSubmit={event => { event.preventDefault(); if (report.trim()) void run(async () => { await api.report(post.id, report); setReport(null) }) }}><label>Motivo da denúncia<textarea required value={report} maxLength={500} onChange={event => setReport(event.target.value)} /></label><button disabled={busy || !report.trim()}>Enviar denúncia</button><button type="button" onClick={() => setReport(null)}>Cancelar</button></form>}
   </article>
 }

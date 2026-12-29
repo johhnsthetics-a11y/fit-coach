@@ -20,7 +20,7 @@ test('atalho da tela inicial abre a hidratacao sem manter o controle completo en
 })
 
 test('registro diario suporta tres volumes, historico e desfazer', () => {
-  assert.match(appSource, /waterLogStorageKey/)
+  assert.match(appSource, /studentActivityApi\.water\(/)
   assert.match(appSource, /setWaterEntries/)
   assert.match(appSource, /onAddWater\(250\)/)
   assert.match(appSource, /onAddWater\(350\)/)
@@ -44,12 +44,12 @@ test('reiniciar o progresso nao repete a notificacao da mesma conquista diaria',
 
 test('conquista so fica notificada depois que o celular confirma a entrega', () => {
   const notificationSource = appSource.slice(appSource.indexOf('async function sendLocalNotification'), appSource.indexOf('function ProfileAvatar'))
-  const addWaterStart = appSource.indexOf('async function addWater(amountMl)')
-  const addWaterSource = appSource.slice(addWaterStart, appSource.indexOf('function undoLastWater()'))
+  const addWaterStart = appSource.indexOf('async function updateWater(action, amount')
+  const addWaterSource = appSource.slice(addWaterStart, appSource.indexOf('function addWater(amountMl)'))
 
   assert.match(notificationSource, /navigator\.serviceWorker\?\.ready/)
   assert.ok(addWaterStart >= 0)
-  assert.match(addWaterSource, /async function addWater\(amountMl\)/)
+  assert.match(addWaterSource, /studentActivityApi\.water\(/)
   assert.match(addWaterSource, /const notificationDelivered = await sendLocalNotification\(/)
   assert.match(addWaterSource, /if \(notificationDelivered\) writeLocalStorage\(waterGoalNoticeKey, ['"]1['"]\)/)
 })

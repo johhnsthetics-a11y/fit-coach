@@ -106,7 +106,7 @@ function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose,
 }
 
 
-export default function CommunityWorkspace({ professional = false, students = [] }) {
+export default function CommunityWorkspace({ professional = false, students = [], onActivityChanged }) {
   const actor = api.actorId()
   const [communities, setCommunities] = useState([])
   const [selected, setSelected] = useState('')
@@ -134,8 +134,13 @@ export default function CommunityWorkspace({ professional = false, students = []
   const pullStart = useRef(null)
   const fileRef = useRef(null)
   const generation = useRef(0)
+  const loadedCount = useRef(10)
   const current = communities.find(item => item.id === selected)
   const owner = professional && current?.owner_id === actor
+  const handlePostChanged = async () => {
+    await refreshFeed()
+    if (onActivityChanged) void onActivityChanged().catch(() => {})
+  }
 
   useEffect(() => {
     if (!owner || tab !== 'members') return undefined
@@ -177,9 +182,15 @@ export default function CommunityWorkspace({ professional = false, students = []
   const refreshFeed = useCallback(async () => {
     if (!selected) return
     const version = ++generation.current
-    const result = await api.posts(selected)
+    const refreshed = []
+    let result
+    do {
+      result = await api.posts(selected, refreshed.length)
+      if (version !== generation.current) return
+      refreshed.push(...result.posts)
+    } while (result.hasMore && refreshed.length < loadedCount.current && result.posts.length)
     if (version !== generation.current) return
-    setPosts(result.posts); setHasMore(result.hasMore)
+    setPosts(refreshed); setHasMore(result.hasMore)
   }, [selected])
   const refreshRanking = useCallback(async () => {
     if (!selected) return
@@ -189,6 +200,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     if (selected && owner) setMembers((await api.members(selected)).map(item => item.student_id))
   }, [selected, owner])
   useEffect(() => {
+    loadedCount.current = 10
     setPosts([]); setMembers([]); setSocialRanking([]); setAvatars(new Map()); setHasMore(false); setBlocks(null); setTab('feed'); setMemberSearch(''); setBrandingOpen(false)
     if (!selected) return undefined
     let active = true
@@ -233,7 +245,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     await run(async () => {
       await api.publish(selected, body, photo)
       setBody(''); setPhoto(null); setComposerOpen(false); if (fileRef.current) fileRef.current.value = ''
-      await refreshFeed(); setNotice('Publicação enviada.')
+      await handlePostChanged(); setNotice('Publicação enviada.')
     })
   }
   async function toggleMember(id) {
@@ -252,6 +264,7 @@ export default function CommunityWorkspace({ professional = false, students = []
   async function more() {
     await run(async () => {
       const result = await api.posts(selected, posts.length)
+      loadedCount.current = Math.max(10, posts.length + result.posts.length)
       setPosts(previous => [...previous, ...result.posts.filter(p => !previous.some(old => old.id === p.id))])
       setHasMore(result.hasMore)
     })
@@ -319,7 +332,7 @@ export default function CommunityWorkspace({ professional = false, students = []
           pullStart.current = null
         }}>
           <div className="community-feed">
-            {posts.map(post => <SocialPost key={post.id} post={{ ...post, avatar_url: avatars.get(post.author_id)?.url, author_label: avatars.get(post.author_id)?.name || post.author_label }} actor={actor} owner={owner} avatars={avatars} onChanged={refreshFeed} onError={setError} />)}
+            {posts.map(post => <SocialPost key={post.id} post={{ ...post, avatar_url: avatars.get(post.author_id)?.url, author_label: avatars.get(post.author_id)?.name || post.author_label }} actor={actor} owner={owner} avatars={avatars} onChanged={handlePostChanged} onError={setError} />)}
             {!posts.length && <p className="community-empty">Nenhuma publicação ainda. Comece a conversa com uma mensagem.</p>}
             {hasMore && <div ref={sentinel}><button type="button" disabled={busy} onClick={more}>Carregar mais</button></div>}
           </div>
