@@ -31,7 +31,7 @@ try {
     insert into public.students(id,coach_id,auth_user_id,name,avatar_path) values ('${studentId}', '${coach}', '${student}', 'Ana', null),
       ('${otherId}', '${outsider}', null, 'Outro', null);
   `)
-  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql']) {
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql']) {
     await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
   }
   async function actor(id) {

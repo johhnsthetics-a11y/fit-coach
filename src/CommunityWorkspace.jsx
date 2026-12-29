@@ -172,11 +172,18 @@ export default function CommunityWorkspace({ professional = false, students = []
   }, [professional])
   useEffect(() => {
     let active = true
+    let lastRefresh = 0
+    let pending = false
     setLoading(true)
     if (!actor) { setError('Entre com sua conta para acessar a comunidade.'); setLoading(false); return undefined }
     loadCommunities().catch(e => { if (active) setError(errorText(e)) }).finally(() => { if (active) setLoading(false) })
-    const refresh = () => { if (document.visibilityState === 'visible') void loadCommunities().catch(() => {}) }
-    const timer = window.setInterval(refresh, 60000)
+    const refresh = () => {
+      if (!active || pending || document.visibilityState !== 'visible' || Date.now() - lastRefresh < 30000) return
+      pending = true; lastRefresh = Date.now()
+      void loadCommunities().catch(() => {}).finally(() => { pending = false })
+    }
+    lastRefresh = Date.now()
+    const timer = window.setInterval(refresh, 300000)
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
@@ -209,12 +216,29 @@ export default function CommunityWorkspace({ professional = false, students = []
     let active = true
     let unsubscribe
     let timer
-    const refresh = () => { if (active) void refreshFeed().catch(e => { if (active) setError(errorText(e)) }) }
+    let refreshing = false
+    let queued = false
+    const refresh = () => {
+      if (!active || document.visibilityState === 'hidden') return
+      if (refreshing) { queued = true; return }
+      refreshing = true
+      void refreshFeed().catch(e => { if (active) setError(errorText(e)) }).finally(() => {
+        refreshing = false
+        if (queued && active) { queued = false; refresh() }
+      })
+    }
     refresh()
     void refreshRanking().catch(e => { if (active) setError(errorText(e)) })
-    const loadAvatars = () => { void api.socialAvatars(selected).then(map => { if (active) setAvatars(map) }).catch(() => {}) }
+    let avatarPending = false
+    let lastAvatarLoad = 0
+    const loadAvatars = () => {
+      if (!active || avatarPending || document.visibilityState === 'hidden' || Date.now() - lastAvatarLoad < 30000) return
+      avatarPending = true; lastAvatarLoad = Date.now()
+      void api.socialAvatars(selected).then(map => { if (active) setAvatars(map) }).catch(() => {}).finally(() => { avatarPending = false })
+    }
     loadAvatars()
     const avatarTimer = window.setInterval(loadAvatars, 240000)
+    window.addEventListener('focus', loadAvatars)
     if (owner) void refreshMembers().catch(e => { if (active) setError(errorText(e)) })
     api.subscribe(selected, () => {
       clearTimeout(timer)
@@ -223,6 +247,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     window.addEventListener('focus', refresh)
     return () => {
       active = false; generation.current++; clearTimeout(timer); window.clearInterval(avatarTimer); unsubscribe?.()
+      window.removeEventListener('focus', loadAvatars)
       window.removeEventListener('focus', refresh)
     }
   }, [selected, owner, refreshFeed, refreshMembers, refreshRanking])
