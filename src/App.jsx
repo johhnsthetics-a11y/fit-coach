@@ -21572,6 +21572,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
     [student?.nextCheckin, studentCheckins],
   )
   const [activityAwards, setActivityAwards] = useState([])
+  const [activityReady, setActivityReady] = useState(false)
   const refreshActivityAwards = useCallback(async () => {
     if (!student?.id) return
     const awards = await studentActivityApi.summary(student.id)
@@ -21580,8 +21581,9 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   useEffect(() => {
     let active = true
     setActivityAwards([])
+    setActivityReady(false)
     if (!student?.id) return undefined
-    const refresh = () => { void studentActivityApi.summary(student.id).then(awards => { if (active) setActivityAwards(Array.isArray(awards) ? awards : []) }).catch(() => {}) }
+    const refresh = () => { void studentActivityApi.summary(student.id).then(awards => { if (active) { setActivityAwards(Array.isArray(awards) ? awards : []); setActivityReady(true) } }).catch(() => {}) }
     refresh()
     window.addEventListener('focus', refresh)
     return () => { active = false; window.removeEventListener('focus', refresh) }
@@ -21589,15 +21591,18 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   const studentReward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : studentWorkoutLogs, questionnaireAssignments: studentQuestionnaireAssignments, profileType: studentProfileKind, bonusEvents: activityAwards })
   const rewardTotal = studentReward.xp
   const previousRewardRef = useRef({ studentId: student?.id, xp: rewardTotal })
-  const [xpGain, setXpGain] = useState(0)
+  const rewardReadyRef = useRef(null)
+  const [xpGain, setXpGain] = useState(null)
   useEffect(() => {
     const previous = previousRewardRef.current
-    setXpGain(previous.studentId === student?.id ? Math.max(0, rewardTotal - previous.xp) : 0)
+    const gain = previous.studentId === student?.id ? Math.max(0, rewardTotal - previous.xp) : 0
+    if (activityReady && rewardReadyRef.current === student?.id && gain > 0) setXpGain({ amount: gain, key: Date.now() })
+    rewardReadyRef.current = activityReady ? student?.id : null
     previousRewardRef.current = { studentId: student?.id, xp: rewardTotal }
-  }, [rewardTotal, student?.id])
+  }, [rewardTotal, student?.id, activityReady])
   useEffect(() => {
     if (!xpGain) return undefined
-    const timer = window.setTimeout(() => setXpGain(0), 4500)
+    const timer = window.setTimeout(() => setXpGain(null), 4500)
     return () => window.clearTimeout(timer)
   }, [xpGain])
   const studentMessages = messages.filter((message) => String(message.studentId) === String(student?.id))
@@ -22410,7 +22415,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   return (
     <div className={`app-shell student-mobile-shell ${activeTab === 'mensagens' ? 'student-chat-active' : ''} ${activeTab === 'treino' ? 'student-workout-active' : ''} student-theme-sync-v1 fit-gradient-bg app-theme-${theme} min-h-screen w-full max-w-full text-zinc-100`} data-theme={theme} data-build={COACH_FIT_PRO_BUILD_MARKER} style={mergeThemeStyle(appAdminSettings, theme)}>
       <StudentEntranceLaunch />
-      {xpGain > 0 && activeTab !== 'treino' && <div className="student-xp-gain" role="status" aria-live="polite"><strong>+{xpGain} XP</strong><span>Progresso registrado</span></div>}
+      {xpGain && activeTab !== 'treino' && <div key={xpGain.key} className="student-xp-gain" role="status" aria-live="polite"><i aria-hidden="true"><NavIcon name="star" className="h-5 w-5" /></i><strong>+{xpGain.amount} XP</strong><span>Progresso registrado</span></div>}
       {waterGoalCelebration && activeTab !== 'agua' ? (
         <div className="student-water-goal-overlay" role="status" aria-live="polite" onClick={() => setWaterGoalCelebration(false)}>
           <div className="student-water-goal-card">
