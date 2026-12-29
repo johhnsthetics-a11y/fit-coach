@@ -12,10 +12,13 @@
 }
 .app-theme-light .community-workspace {
   --community-text: #17332d;
-  --community-muted: #526b63;
-  --community-surface: #f4f9f7;
-  --community-border: #ccded7;
-  --community-accent: #008571;
+  --community-muted: #49655b;
+  --community-surface: #ffffff;
+  --community-border: #c8ddd3;
+  --community-accent: #087f6a;
+  background: #e2eee7;
+  padding: 16px;
+  border-radius: 20px;
 }
 .community-title, .community-toolbar, .community-post-head, .community-actions {
   display: flex;

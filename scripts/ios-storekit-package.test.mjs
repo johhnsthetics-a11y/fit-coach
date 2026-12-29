@@ -10,20 +10,20 @@ const productIds = [
   'br.com.coachfitpro.ios.profissional.anual',
 ]
 
-test('iOS workflow archives build 83 as version 1.1.1 on a standard Intel runner', () => {
+test('iOS workflow archives build 84 as version 1.1.2 on a standard Intel runner', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   const project = read('ios/App/App.xcodeproj/project.pbxproj')
-  assert.match(workflow, /build_number:[\s\S]*?default: "83"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '83' \}\}/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "84"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '84' \}\}/)
   assert.match(workflow, /IOS_BUILD >= 71/)
   assert.match(workflow, /runs-on:\s*macos-26-intel/)
-  assert.match(workflow, /version:[\s\S]*?default: "1\.1\.1"/)
-  assert.match(workflow, /IOS_VERSION: \$\{\{ inputs\.version \|\| '1\.1\.1' \}\}/)
+  assert.match(workflow, /version:[\s\S]*?default: "1\.1\.2"/)
+  assert.match(workflow, /IOS_VERSION: \$\{\{ inputs\.version \|\| '1\.1\.2' \}\}/)
   assert.match(workflow, /MARKETING_VERSION="\$IOS_VERSION"/)
-  assert.deepEqual([...project.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((match) => match[1]), Array(4).fill('1.1.1'))
+  assert.deepEqual([...project.matchAll(/MARKETING_VERSION = ([\d.]+);/g)].map((match) => match[1]), Array(4).fill('1.1.2'))
   const buildNumbers = [...project.matchAll(/CURRENT_PROJECT_VERSION = (\d+);/g)].map((match) => Number(match[1]))
   assert.equal(buildNumbers.length, 4)
-  assert.ok(buildNumbers.every((number) => number === 83))
+  assert.ok(buildNumbers.every((number) => number === 84))
 })
 
 test('Capacitor uses the App Store bundle identifier and local StoreKit plugin', () => {

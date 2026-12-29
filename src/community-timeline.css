@@ -27,6 +27,9 @@
   border: 0; margin: 0; border-radius: 12px;
 }
 .app-theme-light .community-workspace { --social-like: #e0294a; --social-on-accent: #fff; }
+.app-theme-light .community-workspace :is(.community-composer, .social-periods) { background: #d1e5d9; }
+.app-theme-light .community-workspace .social-post { background: var(--community-surface); box-shadow: 0 3px 12px #1743310d; }
+.app-theme-light .community-workspace .social-avatar { background: #d5e8dd; color: #175c48; }
 .community-workspace :is(.social-post, .social-ranking, .social-sheet) {
   color: var(--social-text);
 }
