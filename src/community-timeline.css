@@ -100,7 +100,7 @@
 .social-xp { color: var(--social-accent); white-space: nowrap; }
 .community-workspace .social-sheet {
   position: fixed; inset: auto 0 var(--social-keyboard-inset, 0px); margin: 0 auto; width: min(100%, 600px);
-  max-width: 100%; max-height: min(85dvh, 760px); height: min(75dvh, 660px);
+  max-width: 100%; max-height: min(85dvh, 760px, calc(var(--social-visual-height, 100dvh) - 8px)); height: min(75dvh, 660px);
   border: 1px solid var(--social-line); border-radius: 20px 20px 0 0; padding: 0;
   background: var(--social-card); overflow: hidden;
 }
@@ -116,7 +116,10 @@
 .social-comment-tools { display: flex; gap: 4px; }
 .social-sheet form { border-top: 1px solid var(--social-line); padding: 10px 14px max(10px, env(safe-area-inset-bottom)); }
 .social-sheet form > div:last-child { display: flex; align-items: center; gap: 8px; }
-.community-workspace .social-sheet input { min-width: 0; flex: 1; border-radius: 24px; }
+.community-workspace .social-sheet input {
+  min-width: 0; flex: 1; border-radius: 24px; font-size: 16px; line-height: 1.4;
+}
+.community-workspace .social-sheet[data-keyboard-open='true'] form { padding-bottom: 10px; }
 .social-replying { color: var(--social-muted); font-size: 13px; }
 @media (max-width: 480px) {
   .community-workspace .social-post { padding: 12px; }

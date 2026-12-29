@@ -86,13 +86,35 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     dialog.current?.showModal()
     void reload().catch(error => { onError(error.message); setItems([]) })
     const viewport = window.visualViewport
-    const resize = () => {
-      const inset = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
-      dialog.current?.style.setProperty('--social-keyboard-inset', `${inset}px`)
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const sheet = dialog.current
+      if (!sheet) return
+      const focused = sheet.contains(document.activeElement) && document.activeElement?.matches('input, textarea')
+      const scale = Number(viewport?.scale) || 1
+      const height = Number(viewport?.height) || window.innerHeight
+      const inset = focused && Math.abs(scale - 1) < 0.02
+        ? Math.max(0, window.innerHeight - height - (Number(viewport?.offsetTop) || 0)) : 0
+      const keyboardOpen = inset > 80
+      sheet.dataset.keyboardOpen = String(keyboardOpen)
+      sheet.style.setProperty('--social-keyboard-inset', `${keyboardOpen ? Math.round(inset) : 0}px`)
+      sheet.style.setProperty('--social-visual-height', `${Math.round(height)}px`)
     }
+    const resize = () => { if (!frame) frame = window.requestAnimationFrame(update) }
+    resize()
     viewport?.addEventListener('resize', resize)
     viewport?.addEventListener('scroll', resize)
-    return () => { viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize) }
+    window.addEventListener('resize', resize)
+    const sheet = dialog.current
+    sheet?.addEventListener('focusin', resize)
+    sheet?.addEventListener('focusout', resize)
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize)
+      window.removeEventListener('resize', resize)
+      sheet?.removeEventListener('focusin', resize); sheet?.removeEventListener('focusout', resize)
+    }
   }, [postId])
   async function run(action, activityChanged = false) {
     if (busy) return
@@ -115,7 +137,7 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     <div className="social-sheet-list">{items === null ? <p>Carregando…</p> : !items.length ? <p className="social-muted">Seja a primeira pessoa a comentar.</p> : groupComments(items).map(item => <div key={item.id}>{row(item)}{item.replies.map(r => row(r, true))}</div>)}</div>
     <form onSubmit={event => { event.preventDefault(); if (body.trim()) void run(async () => { await api.comment(postId, body, reply?.id); setBody(''); setReply(null) }, true) }}>
       {reply && <div className="social-replying">Respondendo a {reply.name} <button type="button" onClick={() => setReply(null)}>Cancelar</button></div>}
-      <div><SocialAvatar name="Você" /><input aria-label="Adicionar comentário" placeholder="Adicione um comentário…" maxLength={1000} value={body} onChange={event => setBody(event.target.value)} /><button disabled={busy || !body.trim()}>Publicar</button></div>
+      <div><SocialAvatar name="Você" /><input type="text" inputMode="text" enterKeyHint="send" aria-label="Adicionar comentário" placeholder="Adicione um comentário…" maxLength={1000} value={body} onChange={event => setBody(event.target.value)} /><button disabled={busy || !body.trim()}>Publicar</button></div>
     </form>
   </dialog>
 }
