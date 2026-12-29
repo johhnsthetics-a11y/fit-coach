@@ -137,9 +137,12 @@ export default function CommunityWorkspace({ professional = false, students = []
   const loadedCount = useRef(10)
   const current = communities.find(item => item.id === selected)
   const owner = professional && current?.owner_id === actor
-  const handlePostChanged = async () => {
-    await refreshFeed()
-    if (onActivityChanged) void onActivityChanged().catch(() => {})
+  const handlePostChanged = async (activityChanged = false) => {
+    if (activityChanged) {
+      if (onActivityChanged) void onActivityChanged().catch(() => {})
+      void refreshRanking().catch(() => {})
+    }
+    try { await refreshFeed() } catch (error) { setError(errorText(error)) }
   }
 
   useEffect(() => {
@@ -245,7 +248,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     await run(async () => {
       await api.publish(selected, body, photo)
       setBody(''); setPhoto(null); setComposerOpen(false); if (fileRef.current) fileRef.current.value = ''
-      await handlePostChanged(); setNotice('Publicação enviada.')
+      await handlePostChanged(true); setNotice('Publicação enviada.')
     })
   }
   async function toggleMember(id) {

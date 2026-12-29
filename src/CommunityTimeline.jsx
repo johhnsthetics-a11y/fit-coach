@@ -30,7 +30,7 @@ function PostPhoto({ post, onLike }) {
     if (retried.current) { setFailed(true); return }
     retried.current = true
     try {
-      const fresh = await api.photoUrl(post.image_path)
+      const fresh = await api.photoUrl(post.image_path, true)
       if (!fresh || fresh === url) setFailed(true)
       else setUrl(fresh)
     } catch { setFailed(true) }
@@ -94,10 +94,10 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     viewport?.addEventListener('scroll', resize)
     return () => { viewport?.removeEventListener('resize', resize); viewport?.removeEventListener('scroll', resize) }
   }, [postId])
-  async function run(action) {
+  async function run(action, activityChanged = false) {
     if (busy) return
     setBusy(true)
-    try { await action(); await reload(); await onChanged() } catch (error) { onError(error.message) } finally { setBusy(false) }
+    try { await action(); await reload(); await onChanged(activityChanged) } catch (error) { onError(error.message) } finally { setBusy(false) }
   }
   function row(item, nested = false) {
     const liked = (item.community_comment_likes || []).some(like => like.user_id === actor)
@@ -113,7 +113,7 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     <div className="social-sheet-handle" onTouchStart={event => { touch.current = event.touches[0].clientY }} onTouchEnd={event => { if (event.changedTouches[0].clientY - touch.current > 60) onClose() }} />
     <header><h3>Comentários</h3><button type="button" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></header>
     <div className="social-sheet-list">{items === null ? <p>Carregando…</p> : !items.length ? <p className="social-muted">Seja a primeira pessoa a comentar.</p> : groupComments(items).map(item => <div key={item.id}>{row(item)}{item.replies.map(r => row(r, true))}</div>)}</div>
-    <form onSubmit={event => { event.preventDefault(); if (body.trim()) void run(async () => { await api.comment(postId, body, reply?.id); setBody(''); setReply(null) }) }}>
+    <form onSubmit={event => { event.preventDefault(); if (body.trim()) void run(async () => { await api.comment(postId, body, reply?.id); setBody(''); setReply(null) }, true) }}>
       {reply && <div className="social-replying">Respondendo a {reply.name} <button type="button" onClick={() => setReply(null)}>Cancelar</button></div>}
       <div><SocialAvatar name="Você" /><input aria-label="Adicionar comentário" placeholder="Adicione um comentário…" maxLength={1000} value={body} onChange={event => setBody(event.target.value)} /><button disabled={busy || !body.trim()}>Publicar</button></div>
     </form>
@@ -124,11 +124,10 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
   const [sheet, setSheet] = useState(false)
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(null)
-  const [preview, setPreview] = useState(null)
+  const preview = post.preview?.[0] || null
   const [busy, setBusy] = useState(false)
   const liked = (post.community_likes || []).some(item => item.user_id === actor)
   const count = post.community_comments?.[0]?.count || 0
-  useEffect(() => { if (count) void api.comments(post.id).then(rows => setPreview(rows[0] || null)).catch(() => {}) }, [post.id, count])
   async function run(action) {
     if (busy) return
     setBusy(true)
@@ -148,7 +147,7 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
     {post.image_path && <PostPhoto post={post} onLike={like} />}
     <div className="social-reactions"><button type="button" className={`social-like ${liked ? 'liked' : ''}`} aria-label="Curtir publicação" aria-pressed={liked} disabled={busy} onClick={() => void run(() => api.like(post.id, liked))}><Icon name="heart" filled={liked} /> {post.community_likes?.length || 0}</button>
       <button type="button" onClick={() => setSheet(true)} aria-label="Abrir comentários"><Icon name="comment" /> {count}</button></div>
-    {preview && count > 0 && <p className="social-preview"><strong>{preview.author_label}</strong> {preview.body}</p>}
+    {preview && count > 0 && <p className="social-preview"><strong>{avatars?.get(preview.author_id)?.name || preview.author_label}</strong> {preview.body}</p>}
     {count > 0 && <button type="button" className="social-text-button" onClick={() => setSheet(true)}>Ver os {count} comentários</button>}
     {sheet && <CommentsSheet postId={post.id} actor={actor} avatars={avatars} onClose={() => setSheet(false)} onChanged={onChanged} onError={onError} />}
     {reports !== null && <section className="community-inline-form"><strong>Denúncias da publicação</strong>

@@ -20,6 +20,7 @@ const WORKOUT_ENDED_EARLY_TOKEN_TEST = /\[coachfitpro-ended-early:[^\]]+\]/
 export const NUTRITION_RLS_MIGRATION_FILE = '20260909_fix_nutrition_rls_policies.sql'
 
 let sessionToken = ''
+const communityPhotoCache = new Map()
 let sessionRevision = 0
 let cachedSessionRefresh = null
 const avatarUrlCache = new Map()
@@ -47,6 +48,7 @@ export function setSupabaseSession(token) {
   if (sessionToken !== (token || '')) {
     sessionRevision += 1
     messageAttachmentUrlCache.clear()
+    communityPhotoCache.clear()
     exerciseLibraryCache = null
     if (cachedSessionRefresh?.accessToken !== token) cachedSessionRefresh = null
   }
@@ -250,6 +252,23 @@ function communityActorId() {
 const communityWrite = (path, body) => request(path, { method: 'POST', body: JSON.stringify(body) })
 const communityDelete = (path) => request(path, { method: 'DELETE' })
 
+function communityPhotoUrl(path, force = false) {
+  if (!path) return Promise.resolve('')
+  if (force) communityPhotoCache.delete(path)
+  const cached = communityPhotoCache.get(path)
+  if (cached && cached.expiresAt > Date.now()) return cached.promise
+  const revision = sessionRevision
+  const entry = { expiresAt: Date.now() + 8 * 60 * 1000 }
+  entry.promise = signStorageObject('community-photos', path, 600).then(url => {
+    if (revision !== sessionRevision) throw new Error('A sessão mudou.')
+    if (!url) throw new Error('Foto indisponível.')
+    return url
+  }).catch(error => { if (communityPhotoCache.get(path) === entry) communityPhotoCache.delete(path); throw error })
+  if (communityPhotoCache.size >= 100) communityPhotoCache.delete(communityPhotoCache.keys().next().value)
+  communityPhotoCache.set(path, entry)
+  return entry.promise
+}
+
 export const studentActivityApi = {
   water(studentId, action = 'get', amount = null, requestId = null) {
     return communityWrite('rpc/student_water_state', { p_student: studentId, p_action: action, p_amount: amount, p_request: requestId })
@@ -294,15 +313,15 @@ export const communityApi = {
     await communityDelete(`community_members?community_id=eq.${encodeURIComponent(id)}&student_id=eq.${encodeURIComponent(studentId)}`)
   },
   async posts(id, offset = 0) {
-    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count)&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
+    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count),preview:community_comments(id,body,author_id,author_label,created_at)&preview.order=created_at.desc&preview.limit=1&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
     const posts = await Promise.all(rows.slice(0, 10).map(async row => ({
       ...row,
-      imageUrl: row.image_path ? await signStorageObject('community-photos', row.image_path, 600).catch(() => '') : '',
+      imageUrl: row.image_path ? await communityPhotoUrl(row.image_path).catch(() => '') : '',
     })))
     return { posts, hasMore: rows.length > 10 }
   },
-  async photoUrl(path) {
-    return signStorageObject('community-photos', path, 600)
+  async photoUrl(path, force = false) {
+    return communityPhotoUrl(path, force)
   },
   async saveBranding(id, color, accent, logo, previousPath) {
     const actor = communityActorId()

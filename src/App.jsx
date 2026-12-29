@@ -8710,13 +8710,21 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
   )
   const visibleStudents = useMemo(() => filterStudents(displayedStudents, studentSearch), [displayedStudents, studentSearch])
   const [activityByStudent, setActivityByStudent] = useState({})
+  const [activityRankingStatus, setActivityRankingStatus] = useState('idle')
   useEffect(() => {
+    if (studentSection !== 'ranking') return undefined
     let active = true
-    const refresh = () => { void studentActivityApi.professionalSummaries().then(data => { if (active) setActivityByStudent(data || {}) }).catch(() => {}) }
+    const refresh = () => {
+      setActivityRankingStatus('loading')
+      void studentActivityApi.professionalSummaries().then(data => {
+        if (active) { setActivityByStudent(data || {}); setActivityRankingStatus('ready') }
+      }).catch(() => { if (active) setActivityRankingStatus('error') })
+    }
     refresh(); window.addEventListener('focus', refresh)
     return () => { active = false; window.removeEventListener('focus', refresh) }
-  }, [])
-  const ranking = buildCoachStudentRanking(displayedStudents, workoutLogs, questionnaireAssignments, activityByStudent)
+  }, [studentSection])
+  const ranking = useMemo(() => buildCoachStudentRanking(displayedStudents, workoutLogs, questionnaireAssignments, activityByStudent),
+    [displayedStudents, workoutLogs, questionnaireAssignments, activityByStudent])
   const selectedStudentPlan = coachPlans.find((plan) => plan.name === selectedStudent?.plan) || null
 
   useEffect(() => {
@@ -8923,10 +8931,10 @@ function Students({ nutritionist = false, students = [], workoutLogs = [], quest
       </div>
 
       <div id="students-panel-ranking" role="tabpanel" aria-labelledby="students-tab-ranking" tabIndex={0} hidden={studentSection !== 'ranking'} className="students-ranking-workspace">
-        <StudentRankingPanel nutritionist={nutritionist} ranking={ranking} selectedStudentId={selectedStudent?.id} onSelectStudent={(id) => {
+        {activityRankingStatus === 'loading' || activityRankingStatus === 'idle' ? <p role="status">Carregando pontuação…</p> : activityRankingStatus === 'error' ? <p role="alert">Não foi possível atualizar a pontuação. Abra o ranking novamente para tentar.</p> : <StudentRankingPanel nutritionist={nutritionist} ranking={ranking} selectedStudentId={selectedStudent?.id} onSelectStudent={(id) => {
           handleWalletStudentSelect(id)
           setStudentSection('wallet')
-        }} />
+        }} />}
       </div>
 
       <div id="students-panel-anamnesis" role="tabpanel" aria-labelledby="students-tab-anamnesis" tabIndex={0} hidden={studentSection !== 'anamnesis'}>
