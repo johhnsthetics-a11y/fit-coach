@@ -22623,11 +22623,6 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         </aside>
 
         <main className="min-w-0">
-          {chatSyncError && activeTab !== 'mensagens' ? (
-            <p role="status" aria-live="polite" className="mb-4 rounded-md border border-amber-300/25 bg-amber-300/10 px-4 py-3 text-sm font-bold leading-5 text-amber-100">
-              Conexão instável. Exibindo os últimos dados sincronizados; uma nova tentativa será feita automaticamente.
-            </p>
-          ) : null}
           {activeTab !== 'mensagens' && activeTab !== 'treino' && activeTab !== 'inicio' && <>
             <section className="mb-4 overflow-hidden rounded-md border border-emerald-300/20 bg-zinc-950/94 shadow-2xl shadow-black/35 backdrop-blur-xl lg:sticky lg:top-5 lg:z-20">
               <div className="p-3.5 sm:p-4">

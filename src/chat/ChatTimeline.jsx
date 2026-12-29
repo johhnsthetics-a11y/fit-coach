@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { buildChatTimeline } from './chatModel'
 import { useChatViewport } from './useChatViewport'
 
@@ -33,6 +33,18 @@ export function EmptyChatState({ text = 'Inicie a conversa' }) {
 }
 
 export function ChatLoadState({ loading = false, loadError = '', connectionState = 'online', onRetryLoad }) {
+  const [persistent, setPersistent] = useState(false)
+  const interrupted = Boolean(loadError) || connectionState === 'unstable'
+
+  useEffect(() => {
+    if (!interrupted) {
+      setPersistent(false)
+      return undefined
+    }
+    const timer = window.setTimeout(() => setPersistent(true), 15000)
+    return () => window.clearTimeout(timer)
+  }, [interrupted])
+
   if (loading) {
     return (
       <div className="chat-loading-state" aria-label="Carregando mensagens" aria-busy="true">
@@ -40,6 +52,8 @@ export function ChatLoadState({ loading = false, loadError = '', connectionState
       </div>
     )
   }
+
+  if (!interrupted || !persistent) return null
 
   if (loadError) {
     return (
@@ -50,11 +64,7 @@ export function ChatLoadState({ loading = false, loadError = '', connectionState
     )
   }
 
-  if (connectionState === 'unstable') {
-    return <div className="chat-connection-state" role="status">Conexão instável. Tentando sincronizar...</div>
-  }
-
-  return null
+  return <div className="chat-connection-state" role="status">Atualizando a conversa em segundo plano.</div>
 }
 
 export function MessageBubble({ message, own = false, isFirst = true, isLast = true, renderAttachment, renderActions, onRetryMessage }) {
