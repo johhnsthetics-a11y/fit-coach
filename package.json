@@ -18,6 +18,8 @@
     "test:student-anamnesis": "node --test scripts/student-anamnesis-priority.test.mjs scripts/student-anamnesis-workspace.test.mjs scripts/questionnaire-model.test.mjs",
     "test:protocol-organization": "node --test scripts/protocol-organization-model.test.mjs scripts/protocol-organization-database.test.mjs scripts/protocol-organization-ui.test.mjs",
     "test:browser": "node scripts/product-browser.mjs",
+    "test:community-social": "node --test scripts/community-social-model.test.mjs && node scripts/community-social-db.test.mjs",
+    "test:community-social-browser": "node scripts/community-redesign-browser.mjs",
     "test:nutrition-browser": "node scripts/nutrition-browser.mjs",
     "test:profiles-browser": "node scripts/professional-profile-browser.mjs",
     "test:student-import-browser": "node scripts/student-import-browser.mjs",

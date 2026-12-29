@@ -5715,7 +5715,7 @@ function AppContent() {
                 uiTheme={uiTheme}
               />
             )}
-            {activeView === 'comunidade' && <CommunityWorkspace professional students={data.students || []} ranking={buildCoachStudentRanking(data.students || [], data.workoutLogs || [], data.studentQuestionnaireAssignments || [])} />}
+            {activeView === 'comunidade' && <CommunityWorkspace professional students={data.students || []} />}
             {activeView === 'alunos' && (
               <Students
                 nutritionist={nutritionistUser}
@@ -22180,7 +22180,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
         />
       )
     }
-    if (activeTab === 'comunidade' && accountEmail) return <CommunityWorkspace reward={studentReward} />
+    if (activeTab === 'comunidade' && accountEmail) return <CommunityWorkspace />
     if (activeTab === 'equipe' && accountEmail) {
       return (
         <StudentProfessionalCollaborationRequests

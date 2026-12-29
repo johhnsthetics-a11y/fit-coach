@@ -28,10 +28,29 @@ Deno.serve(async (request) => {
   if (contentType.includes('multipart/form-data')) return uploadAvatar(request, admin)
 
   const body = await request.json().catch(() => ({}))
+  if (body?.action === 'community-read') return readCommunityAvatars(request, body, admin)
   if (body?.action === 'student-read') return readStudentAvatar(request, body, admin)
   if (body?.action === 'coach-read') return readCoachAvatars(request, admin)
   return jsonResponse({ error: 'Operacao invalida.' }, 400)
 })
+
+async function readCommunityAvatars(request: Request, body: { communityId?: string }, admin: AdminClient) {
+  const user = await getAuthenticatedUser(request, admin)
+  const token = (request.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '').trim()
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+  if (!user || !token || !anonKey) return jsonResponse({ error: 'Sessao invalida.' }, 401)
+  if (!body.communityId) return jsonResponse({ error: 'Comunidade invalida.' }, 400)
+  const scoped = createClient<any>(SUPABASE_URL, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const { data, error } = await scoped.rpc('community_avatar_paths', { p_community: body.communityId })
+  if (error) return jsonResponse({ error: 'Comunidade indisponivel.' }, 403)
+  const avatars = await Promise.all((Array.isArray(data) ? data : []).map(async (item: { userId: string; studentId?: string; name?: string; path?: string }) => ({
+    userId: item.userId, studentId: item.studentId, name: item.name, url: await createSignedAvatarUrl(admin, item.path || '', 300),
+  })))
+  return jsonResponse({ avatars })
+}
 
 async function validateInvite(admin: AdminClient, inviteCode: string) {
   const { data: invite, error: inviteError } = await admin

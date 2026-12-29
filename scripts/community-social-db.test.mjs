@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+
+const db = new PGlite()
+const ids = [1, 2, 3, 4, 5, 6].map(n => `00000000-0000-0000-0000-00000000000${n}`)
+const [coach, student, outsider, studentId, otherId, workout] = ids
+try {
+  await db.exec(`
+    create role anon; create role authenticated;
+    create schema auth; create table auth.users(id uuid primary key);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth to authenticated, anon;
+    create table public.students(id uuid primary key, coach_id uuid, auth_user_id uuid, name text, avatar_path text);
+    grant select on public.students to authenticated;
+    create table public.coach_settings(coach_id uuid primary key, profile_avatar_path text);
+    create table public.users(id uuid primary key, name text);
+    create table public.workout_logs(id uuid primary key default gen_random_uuid(), student_id uuid, workout_id uuid, title text, notes text, completed_at timestamptz);
+    create table public.nutrition_questionnaire_assignments(student_id uuid, status text, completed_at timestamptz, question_snapshot jsonb);
+    create schema storage;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+    alter table storage.objects enable row level security;
+    grant usage on schema storage to authenticated;
+    grant select, insert, delete on storage.objects to authenticated;
+    create function storage.foldername(name text) returns text[] language sql immutable as
+      $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1)-1] $$;
+    create publication supabase_realtime;
+    insert into auth.users values ('${coach}'), ('${student}'), ('${outsider}');
+    insert into public.students values ('${studentId}', '${coach}', '${student}', 'Ana', null),
+      ('${otherId}', '${outsider}', null, 'Outro', null);
+  `)
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql']) {
+    await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
+  }
+  async function actor(id) {
+    await db.exec('reset role')
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id])
+    await db.exec('set role authenticated')
+  }
+  await actor(coach)
+  const community = (await db.query("insert into public.professional_communities(name) values ('Equipe') returning id")).rows[0].id
+  await db.query('insert into public.community_members(community_id,student_id) values ($1,$2)', [community, studentId])
+  await db.exec('reset role')
+  await db.query("insert into public.workout_logs(student_id,workout_id,title,completed_at) select $1,null,'Treino ' || n,now() - n * interval '1 minute' from generate_series(1,3) n", [studentId])
+  await db.query("insert into public.nutrition_questionnaire_assignments values ($1,'Respondido',now(),'{\"questionnaireType\":\"nutrition\"}')", [studentId])
+  await actor(coach)
+  const initialRank = (await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r
+  assert.equal(initialRank[0].xp, 420)
+  assert.equal(initialRank[0].weekXp, 420)
+  await actor(student)
+  const post = (await db.query("insert into public.community_posts(community_id,body) values ($1,'Olá') returning id", [community])).rows[0].id
+  const comment = (await db.query("insert into public.community_comments(post_id,body) values ($1,'Oi') returning id", [post])).rows[0].id
+  await db.query("insert into public.community_comments(post_id,parent_id,body) values ($1,$2,'Resposta')", [post, comment])
+  await db.query('insert into public.community_comment_likes(comment_id) values ($1)', [comment])
+  await assert.rejects(db.query("select public.community_moderate_post($1,'hide')", [post]))
+  await db.query('select public.community_set_ranking_visibility($1,false)', [community])
+  assert.equal((await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r[0].is_hidden, true)
+  await actor(coach)
+  assert.deepEqual((await db.query('select public.community_social_ranking($1) as r', [community])).rows[0].r, [])
+  await db.query("select public.community_moderate_post($1,'hide')", [post])
+  await actor(student)
+  assert.equal((await db.query('select id from public.community_posts')).rows.length, 0)
+  await actor(coach)
+  await db.query("select public.community_moderate_post($1,'show')", [post])
+  await db.query("select public.community_moderate_post($1,'block')", [post])
+  await actor(student)
+  await assert.rejects(db.query('select public.community_social_ranking($1)', [community]))
+  await actor(coach)
+  await db.query('select public.community_restore_member($1,$2)', [community, studentId])
+  await actor(outsider)
+  await assert.rejects(db.query('select public.community_avatar_paths($1)', [community]))
+  console.log('PASS community social: comments, moderation, privacy, isolation')
+} finally { await db.close() }

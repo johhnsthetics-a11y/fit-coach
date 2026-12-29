@@ -51,6 +51,10 @@ try {
       } else if (table === 'community_posts') {
         if (method === 'POST') posts = [{ ...body, id: 'post-1', author_id: 'coach', author_label: 'Profissional', created_at: new Date().toISOString(), community_likes: [], community_comments: [{ count: 0 }] }]
         result = posts
+      } else if (table === 'community_social_ranking') {
+        result = [{ id: 'student-1', name: 'Ana Lima', xp: 160, weekXp: 80, monthXp: 160 }]
+      } else if (table === 'student-avatar') {
+        result = { avatars: [] }
       }
       await route.fulfill({ status: 200, headers, json: result })
     })
@@ -66,18 +70,20 @@ try {
     await page.getByRole('button', { name: 'Membros', exact: true }).click()
     await page.getByRole('button', { name: 'Adicionar todos' }).click()
     await page.getByRole('button', { name: 'Publicações', exact: true }).click()
-    await page.getByRole('button', { name: /Compartilhe uma novidade/ }).click()
+    await page.getByRole('button', { name: /Como foi o treino hoje/ }).click()
     await page.getByLabel('Mensagem').fill('Treino atualizado')
     await page.getByLabel('Adicionar foto').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64') })
     await page.getByRole('button', { name: 'Publicar', exact: true }).click()
     await page.getByText('Treino atualizado', { exact: true }).waitFor()
-    await page.locator('.community-post-image').waitFor()
-    await page.waitForFunction(() => document.querySelector('.community-post-image')?.naturalWidth > 0)
-    await page.getByRole('complementary', { name: 'Ranking dos participantes' }).getByText('Ana Lima').waitFor()
+    await page.locator('.social-post-photo').waitFor()
+    await page.waitForFunction(() => document.querySelector('.social-post-photo')?.naturalWidth > 0)
+    await page.getByRole('button', { name: 'Ranking', exact: true }).click()
+    await page.getByText('Ana Lima').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
     await page.goto(server.resolvedUrls.local[0] + 'community-test?role=student')
     await page.getByText('Treino atualizado', { exact: true }).waitFor()
-    await page.getByLabel('Meu ranking de evolução').waitFor()
+    await page.getByRole('button', { name: 'Ranking', exact: true }).click()
+    await page.getByText('Ranking da turma').waitFor()
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false)
     assert.deepEqual(errors, [])
     await context.close()

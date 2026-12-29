@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
+import { SocialPost, SocialRanking, StoryStrip } from './CommunityTimeline'
 import './community-workspace.css'
 
 function contrastText(hex) {
@@ -70,26 +71,6 @@ function CommunityIcon({ name }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>
 }
 
-function CommunityPhoto({ post }) {
-  const [url, setUrl] = useState(post.imageUrl || '')
-  const [failed, setFailed] = useState(false)
-  const retried = useRef(false)
-  useEffect(() => {
-    setUrl(post.imageUrl || ''); setFailed(false); retried.current = false
-  }, [post.imageUrl, post.image_path])
-  async function retry() {
-    if (retried.current) { setFailed(true); return }
-    retried.current = true
-    try {
-      const fresh = await api.photoUrl(post.image_path)
-      if (!fresh || fresh === url) { setFailed(true); return }
-      setUrl(fresh)
-    } catch { setFailed(true) }
-  }
-  if (failed) return <p className="community-photo-error" role="status">Foto indisponível no momento.</p>
-  if (!url) return <button type="button" className="community-photo-error" onClick={retry}>Carregar foto</button>
-  return <img className="community-post-image" src={url} alt="Foto da publicação" loading="lazy" onError={retry} />
-}
 
 function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose, onSubmit, onError }) {
   const dialog = useRef(null)
@@ -124,95 +105,8 @@ function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose,
   </dialog>
 }
 
-function PostCard({ post, actor, owner, onChanged, onError }) {
-  const [comments, setComments] = useState(null)
-  const [comment, setComment] = useState('')
-  const [report, setReport] = useState(null)
-  const [reports, setReports] = useState(null)
-  const [busy, setBusy] = useState(false)
-  const liked = (post.community_likes || []).some(item => item.user_id === actor)
-  const count = post.community_comments?.[0]?.count || 0
-  const ownPost = post.author_id === actor
 
-  async function run(action) {
-    if (busy) return
-    setBusy(true)
-    try { await action() } catch (error) { onError(errorText(error)) } finally { setBusy(false) }
-  }
-  async function toggleComments() {
-    if (comments !== null) { setComments(null); return }
-    await run(async () => setComments(await api.comments(post.id)))
-  }
-  async function sendComment(event) {
-    event.preventDefault()
-    if (!comment.trim()) return
-    await run(async () => {
-      await api.comment(post.id, comment)
-      setComment('')
-      setComments(await api.comments(post.id))
-      await onChanged()
-    })
-  }
-  return (
-    <article className="community-post">
-      <header className="community-post-head">
-        <span className="community-avatar" aria-hidden="true">{(post.author_label || 'P')[0].toUpperCase()}</span>
-        <div><strong>{post.author_label}</strong><small>{new Date(post.created_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}</small></div>
-        <details className="community-post-menu">
-          <summary aria-label="Opções da publicação"><CommunityIcon name="more" /></summary>
-          <div onClick={event => { event.currentTarget.parentElement.open = false }}>
-            {!ownPost && <button type="button" onClick={() => setReport(report === null ? '' : null)}>Denunciar</button>}
-            {!ownPost && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Bloquear este participante no seu feed?')) void run(async () => { await api.block(post.author_id); await onChanged() }) }}>Bloquear</button>}
-            {(owner || ownPost) && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Excluir esta publicação e seus comentários?')) void run(async () => { await api.deletePost(post); await onChanged() }) }}>Excluir</button>}
-            {owner && <button type="button" disabled={busy} onClick={() => run(async () => setReports(reports === null ? await api.reports([post.id]) : null))}>Denúncias</button>}
-          </div>
-        </details>
-      </header>
-      <p className="community-post-body">{post.body}</p>
-      {post.image_path && <CommunityPhoto post={post} />}
-      <div className="community-actions">
-        <button type="button" aria-pressed={liked} disabled={busy} onClick={() => run(async () => { await api.like(post.id, liked); await onChanged() })}><CommunityIcon name="heart" /> {liked ? 'Curtido' : 'Curtir'} · {post.community_likes?.length || 0}</button>
-        <button type="button" onClick={toggleComments} disabled={busy}><CommunityIcon name="message" /> {comments !== null ? 'Fechar comentários' : 'Comentários'} · {count}</button>
-      </div>
-      {report !== null && <form className="community-inline-form" onSubmit={event => { event.preventDefault(); void run(async () => { await api.report(post.id, report); setReport(null) }) }}>
-        <label>Motivo da denúncia<textarea required maxLength={500} value={report} onChange={event => setReport(event.target.value)} /></label>
-        <button disabled={busy || !report.trim()}>Enviar denúncia</button>
-      </form>}
-      {reports !== null && <div className="community-comments"><strong>Denúncias recebidas</strong>{reports.length ? reports.map((r, i) => <p key={i}>{r.reason}</p>) : <p>Nenhuma denúncia.</p>}</div>}
-      {comments !== null && <div className="community-comments">
-        {comments.map(item => <div key={item.id}><strong>{item.author_label}</strong><p>{item.body}</p>
-          {(owner || item.author_id === actor) && <button type="button" disabled={busy} onClick={() => run(async () => { await api.deleteComment(item.id); setComments(await api.comments(post.id)); await onChanged() })}>Excluir comentário</button>}
-        </div>)}
-        <form className="community-inline-form" onSubmit={sendComment}>
-          <label>Comentar<textarea required maxLength={1000} value={comment} onChange={event => setComment(event.target.value)} /></label>
-          <button disabled={busy || !comment.trim()}>Enviar comentário</button>
-        </form>
-      </div>}
-    </article>
-  )
-}
-
-function CommunityRanking({ ranking, reward, professional }) {
-  if (professional) {
-    const leaders = (ranking || []).filter(item => item.xp > 0).slice(0, 3)
-    return <aside className="community-ranking" aria-label="Ranking dos participantes">
-      <h3>Ranking dos alunos</h3><p>Maiores pontuações acumuladas na carteira.</p>
-      {leaders.length ? <ol>{leaders.map(item => <li key={item.student.id}>
-        <span className={`community-rank-place place-${item.position}`}>{item.position}</span>
-        <span><strong>{item.student.name}</strong><small>{item.levelName}</small></span>
-        <b>{item.xp.toLocaleString('pt-BR')} XP</b>
-      </li>)}</ol> : <p>O ranking aparece quando houver XP registrado.</p>}
-    </aside>
-  }
-  if (!reward) return null
-  return <aside className="community-ranking" aria-label="Meu ranking de evolução">
-    <h3>Meu ranking</h3><p>{reward.levelName}</p><strong>{reward.xp.toLocaleString('pt-BR')} XP</strong>
-    <div className="community-rank-progress" role="progressbar" aria-label="Progresso do selo" aria-valuenow={reward.progress} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${reward.progress}%` }} /></div>
-    <p>{reward.remainingXp ? `Faltam ${reward.remainingXp} XP para ${reward.nextLevelName}` : 'Selo máximo alcançado'}</p>
-  </aside>
-}
-
-export default function CommunityWorkspace({ professional = false, students = [], ranking = [], reward = null }) {
+export default function CommunityWorkspace({ professional = false, students = [] }) {
   const actor = api.actorId()
   const [communities, setCommunities] = useState([])
   const [selected, setSelected] = useState('')
@@ -233,6 +127,11 @@ export default function CommunityWorkspace({ professional = false, students = []
   const [memberSearch, setMemberSearch] = useState('')
   const [memberPhotos, setMemberPhotos] = useState(null)
   const [blocks, setBlocks] = useState(null)
+  const [socialRanking, setSocialRanking] = useState([])
+  const [avatars, setAvatars] = useState(new Map())
+  const [suspensions, setSuspensions] = useState([])
+  const sentinel = useRef(null)
+  const pullStart = useRef(null)
   const fileRef = useRef(null)
   const generation = useRef(0)
   const current = communities.find(item => item.id === selected)
@@ -282,17 +181,25 @@ export default function CommunityWorkspace({ professional = false, students = []
     if (version !== generation.current) return
     setPosts(result.posts); setHasMore(result.hasMore)
   }, [selected])
+  const refreshRanking = useCallback(async () => {
+    if (!selected) return
+    setSocialRanking(await api.socialRanking(selected))
+  }, [selected])
   const refreshMembers = useCallback(async () => {
     if (selected && owner) setMembers((await api.members(selected)).map(item => item.student_id))
   }, [selected, owner])
   useEffect(() => {
-    setPosts([]); setMembers([]); setHasMore(false); setBlocks(null); setTab('feed'); setMemberSearch(''); setBrandingOpen(false)
+    setPosts([]); setMembers([]); setSocialRanking([]); setAvatars(new Map()); setHasMore(false); setBlocks(null); setTab('feed'); setMemberSearch(''); setBrandingOpen(false)
     if (!selected) return undefined
     let active = true
     let unsubscribe
     let timer
     const refresh = () => { if (active) void refreshFeed().catch(e => { if (active) setError(errorText(e)) }) }
     refresh()
+    void refreshRanking().catch(e => { if (active) setError(errorText(e)) })
+    const loadAvatars = () => { void api.socialAvatars(selected).then(map => { if (active) setAvatars(map) }).catch(() => {}) }
+    loadAvatars()
+    const avatarTimer = window.setInterval(loadAvatars, 240000)
     if (owner) void refreshMembers().catch(e => { if (active) setError(errorText(e)) })
     api.subscribe(selected, () => {
       clearTimeout(timer)
@@ -300,10 +207,15 @@ export default function CommunityWorkspace({ professional = false, students = []
     }).then(stop => { if (active) unsubscribe = stop; else stop() }).catch(() => {})
     window.addEventListener('focus', refresh)
     return () => {
-      active = false; generation.current++; clearTimeout(timer); unsubscribe?.()
+      active = false; generation.current++; clearTimeout(timer); window.clearInterval(avatarTimer); unsubscribe?.()
       window.removeEventListener('focus', refresh)
     }
-  }, [selected, owner, refreshFeed, refreshMembers])
+  }, [selected, owner, refreshFeed, refreshMembers, refreshRanking])
+
+  useEffect(() => {
+    if (!selected || tab !== 'ranking') return
+    void refreshRanking().catch(e => setError(errorText(e)))
+  }, [selected, tab, refreshRanking])
 
   async function run(action) {
     if (busy) return
@@ -344,6 +256,13 @@ export default function CommunityWorkspace({ professional = false, students = []
       setHasMore(result.hasMore)
     })
   }
+  useEffect(() => {
+    if (!hasMore || tab !== 'feed' || !sentinel.current || !('IntersectionObserver' in window)) return undefined
+    const observer = new IntersectionObserver(entries => { if (entries[0]?.isIntersecting && !busy) void more() }, { rootMargin: '180px' })
+    observer.observe(sentinel.current)
+    return () => observer.disconnect()
+  }, [hasMore, tab, busy, posts.length])
+  const ranked = socialRanking.map(row => ({ ...row, photo: avatars.get(row.id)?.url || '' }))
   return (
     <section className="community-workspace" aria-label="Comunidade privada">
       {!current && <header className="community-title"><h2>Comunidade</h2></header>}
@@ -355,23 +274,30 @@ export default function CommunityWorkspace({ professional = false, students = []
           <button disabled={busy || !name.trim() || !actor}>Criar comunidade</button>
         </form> : <p className="community-empty">Você ainda não foi adicionado a uma comunidade. Seu profissional pode liberar o acesso.</p>
       ) : <>
-        <header className="community-brand-band" style={{ backgroundColor: current.brand_color || '#08765A', color: contrastText(current.brand_color || '#08765A'), borderBottomColor: current.brand_accent || '#49E5BD' }}>
-          <span className="community-brand-logo">{brandLogo ? <img src={brandLogo} alt="Logo da comunidade" /> : current.name.slice(0, 2).toUpperCase()}</span>
+        <header className="community-brand-band social-brand-header">
           <div className="community-brand-name"><h2>{current.name}</h2><span>Comunidade privada</span></div>
           {owner && <button type="button" onClick={() => { setError(''); setBrandingOpen(true) }}>Personalizar</button>}
+          <span className="community-brand-logo" style={{ backgroundColor: current.brand_color || '#08765A', color: contrastText(current.brand_color || '#08765A'), borderColor: current.brand_accent || '#49E5BD' }}>{brandLogo ? <img src={brandLogo} alt="Logo da comunidade" /> : current.name.slice(0, 2).toUpperCase()}</span>
         </header>
         {communities.length > 1 && <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <nav className="community-tabs" aria-label="Seções da comunidade">
-          {[['feed', 'Publicações'], ...(owner ? [['members', 'Membros']] : []), ['blocked', 'Bloqueados']].map(([key, label]) =>
+          {[['feed', 'Publicações'], ['ranking', 'Ranking'], ...(owner ? [['members', 'Membros']] : []), ['settings', 'Configurações']].map(([key, label]) =>
             <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => {
               setTab(key); setError(''); setNotice('')
-              if (key === 'blocked') void run(async () => setBlocks(await api.blocks()))
+              if (key === 'settings') void run(async () => {
+                setBlocks(await api.blocks())
+                if (owner) setSuspensions(await api.suspensions(selected))
+              })
             }}>{label}</button>)}
         </nav>
         {brandingOpen && <BrandingDialog current={current} logoUrl={brandLogo} busy={busy} saveError={error} onClose={() => setBrandingOpen(false)} onSave={(color, accent, file) => run(async () => {
           await api.saveBranding(selected, color, accent, file, current.brand_logo_path); await loadCommunities(); setBrandingOpen(false); setNotice('Identidade atualizada.')
         })} />}
-        {tab === 'blocked' && <div className="community-compose"><h3>Participantes bloqueados</h3>{blocks === null ? <p>Carregando…</p> : blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" disabled={busy} onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
+        {tab === 'settings' && <div className="community-compose"><h3>Configurações da comunidade</h3>
+          {!owner && <button type="button" disabled={busy} onClick={() => run(async () => { await api.setRankingVisibility(selected, Boolean(socialRanking.find(r => r.is_self)?.is_hidden)); await refreshRanking() })}>{socialRanking.find(r => r.is_self)?.is_hidden ? 'Participar do ranking' : 'Ocultar meu perfil do ranking'}</button>}
+          <h3>Participantes bloqueados</h3>{blocks === null ? <p>Carregando…</p> : blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" disabled={busy} onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
+        {tab === 'settings' && owner && suspensions.length > 0 && <div className="community-compose"><h3>Participantes suspensos</h3>{suspensions.map(s => <button key={s.student_id} type="button" disabled={busy} onClick={() => run(async () => { await api.restoreMember(selected, s.student_id); setSuspensions(await api.suspensions(selected)); await refreshRanking() })}>Restaurar {students.find(item => item.id === s.student_id)?.name || 'participante'}</button>)}</div>}
+        {tab === 'ranking' && <SocialRanking entries={ranked.filter(r => !r.is_hidden)} selfId={socialRanking.find(r => r.is_self)?.id} onClose={() => setTab('feed')} />}
         {owner && tab === 'members' && <div className="community-compose">
           <div className="community-member-heading"><div><h3>Membros da comunidade</h3><p>Selecione alunos ou pacientes da sua carteira.</p></div><button type="button" disabled={busy || !students.some(s => !members.includes(s.id))} onClick={addAll}>Adicionar todos</button></div>
           <label>Buscar na carteira<input type="search" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="Nome do aluno ou paciente" /></label>
@@ -382,18 +308,21 @@ export default function CommunityWorkspace({ professional = false, students = []
           {!students.length && <p>Cadastre alunos ou pacientes na carteira primeiro.</p>}
         </div>}
         {tab === 'feed' && <>
+        <StoryStrip entries={ranked.filter(r => !r.is_hidden).map((r, index) => ({ ...r, position: index + 1 }))} selfId={socialRanking.find(r => r.is_self)?.id} onRanking={() => setTab('ranking')} />
         <div className="community-composer">
-          <div><span className="community-avatar" aria-hidden="true">P</span><button type="button" onClick={() => setComposerOpen(true)}>Compartilhe uma novidade com o grupo…</button></div>
-          <button type="button" className="community-photo-launch" onClick={() => setComposerOpen(true)}><CommunityIcon name="image" /> Foto ou publicação</button>
+          <div><span className="community-avatar" aria-hidden="true">{owner ? 'P' : 'V'}</span><button type="button" onClick={() => setComposerOpen(true)}>Como foi o treino hoje?</button></div>
+          <button type="button" className="community-photo-launch" aria-label="Criar publicação com foto" onClick={() => setComposerOpen(true)}><CommunityIcon name="image" /></button>
         </div>
         {composerOpen && <PublishDialog body={body} setBody={setBody} photo={photo} setPhoto={setPhoto} fileRef={fileRef} busy={busy} onClose={() => setComposerOpen(false)} onSubmit={publish} onError={setError} />}
-        <div className="community-content">
+        <div className="community-content" onTouchStart={event => { pullStart.current = window.scrollY <= 0 ? event.touches[0].clientY : null }} onTouchEnd={event => {
+          if (pullStart.current !== null && event.changedTouches[0].clientY - pullStart.current > 90) { void refreshFeed().catch(e => setError(errorText(e))); void refreshRanking().catch(() => {}) }
+          pullStart.current = null
+        }}>
           <div className="community-feed">
-            {posts.map(post => <PostCard key={post.id} post={post} actor={actor} owner={owner} onChanged={refreshFeed} onError={setError} />)}
+            {posts.map(post => <SocialPost key={post.id} post={{ ...post, avatar_url: avatars.get(post.author_id)?.url, author_label: avatars.get(post.author_id)?.name || post.author_label }} actor={actor} owner={owner} avatars={avatars} onChanged={refreshFeed} onError={setError} />)}
             {!posts.length && <p className="community-empty">Nenhuma publicação ainda. Comece a conversa com uma mensagem.</p>}
-            {hasMore && <button type="button" disabled={busy} onClick={more}>Carregar mais</button>}
+            {hasMore && <div ref={sentinel}><button type="button" disabled={busy} onClick={more}>Carregar mais</button></div>}
           </div>
-          <CommunityRanking ranking={ranking.filter(item => members.some(id => String(id) === String(item.student.id))).map((item, index) => ({ ...item, position: index + 1 }))} reward={reward} professional={professional} />
         </div>
         </>}
       </>}

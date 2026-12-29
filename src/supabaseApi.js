@@ -265,7 +265,7 @@ export const communityApi = {
     if (!client || !sessionToken) return () => {}
     await client.realtime.setAuth(sessionToken)
     const channel = client.channel(`community-feed-${id}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'community_posts', filter: `community_id=eq.${id}` }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'community_posts', filter: `community_id=eq.${id}` }, onChange)
       .subscribe()
     return () => { void client.removeChannel(channel) }
   },
@@ -286,7 +286,7 @@ export const communityApi = {
     await communityDelete(`community_members?community_id=eq.${encodeURIComponent(id)}&student_id=eq.${encodeURIComponent(studentId)}`)
   },
   async posts(id, offset = 0) {
-    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count)&community_id=eq.${encodeURIComponent(id)}&order=created_at.desc,id.desc&limit=11&offset=${offset}`)
+    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count)&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
     const posts = await Promise.all(rows.slice(0, 10).map(async row => ({
       ...row,
       imageUrl: row.image_path ? await signStorageObject('community-photos', row.image_path, 600).catch(() => '') : '',
@@ -351,8 +351,34 @@ export const communityApi = {
   async comments(postId) {
     return request(`community_comments?select=*&post_id=eq.${encodeURIComponent(postId)}&order=created_at.asc&limit=100`)
   },
-  async comment(postId, body) {
-    await communityWrite('community_comments', { post_id: postId, body: body.trim() })
+  async socialComments(postId) {
+    return request(`community_comments?select=*,community_comment_likes(user_id)&post_id=eq.${encodeURIComponent(postId)}&order=created_at.asc&limit=500`)
+  },
+  async comment(postId, body, parentId = null) {
+    await communityWrite('community_comments', { post_id: postId, body: body.trim(), parent_id: parentId })
+  },
+  async likeComment(id, liked) {
+    if (liked) await communityDelete(`community_comment_likes?comment_id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(communityActorId())}`)
+    else await communityWrite('community_comment_likes', { comment_id: id })
+  },
+  async socialRanking(id) {
+    return communityWrite('rpc/community_social_ranking', { p_community: id })
+  },
+  async socialAvatars(id) {
+    const result = await functionRequest('student-avatar', { action: 'community-read', communityId: id })
+    return new Map((result.avatars || []).flatMap(item => [[item.userId, item], ...(item.studentId ? [[item.studentId, item]] : [])]))
+  },
+  async suspensions(id) {
+    return request(`community_suspensions?select=student_id&community_id=eq.${encodeURIComponent(id)}`)
+  },
+  async restoreMember(id, studentId) {
+    await communityWrite('rpc/community_restore_member', { p_community: id, p_student: studentId })
+  },
+  async setRankingVisibility(id, visible) {
+    await communityWrite('rpc/community_set_ranking_visibility', { p_community: id, p_visible: visible })
+  },
+  async moderate(id, action) {
+    await communityWrite('rpc/community_moderate_post', { p_post: id, p_action: action })
   },
   async deleteComment(id) { await communityDelete(`community_comments?id=eq.${encodeURIComponent(id)}`) },
   async like(postId, liked) {
