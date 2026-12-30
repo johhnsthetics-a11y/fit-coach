@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
 import { SocialPost, SocialRanking, StoryStrip } from './CommunityTimeline'
 import { MentionInput } from './CommunityMentions'
-import { rankingLevel } from './communitySocial'
+import CommunityBadge from './CommunityBadge'
 import './community-workspace.css'
 
 function contrastText(hex) {
@@ -51,7 +51,8 @@ function CommunityDirectory({ communityId, ownerId, actor, avatars, ranking }) {
         return <article className="community-directory-person" key={person.user_id}>
           <MemberAvatar student={{ name: person.name, photo: avatar?.url }} />
           <div className="community-member-name"><strong>{person.name}{person.user_id === actor ? ' · Você' : ''}</strong>
-            <small>{person.user_id === ownerId ? 'Profissional responsável' : rank ? rankingLevel(rank.xp) : 'Membro'}</small>
+            {person.user_id === ownerId ? <small>Profissional responsável</small>
+              : rank ? <CommunityBadge xp={rank.xp} /> : <small>Membro</small>}
           </div>
         </article>
       })}</div>}

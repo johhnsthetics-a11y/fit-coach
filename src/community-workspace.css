@@ -239,6 +239,8 @@
   background: var(--community-surface);
 }
 .community-directory-person .community-member-name { min-width: 0; overflow-wrap: anywhere; }
+.community-level-badge { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--community-muted); font-size: 0.8rem; font-weight: 700; }
+.community-level-badge svg { flex: 0 0 22px; }
 .community-directory label input { min-height: 44px; }
 .community-members label { padding: 0.7rem; border: 1px solid var(--community-border); border-radius: 10px; }
 .community-workspace .community-members {
