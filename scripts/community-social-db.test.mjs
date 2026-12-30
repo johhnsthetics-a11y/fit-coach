@@ -31,9 +31,11 @@ try {
     insert into public.students(id,coach_id,auth_user_id,name,avatar_path) values ('${studentId}', '${coach}', '${student}', 'Ana', null),
       ('${otherId}', '${outsider}', null, 'Outro', null);
   `)
-  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql', '20261230120000_community_collaborations.sql', '20270106120000_community_reply_inbox.sql']) {
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql', '20261230120000_community_collaborations.sql', '20270106120000_community_reply_inbox.sql', '20270106130000_community_inbox_hardening.sql']) {
     await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
   }
+  assert.equal((await db.query("select has_function_privilege('anon', 'public.community_reply_notifications(uuid)', 'execute') as allowed")).rows[0].allowed, false)
+  assert.equal((await db.query("select has_function_privilege('anon', 'public.community_reply_preference(boolean)', 'execute') as allowed")).rows[0].allowed, false)
   async function actor(id) {
     await db.exec('reset role')
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id])

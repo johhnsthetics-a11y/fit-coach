@@ -202,21 +202,25 @@ export default function CommunityWorkspace({ professional = false, students = []
   useEffect(() => {
     if (!selected) return undefined
     let active = true
-    let unavailable = false
+    let pending = false
+    let lastRefresh = 0
     const refresh = () => {
-      if (!active || unavailable || document.visibilityState === 'hidden') return
+      if (!active || pending || !navigator.onLine || document.visibilityState === 'hidden'
+        || Date.now() - lastRefresh < 60000) return
+      pending = true
+      lastRefresh = Date.now()
       void api.replyNotifications(selected).then(rows => {
         if (active) { setReplyInbox(rows); setReplyError('') }
       }).catch(() => {
-        unavailable = true
         if (active) setReplyError('Avisos de respostas indisponíveis no momento.')
-      })
+      }).finally(() => { pending = false })
     }
     setReplyInbox([]); setReplyError('')
     refresh()
-    const timer = window.setInterval(refresh, 120000)
+    const timer = window.setInterval(refresh, 300000)
     window.addEventListener('focus', refresh)
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+    window.addEventListener('online', refresh)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('online', refresh) }
   }, [selected])
   useEffect(() => {
     if (tab !== 'settings' || !selected) return undefined
