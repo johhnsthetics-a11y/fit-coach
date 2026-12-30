@@ -23639,3 +23639,20 @@ html[data-theme="dark"] body { background: #05070d; }
     gap: 0.75rem;
   }
 }
+
+.student-weekly-summary {
+  display: grid;
+  gap: 0.8rem;
+  padding: 1rem;
+  border: 1px solid var(--community-border, #294139);
+  border-radius: 16px;
+  background: var(--community-surface, #101b18);
+  color: var(--community-text, #ecf7f3);
+}
+.student-weekly-summary > div:first-child { display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.student-weekly-summary small { opacity: 0.8; font-size: 0.78rem; }
+.student-weekly-summary__metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6rem; }
+.student-weekly-summary__metrics span { display: grid; gap: 0.2rem; min-width: 0; }
+.student-weekly-summary__metrics b { color: #00c9a7; font-size: 1.1rem; }
+.app-theme-light .student-weekly-summary { background: #fff; color: #17332d; border-color: #c8ddd3; }
+.app-theme-light .student-weekly-summary__metrics b { color: #087f6a; }

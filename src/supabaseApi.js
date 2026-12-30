@@ -324,6 +324,12 @@ export const communityApi = {
     })))
     return { posts, hasMore: rows.length > 10 }
   },
+  async postForReply(communityId, postId) {
+    const rows = await request(`community_posts?select=*,community_collaborators(user_id,status),community_likes(user_id),community_comments(count),preview:community_comments(id,body,author_id,author_label,created_at)&preview.order=created_at.desc&preview.limit=1&community_id=eq.${encodeURIComponent(communityId)}&id=eq.${encodeURIComponent(postId)}&limit=1`)
+    const post = rows[0]
+    if (!post) throw new Error('Esta publicação não está mais disponível.')
+    return { ...post, imageUrl: post.image_path ? await communityPhotoUrl(post.image_path).catch(() => '') : '' }
+  },
   async photoUrl(path, force = false) {
     return communityPhotoUrl(path, force)
   },
@@ -416,6 +422,15 @@ export const communityApi = {
   },
   async socialRanking(id) {
     return communityWrite('rpc/community_social_ranking', { p_community: id })
+  },
+  async replyNotifications(id) {
+    return communityWrite('rpc/community_reply_notifications', { p_community: id })
+  },
+  async readReplyNotifications(id) {
+    return communityWrite('rpc/community_read_reply_notifications', { p_community: id })
+  },
+  async replyPreference(enabled = null) {
+    return communityWrite('rpc/community_reply_preference', { p_enabled: enabled })
   },
   async socialAvatars(id) {
     const result = await functionRequest('student-avatar', { action: 'community-read', communityId: id })

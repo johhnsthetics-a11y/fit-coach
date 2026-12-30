@@ -31,7 +31,7 @@ try {
     insert into public.students(id,coach_id,auth_user_id,name,avatar_path) values ('${studentId}', '${coach}', '${student}', 'Ana', null),
       ('${otherId}', '${outsider}', null, 'Outro', null);
   `)
-  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql', '20261230120000_community_collaborations.sql']) {
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql', '20261230120000_community_collaborations.sql', '20270106120000_community_reply_inbox.sql']) {
     await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
   }
   async function actor(id) {
@@ -91,6 +91,19 @@ try {
   }
   const afterComments = (await db.query('select public.student_activity_summary($1) as r', [studentId])).rows[0].r
   assert.equal(afterComments.filter(e => e.kind === 'community_comment').length, 2)
+  assert.equal((await db.query('select * from public.community_reply_notifications($1)', [community])).rows.length, 0)
+  await actor(coach)
+  assert.equal((await db.query('select * from public.community_reply_notifications($1)', [community])).rows.length, 4)
+  await db.query('select public.community_read_reply_notifications($1)', [community])
+  assert.ok((await db.query('select * from public.community_reply_notifications($1)', [community])).rows.every(r => r.read_at))
+  assert.equal((await db.query('select public.community_reply_preference(false) as enabled')).rows[0].enabled, false)
+  await actor(student)
+  await db.query("insert into public.community_comments(post_id,body) values ($1,'Resposta sem aviso')", [coachPost])
+  await actor(coach)
+  assert.equal((await db.query('select * from public.community_reply_notifications($1)', [community])).rows.length, 4)
+  await actor(outsider)
+  await assert.rejects(db.query('select * from public.community_reply_notifications($1)', [community]))
+  await actor(student)
   assert.equal((await water('reset')).awarded, false)
   assert.equal((await water('import', 500)).totalMl, 0)
   await actor(coach)

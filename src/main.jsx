@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
+import { recordClientFailure } from './clientDiagnostics'
 import LaunchTransition from './LaunchTransition'
 import PasswordRecoveryFlow, { isPasswordRecoveryRoute } from './PasswordRecoveryFlow'
 import { installChatWallpaperEnhancements } from '../chatWallpaperEnhancements'
@@ -31,16 +32,7 @@ import './mobile-input-zoom.css'
 
 const RECOVERY_KEY = 'coachfitpro-error-recovery-stage'
 function recoverFromUnexpectedError(error, source) {
-  try {
-    window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
-      message: 'Erro inesperado',
-      type: String(error?.name || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 40) || 'Error',
-      source,
-      createdAt: new Date().toISOString(),
-    }))
-  } catch {
-    // Diagnostico opcional.
-  }
+  recordClientFailure(error, source)
   try {
     const stage = window.sessionStorage.getItem(RECOVERY_KEY) || '0'
     if (stage === '0') {
@@ -62,7 +54,6 @@ class AppErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error) {
-    console.error('Coach Fit Pro interface error', error)
     recoverFromUnexpectedError(error, 'outer')
   }
 

@@ -5,6 +5,7 @@ import './student-reminder-shopping.css'
 // coach-fit-pro-student-enhancements-build76-20261221
 import LaunchTransition from './LaunchTransition'
 import CommunityWorkspace from './CommunityWorkspace'
+import { recordClientFailure } from './clientDiagnostics'
 import {
   DEFAULT_WATER_REMINDER,
   WATER_REMINDER_INTERVAL_OPTIONS,
@@ -1994,16 +1995,7 @@ class AppErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
-    try {
-      window.localStorage.setItem('coachfitpro-last-error', JSON.stringify({
-        message: 'Erro inesperado',
-        type: String(error?.name || 'Error').replace(/[^A-Za-z]/g, '').slice(0, 40) || 'Error',
-        screen: (typeof window !== 'undefined' ? String(window.location.hash || window.location.pathname || '').slice(0, 40) : ''),
-        createdAt: new Date().toISOString(),
-      }))
-    } catch {
-      // A tela de contingência continua funcionando mesmo se o navegador bloquear storage.
-    }
+    recordClientFailure(error, 'interface')
     // Uma tentativa por sessão evita ciclos de recarga sem apagar rascunhos locais.
     try {
       const stage = window.sessionStorage.getItem(ERROR_RECOVERY_KEY) || '0'
@@ -16330,9 +16322,11 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     Promise.resolve(onLoadWorkoutSession(workout.id))
       .then((remoteValue) => {
         if (!active) return
-        const merged = mergeWorkoutSession(loadStudentWorkoutExecution(student?.id, workout?.id), remoteValue)
+        const localExecution = loadStudentWorkoutExecution(student?.id, workout?.id)
+        const merged = mergeWorkoutSession(localExecution, remoteValue)
         if (merged) {
-          skipNextPersistRef.current = true
+          // A newer local draft must be sent after reconnecting, not just displayed.
+          skipNextPersistRef.current = !localExecution || merged.updatedAt !== localExecution.updatedAt
           setActiveDayIndex(merged.activeDayIndex)
           setActiveExerciseIndex(merged.activeExerciseIndex)
           setSetLogs(merged.setLogs)
@@ -16358,6 +16352,13 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       })
     return () => { active = false }
   }, [dayIndex, days.length, executionStorageKey, hydrationAttempt, onLoadWorkoutSession, preview, student?.id, workout?.id])
+
+  useEffect(() => {
+    if (preview || !student?.id || !workout?.id) return undefined
+    const reconnect = () => setHydrationAttempt(attempt => attempt + 1)
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  }, [preview, student?.id, workout?.id])
 
   useEffect(() => {
     if (preview || !student?.id || !workout?.id) return
@@ -22736,6 +22737,10 @@ function StudentHomeDashboard({ student, patientMode = false, planNotice = null,
   const weeklyPercent = Math.min(100, Math.round((completedThisWeek / Math.max(1, weeklyTarget)) * 100))
   const monthlyPercent = Math.min(100, Math.round((completedThisMonth / Math.max(1, monthlyTarget)) * 100))
   const reward = buildStudentRewardStats({ studentId: student?.id, workoutLogs: patientMode ? [] : workoutLogs, completedThisWeek, completedThisMonth, waterPercent, questionnaireAssignments, bonusEvents, profileType: patientMode ? 'patient' : 'student' })
+  const weekKeys = new Set(weekProgress.map(day => day.key))
+  const weeklyEvents = reward.history.filter(event => weekKeys.has(getProductDateKey(new Date(event.at))))
+  const waterDays = weeklyEvents.filter(event => event.kind === 'water').length
+  const weeklyXp = weeklyEvents.reduce((total, event) => total + event.xp, 0)
   const priorityQuestionnaire = getStudentQuestionnairePriority(questionnaireAssignments, dismissedQuestionnairePriorityIds)
   const priorityIsAnamnesis = isAnamnesisAssignment(priorityQuestionnaire)
   const priorityIsRequired = Boolean(priorityQuestionnaire && priorityQuestionnaire.priorityRequired)
@@ -22801,11 +22806,19 @@ function StudentHomeDashboard({ student, patientMode = false, planNotice = null,
           </div>
         )}
 
+        <section className="student-weekly-summary" aria-label="Resumo da semana">
+          <div><strong>Resumo da semana</strong><small>Desde segunda-feira</small></div>
+          <div className="student-weekly-summary__metrics">
+            <span><b>{patientMode ? weeklyEvents.filter(event => event.kind === 'questionnaire').length : completedThisWeek}</b><small>{patientMode ? 'Questionários concluídos' : 'Treinos concluídos'}</small></span>
+            <span><b>{waterDays}</b><small>Dias com meta de água</small></span>
+            <span><b>{weeklyXp} XP</b><small>XP registrado</small></span>
+          </div>
+        </section>
         <details className="student-home-details-v2">
-          <summary><span><strong>Ver evolução e ranking</strong><small>XP, desafios, avaliações e histórico</small></span><NavIcon name="chevronDown" className="h-5 w-5" /></summary>
+          <summary><span><strong>Central de conquistas</strong><small>Selos, progresso, desafios e histórico de XP</small></span><NavIcon name="chevronDown" className="h-5 w-5" /></summary>
           <div className="student-home-details-content-v2">
             <div className="student-reward-ranking-card student-home-ranking-v2">
-              <div className="student-home-ranking-heading-v2"><div><span className="student-home-eyebrow-v2">RANKING DE EVOLUÇÃO</span><h3>{reward.levelName}</h3><p>{reward.xp} XP acumulados</p></div><div className="student-home-rank-next-v2"><small>Próximo selo</small><strong>{reward.nextLevelName}</strong><span>{reward.remainingXp > 0 ? 'faltam ' + reward.remainingXp + ' XP' : 'ranking máximo'}</span></div></div>
+              <div className="student-home-ranking-heading-v2"><div><RankMedal icon={reward.levelIcon} label={reward.levelName} size="sm" /><span className="student-home-eyebrow-v2">RANKING DE EVOLUÇÃO</span><h3>{reward.levelName}</h3><p>{reward.xp} XP acumulados</p></div><div className="student-home-rank-next-v2"><small>Próximo selo</small><strong>{reward.nextLevelName}</strong><span>{reward.remainingXp > 0 ? 'faltam ' + reward.remainingXp + ' XP' : 'ranking máximo'}</span></div></div>
               <div className="student-home-progress-track-v2" role="progressbar" aria-label="Progresso até o próximo selo" aria-valuemin="0" aria-valuemax="100" aria-valuenow={reward.progress}><span style={{ width: reward.progress + '%' }} /></div>
               <div className="student-home-badges-v2">{reward.badges.map((badge) => <div key={badge.label} className={'student-reward-badge-card ' + (badge.done ? 'is-done' : '')}><strong>{badge.label}</strong><span>{badge.detail}</span></div>)}</div>
               <div className="student-home-sources-v2">{reward.sources.map((source) => <div key={source.label} className="student-reward-source-card"><small>{source.label}</small><strong>{source.value}</strong><span>{source.detail}</span></div>)}</div>
@@ -29418,6 +29431,11 @@ function buildStudentPriorityItem({ student, checkins, workouts, workoutLogs, me
     factors.push('Baixa frequência')
     filterTags.push('baixa-adesao')
     reasons.push({ level: 'Atencao', text: 'baixa frequência nas últimas duas semanas', action: 'Reduza fricção da rotina e combine uma meta mínima para a semana.', view: 'treinos' })
+  }
+  if (!nutritionist && previousLogs14 >= 4 && logs14 >= 2 && logs14 <= previousLogs14 / 2) {
+    factors.push('Queda de frequência')
+    filterTags.push('baixa-adesao')
+    reasons.push({ level: 'Acompanhar', text: 'queda de frequência nas últimas duas semanas', action: 'Confira se a rotina mudou e combine um plano viável com o aluno.', view: 'mensagens' })
   }
 
   const mainReason = pickMainPriorityReason(reasons)

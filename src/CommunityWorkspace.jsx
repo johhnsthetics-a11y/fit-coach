@@ -3,6 +3,7 @@ import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
 import { SocialPost, SocialRanking, StoryStrip } from './CommunityTimeline'
 import { MentionInput } from './CommunityMentions'
 import CommunityBadge from './CommunityBadge'
+import { relativeTime } from './communitySocial'
 import './community-workspace.css'
 
 function contrastText(hex) {
@@ -185,6 +186,10 @@ export default function CommunityWorkspace({ professional = false, students = []
   const [memberPhotos, setMemberPhotos] = useState(null)
   const [blocks, setBlocks] = useState(null)
   const [socialRanking, setSocialRanking] = useState([])
+  const [replyInbox, setReplyInbox] = useState([])
+  const [replyEnabled, setReplyEnabled] = useState(null)
+  const [replyError, setReplyError] = useState('')
+  const [openReplyPost, setOpenReplyPost] = useState('')
   const [avatars, setAvatars] = useState(new Map())
   const [suspensions, setSuspensions] = useState([])
   const sentinel = useRef(null)
@@ -194,6 +199,33 @@ export default function CommunityWorkspace({ professional = false, students = []
   const loadedCount = useRef(10)
   const current = communities.find(item => item.id === selected)
   const owner = professional && current?.owner_id === actor
+  useEffect(() => {
+    if (!selected) return undefined
+    let active = true
+    let unavailable = false
+    const refresh = () => {
+      if (!active || unavailable || document.visibilityState === 'hidden') return
+      void api.replyNotifications(selected).then(rows => {
+        if (active) { setReplyInbox(rows); setReplyError('') }
+      }).catch(() => {
+        unavailable = true
+        if (active) setReplyError('Avisos de respostas indisponíveis no momento.')
+      })
+    }
+    setReplyInbox([]); setReplyError('')
+    refresh()
+    const timer = window.setInterval(refresh, 120000)
+    window.addEventListener('focus', refresh)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [selected])
+  useEffect(() => {
+    if (tab !== 'settings' || !selected) return undefined
+    let active = true
+    setReplyEnabled(null)
+    void api.replyPreference().then(value => { if (active) setReplyEnabled(value) })
+      .catch(() => { if (active) setReplyError('Não foi possível carregar a preferência de respostas.') })
+    return () => { active = false }
+  }, [selected, tab])
   useEffect(() => {
     if (!selected) return undefined
     let active = true
@@ -405,19 +437,28 @@ export default function CommunityWorkspace({ professional = false, students = []
         </header>
         {communities.length > 1 && <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <nav className="community-tabs" aria-label="Seções da comunidade">
-          {[['feed', 'Publicações'], ['ranking', 'Ranking'], ['members', 'Membros'], ['settings', 'Configurações']].map(([key, label]) =>
+          {[['feed', 'Publicações'], ['ranking', 'Ranking'], ['members', 'Membros'], ['activity', 'Atividade'], ['settings', 'Configurações']].map(([key, label]) =>
             <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => {
               setTab(key); setError(''); setNotice('')
               if (key === 'settings') void run(async () => {
                 setBlocks(await api.blocks())
                 if (owner) setSuspensions(await api.suspensions(selected))
               })
-            }}>{label}</button>)}
+              if (key === 'activity' && replyInbox.some(item => !item.read_at)) void run(async () => {
+                await api.readReplyNotifications(selected)
+                setReplyInbox(items => items.map(item => ({ ...item, read_at: item.read_at || new Date().toISOString() })))
+              })
+            }}>{label}{key === 'activity' && replyInbox.some(item => !item.read_at) ? ' •' : ''}</button>)}
         </nav>
         {brandingOpen && <BrandingDialog current={current} logoUrl={brandLogo} busy={busy} saveError={error} onClose={() => setBrandingOpen(false)} onSave={(color, accent, file) => run(async () => {
           await api.saveBranding(selected, color, accent, file, current.brand_logo_path); await loadCommunities(); setBrandingOpen(false); setNotice('Identidade atualizada.')
         })} />}
         {tab === 'settings' && <div className="community-compose"><h3>Configurações da comunidade</h3>
+          {replyEnabled !== null && <label className="community-reply-toggle"><input type="checkbox" checked={replyEnabled} disabled={busy} onChange={event => {
+            const enabled = event.target.checked
+            void run(async () => { setReplyEnabled(await api.replyPreference(enabled)) })
+          }} /> Avisar sobre respostas na comunidade</label>}
+          {replyError && <p role="status">{replyError}</p>}
           {!owner && <button type="button" disabled={busy} onClick={() => run(async () => { await api.setRankingVisibility(selected, Boolean(socialRanking.find(r => r.is_self)?.is_hidden)); await refreshRanking() })}>{socialRanking.find(r => r.is_self)?.is_hidden ? 'Participar do ranking' : 'Ocultar meu perfil do ranking'}</button>}
           <h3>Participantes bloqueados</h3>{blocks === null ? <p>Carregando…</p> : blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" disabled={busy} onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
         {tab === 'settings' && owner && suspensions.length > 0 && <div className="community-compose"><h3>Participantes suspensos</h3>{suspensions.map(s => <button key={s.student_id} type="button" disabled={busy} onClick={() => run(async () => { await api.restoreMember(selected, s.student_id); setSuspensions(await api.suspensions(selected)); await refreshRanking() })}>Restaurar {students.find(item => item.id === s.student_id)?.name || 'participante'}</button>)}</div>}
@@ -432,6 +473,16 @@ export default function CommunityWorkspace({ professional = false, students = []
           </label>)}</div>
           {!students.length && <p>Cadastre alunos ou pacientes na carteira primeiro.</p>}
         </div>}
+        {tab === 'activity' && <section className="community-compose"><h3>Respostas para você</h3>
+          {replyError ? <p role="status">{replyError}</p> : replyInbox.length ? replyInbox.map(item =>
+            <button type="button" className="community-reply-event" key={item.comment_id} disabled={busy} onClick={() => run(async () => {
+              const post = await api.postForReply(selected, item.post_id)
+              setPosts(rows => [post, ...rows.filter(row => row.id !== post.id)])
+              setOpenReplyPost(post.id); setTab('feed')
+            })}><strong>Nova resposta na comunidade</strong><small>{relativeTime(item.created_at)} · Abrir comentários</small></button>)
+            : <p>Nenhuma resposta por enquanto.</p>}
+          <button type="button" onClick={() => setTab('feed')}>Voltar às publicações</button>
+        </section>}
         {tab === 'feed' && <>
         <StoryStrip entries={ranked.filter(r => !r.is_hidden).map((r, index) => ({ ...r, position: index + 1 }))} selfId={socialRanking.find(r => r.is_self)?.id} onRanking={() => setTab('ranking')} />
         <div className="community-composer">
@@ -455,7 +506,7 @@ export default function CommunityWorkspace({ professional = false, students = []
           pullStart.current = null
         }}>
           <div className="community-feed">
-            {posts.map(post => <SocialPost key={post.id} post={{ ...post, avatar_url: avatars.get(post.author_id)?.url, author_label: avatars.get(post.author_id)?.name || post.author_label }} actor={actor} owner={owner} avatars={avatars} onChanged={handlePostChanged} onError={setError} />)}
+            {posts.map(post => <SocialPost key={post.id} post={{ ...post, avatar_url: avatars.get(post.author_id)?.url, author_label: avatars.get(post.author_id)?.name || post.author_label }} actor={actor} owner={owner} avatars={avatars} initialCommentsOpen={openReplyPost === post.id} onCommentsClose={() => setOpenReplyPost('')} onChanged={handlePostChanged} onError={setError} />)}
             {!posts.length && <p className="community-empty">Nenhuma publicação ainda. Comece a conversa com uma mensagem.</p>}
             {hasMore && <div ref={sentinel}><button type="button" disabled={busy} onClick={more}>Carregar mais</button></div>}
           </div>

@@ -160,8 +160,8 @@ function CommentsSheet({ postId, communityId, actor, avatars, onClose, onChanged
   </dialog>
 }
 
-export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) {
-  const [sheet, setSheet] = useState(false)
+export function SocialPost({ post, actor, owner, avatars, onChanged, onError, initialCommentsOpen = false, onCommentsClose }) {
+  const [sheet, setSheet] = useState(initialCommentsOpen)
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(null)
   const preview = post.preview?.[0] || null
@@ -190,7 +190,7 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
       <button type="button" onClick={() => setSheet(true)} aria-label="Abrir comentários"><Icon name="comment" /> {count}</button></div>
     {preview && count > 0 && <p className="social-preview"><strong>{avatars?.get(preview.author_id)?.name || preview.author_label}</strong> {preview.body}</p>}
     {count > 0 && <button type="button" className="social-text-button" onClick={() => setSheet(true)}>Ver os {count} comentários</button>}
-    {sheet && <CommentsSheet postId={post.id} communityId={post.community_id} actor={actor} avatars={avatars} onClose={() => setSheet(false)} onChanged={onChanged} onError={onError} />}
+    {sheet && <CommentsSheet postId={post.id} communityId={post.community_id} actor={actor} avatars={avatars} onClose={() => { setSheet(false); onCommentsClose?.() }} onChanged={onChanged} onError={onError} />}
     {reports !== null && <section className="community-inline-form"><strong>Denúncias da publicação</strong>
       {reports.length ? reports.map((item, index) => <p key={index}>{item.reason}</p>) : <p>Nenhuma denúncia recebida.</p>}
       <button type="button" onClick={() => setReports(null)}>Fechar denúncias</button></section>}
