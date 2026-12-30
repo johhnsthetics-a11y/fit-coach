@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { communityInitials, groupComments, rankingLevel, relativeTime } from '../src/communitySocial.js'
+import { communityInitials, groupComments, rankingLevel, rankingProgress, relativeTime } from '../src/communitySocial.js'
 
 test('relative times handle recent and invalid dates', () => {
   const now = Date.parse('2026-12-01T12:00:00Z')
@@ -20,4 +20,11 @@ test('comment replies stay with their parent and initials are stable', () => {
   assert.deepEqual(roots[0].replies.map(item => item.id), ['b'])
   assert.equal(roots.length, 2)
   assert.equal(communityInitials('Marina Lima'), 'ML')
+})
+
+test('personal progress respects level boundaries and the final level', () => {
+  assert.deepEqual(rankingProgress(225), { level: 'Selo Bronze', nextLevel: 'Selo Prata', remaining: 225, percent: 50 })
+  assert.equal(rankingProgress(450).percent, 0)
+  assert.equal(rankingProgress(1600).nextLevel, 'Elite Coach Fit')
+  assert.deepEqual(rankingProgress(3000), { level: 'Elite Coach Fit', nextLevel: null, remaining: 0, percent: 100 })
 })

@@ -91,6 +91,10 @@
 .social-post > .social-preview { margin: 2px 0; font-size: 14px; }
 .social-ranking { display: grid; gap: 8px; max-width: 850px; }
 .social-ranking header { justify-content: space-between; }
+.social-personal-progress { display: grid; gap: 0.45rem; padding: 0.85rem; border: 1px solid var(--social-line); border-radius: 12px; }
+.social-personal-progress > div { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+.social-personal-progress progress { width: 100%; height: 8px; accent-color: var(--social-accent); }
+.social-personal-progress small { color: var(--social-muted); }
 .social-periods { display: flex; padding: 4px; border-radius: 14px; background: var(--social-card); }
 .community-workspace .social-periods button { flex: 1; min-height: 44px; border: 0; background: transparent; }
 .community-workspace .social-periods button[aria-pressed=true] { background: var(--social-accent) !important; color: var(--social-on-accent) !important; }

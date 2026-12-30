@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { communityApi as api } from './supabaseApi'
-import { communityInitials, groupComments, rankingLevel, relativeTime } from './communitySocial'
+import { communityInitials, groupComments, rankingProgress, relativeTime } from './communitySocial'
+import CommunityBadge from './CommunityBadge'
 import { MentionInput, MentionText } from './CommunityMentions'
 import './community-timeline.css'
 
@@ -66,11 +67,18 @@ export function SocialRanking({ entries, selfId, onClose }) {
   const [period, setPeriod] = useState('all')
   const field = { week: 'weekXp', month: 'monthXp', all: 'xp' }[period]
   const rows = [...entries].sort((a, b) => b[field] - a[field] || a.name.localeCompare(b.name, 'pt-BR'))
+  const self = entries.find(item => item.id === selfId)
+  const progress = self ? rankingProgress(self.xp) : null
   return <section className="social-ranking"><header><h3>Ranking da turma</h3><button type="button" onClick={onClose}>Voltar ao feed</button></header>
+    {progress && <div className="social-personal-progress">
+      <div><strong>Seu progresso</strong><CommunityBadge xp={self.xp} /></div>
+      <progress value={progress.percent} max={100} aria-label="Progresso até o próximo selo" />
+      <small>{progress.nextLevel ? `Faltam ${progress.remaining.toLocaleString('pt-BR')} XP para ${progress.nextLevel}.` : 'Nível máximo alcançado.'}</small>
+    </div>}
     <div className="social-periods" aria-label="Período">{[['week', 'Semana'], ['month', 'Mês'], ['all', 'Geral']].map(([key, label]) => <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}>{label}</button>)}</div>
     {rows.length ? rows.map((item, index) => <div className={`social-rank-row ${item.id === selfId ? 'is-self' : ''}`} key={item.id}>
       <b>{index + 1}º</b><SocialAvatar name={item.name} photo={item.photo} ring={index < 3 ? index + 1 : null} />
-      <span><strong>{item.id === selfId ? 'Você' : item.name}</strong><small>{rankingLevel(item.xp)}</small></span><b className="social-xp">{(item[field] || 0).toLocaleString('pt-BR')} XP</b>
+      <span><strong>{item.id === selfId ? 'Você' : item.name}</strong><CommunityBadge xp={item.xp} /></span><b className="social-xp">{(item[field] || 0).toLocaleString('pt-BR')} XP</b>
     </div>) : <p className="social-muted">Ainda não há participantes no ranking.</p>}
   </section>
 }

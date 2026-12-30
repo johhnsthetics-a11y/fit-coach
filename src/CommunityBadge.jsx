@@ -5,6 +5,7 @@ const finishes = {
   'Selo Prata': ['#d5e1e8', '#728693'],
   'Selo Ouro': ['#ffd36b', '#a66b15'],
   'Selo Diamante': ['#77e3e7', '#397cbd'],
+  'Elite Coach Fit': ['#b6a3ff', '#6541b1'],
 }
 
 export default function CommunityBadge({ xp }) {

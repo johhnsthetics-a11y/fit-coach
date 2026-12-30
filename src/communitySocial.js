@@ -25,3 +25,16 @@ export function rankingLevel(xp) {
   if (xp >= 450) return 'Selo Prata'
   return 'Selo Bronze'
 }
+
+export function rankingProgress(value) {
+  const xp = Math.max(0, Number(value) || 0)
+  const levels = [0, 450, 900, 1600, 2600]
+  const index = levels.findLastIndex(threshold => xp >= threshold)
+  const next = levels[index + 1]
+  return {
+    level: rankingLevel(xp),
+    nextLevel: next === undefined ? null : rankingLevel(next),
+    remaining: next === undefined ? 0 : next - xp,
+    percent: next === undefined ? 100 : Math.round((xp - levels[index]) / (next - levels[index]) * 100),
+  }
+}
