@@ -221,6 +221,25 @@
 .community-workspace .community-tabs button[aria-current='page'] { color: var(--community-accent); border-bottom: 3px solid var(--community-accent); }
 .community-member-heading { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; }
 .community-member-heading p, .community-member-name small { color: var(--community-muted); font-size: 0.82rem; }
+.community-directory { display: grid; gap: 0.9rem; min-width: 0; }
+.community-directory-count { color: var(--community-muted); font-size: 0.85rem; }
+.community-directory-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 0.65rem;
+}
+.community-directory-person {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-width: 0;
+  padding: 0.8rem;
+  border: 1px solid var(--community-border);
+  border-radius: 12px;
+  background: var(--community-surface);
+}
+.community-directory-person .community-member-name { min-width: 0; overflow-wrap: anywhere; }
+.community-directory label input { min-height: 44px; }
 .community-members label { padding: 0.7rem; border: 1px solid var(--community-border); border-radius: 10px; }
 .community-workspace .community-members {
   grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem;

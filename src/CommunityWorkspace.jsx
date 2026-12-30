@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
 import { SocialPost, SocialRanking, StoryStrip } from './CommunityTimeline'
 import { MentionInput } from './CommunityMentions'
+import { rankingLevel } from './communitySocial'
 import './community-workspace.css'
 
 function contrastText(hex) {
@@ -16,6 +17,46 @@ function MemberAvatar({ student }) {
   const initials = (student.name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()
   return <span className="community-member-avatar" aria-hidden="true">{student.photo && !failed
     ? <img src={student.photo} alt="" loading="lazy" onError={() => setFailed(true)} /> : initials}</span>
+}
+
+function CommunityDirectory({ communityId, ownerId, actor, avatars, ranking }) {
+  const [people, setPeople] = useState(null)
+  const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const [search, setSearch] = useState('')
+  const [limit, setLimit] = useState(40)
+  useEffect(() => {
+    let active = true
+    setPeople(null); setError(''); setLimit(40)
+    void api.participants(communityId).then(rows => { if (active) setPeople(rows) })
+      .catch(() => { if (active) setError('Não foi possível carregar os membros agora.') })
+    return () => { active = false }
+  }, [communityId, attempt])
+  const normalize = value => (value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR')
+  const rows = (people || []).map(person => ({
+    ...person, name: avatars.get(person.user_id)?.name || person.name || 'Participante',
+  })).filter(person => normalize(person.name).includes(normalize(search.trim())))
+  return <section className="community-directory">
+    <header className="community-member-heading"><div><h3>Membros da comunidade</h3>
+      <p>Conheça os participantes deste grupo.</p></div>
+      {people && <span className="community-directory-count">{people.length} membros</span>}
+    </header>
+    <label>Buscar membro<input type="search" placeholder="Buscar por nome" value={search} onChange={event => { setSearch(event.target.value); setLimit(40) }} /></label>
+    {error ? <div role="alert"><p>{error}</p><button type="button" onClick={() => setAttempt(n => n + 1)}>Tentar novamente</button></div>
+      : !people ? <p role="status">Carregando membros…</p>
+      : !rows.length ? <p className="community-empty">{search.trim() ? 'Nenhum membro encontrado.' : 'Ainda não há membros disponíveis.'}</p>
+      : <div className="community-directory-list">{rows.slice(0, limit).map(person => {
+        const avatar = avatars.get(person.user_id)
+        const rank = avatar?.studentId ? ranking.find(item => item.id === avatar.studentId && !item.is_hidden) : null
+        return <article className="community-directory-person" key={person.user_id}>
+          <MemberAvatar student={{ name: person.name, photo: avatar?.url }} />
+          <div className="community-member-name"><strong>{person.name}{person.user_id === actor ? ' · Você' : ''}</strong>
+            <small>{person.user_id === ownerId ? 'Profissional responsável' : rank ? rankingLevel(rank.xp) : 'Membro'}</small>
+          </div>
+        </article>
+      })}</div>}
+    {rows.length > limit && <button type="button" onClick={() => setLimit(n => n + 40)}>Mostrar mais</button>}
+  </section>
 }
 
 function BrandingDialog({ current, logoUrl, busy, saveError, onClose, onSave }) {
@@ -363,7 +404,7 @@ export default function CommunityWorkspace({ professional = false, students = []
         </header>
         {communities.length > 1 && <label>Comunidade<select value={selected} onChange={event => setSelected(event.target.value)}>{communities.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
         <nav className="community-tabs" aria-label="Seções da comunidade">
-          {[['feed', 'Publicações'], ['ranking', 'Ranking'], ...(owner ? [['members', 'Membros']] : []), ['settings', 'Configurações']].map(([key, label]) =>
+          {[['feed', 'Publicações'], ['ranking', 'Ranking'], ['members', 'Membros'], ['settings', 'Configurações']].map(([key, label]) =>
             <button key={key} type="button" aria-current={tab === key ? 'page' : undefined} onClick={() => {
               setTab(key); setError(''); setNotice('')
               if (key === 'settings') void run(async () => {
@@ -380,6 +421,7 @@ export default function CommunityWorkspace({ professional = false, students = []
           <h3>Participantes bloqueados</h3>{blocks === null ? <p>Carregando…</p> : blocks.length ? blocks.map(b => <button key={b.blocked_id} type="button" disabled={busy} onClick={() => run(async () => { await api.unblock(b.blocked_id); setBlocks(await api.blocks()); await refreshFeed() })}>Desbloquear {b.blocked_id.slice(0, 8)}</button>) : <p>Nenhum bloqueio ativo.</p>}</div>}
         {tab === 'settings' && owner && suspensions.length > 0 && <div className="community-compose"><h3>Participantes suspensos</h3>{suspensions.map(s => <button key={s.student_id} type="button" disabled={busy} onClick={() => run(async () => { await api.restoreMember(selected, s.student_id); setSuspensions(await api.suspensions(selected)); await refreshRanking() })}>Restaurar {students.find(item => item.id === s.student_id)?.name || 'participante'}</button>)}</div>}
         {tab === 'ranking' && <SocialRanking entries={ranked.filter(r => !r.is_hidden)} selfId={socialRanking.find(r => r.is_self)?.id} onClose={() => setTab('feed')} />}
+        {!owner && tab === 'members' && <CommunityDirectory key={selected} communityId={selected} ownerId={current.owner_id} actor={actor} avatars={avatars} ranking={socialRanking} />}
         {owner && tab === 'members' && <div className="community-compose">
           <div className="community-member-heading"><div><h3>Membros da comunidade</h3><p>Selecione alunos ou pacientes da sua carteira.</p></div><button type="button" disabled={busy || !students.some(s => !members.includes(s.id))} onClick={addAll}>Adicionar todos</button></div>
           <label>Buscar na carteira<input type="search" value={memberSearch} onChange={event => setMemberSearch(event.target.value)} placeholder="Nome do aluno ou paciente" /></label>
