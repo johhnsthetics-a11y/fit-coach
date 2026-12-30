@@ -4,7 +4,28 @@ import { readFile } from 'node:fs/promises'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { createServer } from 'vite'
-import { findWorkoutDayIndexForDate, getLocalWeekdayIndex } from '../src/workoutDaySelection.js'
+import { findWorkoutDayIndexForDate, getLocalWeekdayIndex, getWorkoutWeekdayIndex, getWorkoutRestMessage } from '../src/workoutDaySelection.js'
+
+test('mensagens de descanso variam por semana e preservam o próximo treino real', () => {
+  const date = new Date(2026, 11, 30, 12)
+  const input = { date, selectedWeekday: date.getDay(), nextName: 'Membros superiores', nextWeekday: 5 }
+  const first = getWorkoutRestMessage(input)
+  assert.deepEqual(getWorkoutRestMessage(input), first)
+  assert.match(first.description, /Membros superiores.*sexta-feira/)
+  const nextWeek = getWorkoutRestMessage({ ...input, date: new Date(2027, 0, 6, 12) })
+  assert.notEqual(nextWeek.title, first.title)
+  const otherDay = getWorkoutRestMessage({ ...input, selectedWeekday: 0, nextName: '' })
+  assert.equal(otherDay.description, 'Recarregue as energias.')
+  assert.notEqual(otherDay.title, first.title)
+})
+
+test('calendário agrupa treinos pelo dia explícito sem inventar datas', () => {
+  assert.equal(getWorkoutWeekdayIndex('Quarta-feira · Cardio'), 3)
+  assert.equal(getWorkoutWeekdayIndex('Quarta-feira · Força'), 3)
+  assert.equal(getWorkoutWeekdayIndex('Sábado'), 6)
+  assert.equal(getWorkoutWeekdayIndex('Treino principal'), -1)
+  assert.equal(getWorkoutWeekdayIndex('Segunda ou terça'), -1)
+})
 import { getWorkoutTechniqueBadge, normalizeWorkoutTechniqueColor, normalizeWorkoutTechniqueName } from '../src/workoutTechnique.js'
 
 // Render the actual route and all its children. A source-string check/build
@@ -1204,7 +1225,7 @@ test('sugestão de treino hoje exige dia da semana explícito e correspondência
   assert.equal(findWorkoutDayIndexForDate([{ day: todayLabel }], new Date(Number.NaN)), -1)
 })
 
-test('dia genérico continua exigindo escolha manual e dia explícito abre o overview de hoje sem iniciar a sessão', () => {
+test('calendário mostra treinos agendados sem iniciar ou gravar uma sessão', () => {
   const todayLabel = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'][new Date().getDay()]
   const selectionCalls = []
   const renderWorkout = (day) => renderToString(React.createElement(StudentWorkoutExecution, {
@@ -1214,11 +1235,11 @@ test('dia genérico continua exigindo escolha manual e dia explícito abre o ove
   }))
   const generic = renderWorkout('Dia 1')
   const scheduled = renderWorkout(todayLabel)
-  assert.match(generic, /Abrir treino/)
+  assert.match(generic, /Iniciar treino/)
   assert.doesNotMatch(generic, /TREINO DE HOJE/)
-  assert.match(scheduled, /student-workout-figma-overview-title/)
-  assert.match(scheduled, /TREINO DE HOJE/)
-  assert.match(scheduled, new RegExp(todayLabel))
+  assert.match(scheduled, /student-workout-week/)
+  assert.match(scheduled, /Calendário de treinos/)
+  assert.match(scheduled, /Treino do dia/)
   assert.match(scheduled, /Iniciar treino/)
   assert.doesNotMatch(scheduled, /student-workout-figma-execution-topbar/)
   assert.deepEqual(selectionCalls, [], 'a sugestão não grava nem seleciona o dia por conta própria')

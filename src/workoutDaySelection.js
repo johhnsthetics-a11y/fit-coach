@@ -14,6 +14,41 @@ export function getLocalWeekdayIndex(date = new Date()) {
   return Number.isNaN(candidate.getTime()) ? -1 : candidate.getDay()
 }
 
+export function getWorkoutWeekdayIndex(label) {
+  const words = normalizeWeekdayLabel(label).split(' ')
+  const matches = WEEKDAY_ROOTS.map((root, index) => words.includes(root) ? index : -1).filter(index => index >= 0)
+  return matches.length === 1 ? matches[0] : -1
+}
+
+export function getWorkoutRestMessage({ date = new Date(), selectedWeekday, isToday = selectedWeekday === date.getDay(), nextName, nextWeekday } = {}) {
+  const today = date.getDay()
+  const week = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() - ((today + 6) % 7)) / 604800000)
+  const variation = ((week + selectedWeekday) % 4 + 4) % 4
+  const todayTitles = [
+    'Hoje o único peso é o do travesseiro.',
+    'Hoje a recuperação é o seu treino.',
+    'Dia de descansar e recarregar.',
+    'Hoje é dia de dar uma pausa nos pesos.',
+  ]
+  const otherTitles = [
+    'Dia do travesseiro: sem treino por aqui.',
+    'Uma pausa no calendário.',
+    'Sem treino programado para este dia.',
+    'Dia de recuperação na agenda.',
+  ]
+  const weekdays = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+  const nextDay = weekdays[nextWeekday]
+  const title = (isToday ? todayTitles : otherTitles)[variation]
+  if (!nextName || !nextDay) return { title, description: 'Recarregue as energias.' }
+  const descriptions = [
+    `Recarregue as energias: seu próximo treino é ${nextName}, ${nextDay}.`,
+    `Aproveite a pausa. Próximo treino: ${nextName}, ${nextDay}.`,
+    `Recupere as energias para ${nextName}, ${nextDay}.`,
+    `Seu próximo desafio é ${nextName}, ${nextDay}. Até lá, descanse.`,
+  ]
+  return { title, description: descriptions[variation] }
+}
+
 /**
  * Returns a day index only when its explicit label names today's local weekday
  * and exactly one day matches. Generic labels such as "Dia 1" remain manual.

@@ -1,4 +1,116 @@
 /* Student workout: five Figma stages adapted to the Coach Fit Pro dark theme. */
+.student-workout-week-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--sw-text);
+}
+.student-workout-week-heading button { display: grid; width: 44px; height: 44px; place-items: center; }
+.student-workout-chevron-left { transform: rotate(180deg); }
+.student-workout-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--sw-line);
+  border-radius: 18px;
+  background: var(--sw-panel);
+}
+.student-workout-week button {
+  display: flex;
+  min-height: 62px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--sw-muted);
+}
+.student-workout-week button span { font-size: 10px; font-weight: 700; }
+.student-workout-week button strong { font-size: 17px; color: var(--sw-text); }
+.student-workout-week button i { width: 5px; height: 5px; border-radius: 50%; }
+.student-workout-week button i.has-workout { background: var(--sw-accent); }
+.student-workout-week button[aria-pressed="true"] {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent-soft);
+  color: var(--sw-accent);
+}
+.student-workout-schedule-back {
+  min-height: 44px;
+  color: var(--sw-accent);
+  font-weight: 700;
+  text-align: left;
+}
+.student-workout-rest-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--sw-line);
+  border-radius: 18px;
+  background: var(--sw-panel);
+}
+.student-workout-rest-card > span {
+  flex: none;
+  color: var(--sw-accent);
+  background: var(--sw-accent-soft);
+  font-size: 24px;
+}
+.student-workout-rest-card strong { color: var(--sw-text); }
+.student-workout-rest-card p { color: var(--sw-muted); }
+.student-workout-schedule .mobile-workout-overview-heading-v24 {
+  display: flex !important;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--sw-line) !important;
+  border-radius: 18px !important;
+  background: var(--sw-panel) !important;
+  padding: 14px !important;
+}
+.student-workout-schedule .student-workout-schedule-card-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--sw-accent-soft);
+  color: var(--sw-accent);
+}
+.student-workout-schedule .mobile-workout-overview-heading-v24 > .student-workout-schedule-card-icon { order: 1; margin-left: auto; }
+.student-workout-schedule .mobile-workout-day-card-v24 {
+  display: grid !important;
+  min-height: 0;
+  grid-template-columns: 1fr;
+  gap: 12px !important;
+}
+.student-workout-schedule .student-workout-schedule-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.student-workout-schedule .student-workout-schedule-card-head > div > span {
+  color: var(--sw-accent);
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.student-workout-schedule-status {
+  display: inline-block;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: var(--sw-accent-soft);
+  padding: 3px 9px;
+  color: var(--sw-accent);
+  font-size: 12px;
+}
+.student-workout-schedule .mobile-workout-day-card-actions-v4 button {
+  width: 100%;
+  background: var(--sw-accent-strong) !important;
+  color: #071c18 !important;
+  -webkit-text-fill-color: #071c18 !important;
+}
 .student-workout-figma-screen {
   --sw-bg: #0d1918;
   --sw-panel: #142522;

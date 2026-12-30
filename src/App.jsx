@@ -43,7 +43,7 @@ import { filterStudents } from './studentDirectory'
 import { findStudentImportDuplicate } from './studentImport'
 import { getCheckinScheduleStatus, normalizeCheckinScheduleDate, shouldNotifyCheckinSchedule } from './checkinSchedule'
 import { loadStudentPortalWithRetry, requireStudentBootstrapForSession } from './studentFirstPassword'
-import { findWorkoutDayIndexForDate } from './workoutDaySelection'
+import { findWorkoutDayIndexForDate, getWorkoutWeekdayIndex, getWorkoutRestMessage } from './workoutDaySelection'
 import {
   QUESTIONNAIRE_TYPES,
   buildAnamnesisCustomAnswers,
@@ -16068,6 +16068,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const [completionToken, setCompletionToken] = useState(initialExecution?.completionToken || createWorkoutCompletionToken)
   const [completedLog, setCompletedLog] = useState(initialExecution?.completedLog || null)
   const [showCompletedOverview, setShowCompletedOverview] = useState(Boolean(initialExecution?.completedLog))
+  const [showWorkoutSchedule, setShowWorkoutSchedule] = useState(!preview && (!initialExecution || Boolean(initialExecution.completedLog)))
+  const [scheduleWeekday, setScheduleWeekday] = useState(() => new Date().getDay())
+  const [scheduleWeekOffset, setScheduleWeekOffset] = useState(0)
   const [restRemaining, setRestRemaining] = useState(initialRestSnapshot?.remainingSeconds || 0)
   const [restPaused, setRestPaused] = useState(Boolean(initialRestSnapshot?.paused))
   const [restEndAtMs, setRestEndAtMs] = useState(initialRestSnapshot?.paused ? 0 : (initialRestSnapshot?.endAtMs || 0))
@@ -16310,6 +16313,9 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     setCompletionToken(saved?.completionToken || createWorkoutCompletionToken())
     setCompletedLog(saved?.completedLog || null)
     setShowCompletedOverview(Boolean(saved?.completedLog))
+    setShowWorkoutSchedule(!preview && (!saved || Boolean(saved.completedLog)))
+    setScheduleWeekday(new Date().getDay())
+    setScheduleWeekOffset(0)
     setMessage(saved?.completedLog ? (saved.completedLog.endedEarly ? 'Treino encerrado. Seu progresso foi mantido.' : 'Treino já concluído. O XP foi registrado uma única vez.') : '')
     setError('')
     if (preview || !onLoadWorkoutSession || !workout?.id) {
@@ -16338,6 +16344,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           setCompletionToken(merged.completionToken)
           setCompletedLog(merged.completedLog)
           setShowCompletedOverview(Boolean(merged.completedLog))
+          setShowWorkoutSchedule(!preview && Boolean(merged.completedLog))
           onSessionHydrated?.(merged)
         } else if (executionChanged) {
           onSessionHydrated?.({ durationSeconds: 0, timerStartedAt: '' })
@@ -16904,6 +16911,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   }
 
   function selectDay(nextDayIndex) {
+    setShowWorkoutSchedule(false)
     if (completedLog && nextDayIndex !== activeDayIndex && !preview) startNewWorkoutSession()
     setShowCompletedOverview(false)
     if (nextDayIndex !== activeDayIndex) {
@@ -17357,48 +17365,87 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     )
   }
 
-  if (!daySelected || (showCompletedOverview && completedLog && !preview)) {
+  if (showWorkoutSchedule || !daySelected || (showCompletedOverview && completedLog && !preview)) {
+    const scheduledDays = days.map((day, index) => ({ day, index, weekday: getWorkoutWeekdayIndex(day.day) }))
+    const undatedDays = scheduledDays.filter(entry => entry.weekday < 0)
+    const selectedDays = scheduledDays.filter(entry => entry.weekday === scheduleWeekday)
+    const nextScheduledDay = Array.from({ length: 7 }, (_, offset) => (scheduleWeekday + offset + 1) % 7)
+      .flatMap(weekday => scheduledDays.filter(entry => entry.weekday === weekday))[0]
+    const weekStart = new Date()
+    weekStart.setHours(12, 0, 0, 0)
+    weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7) + scheduleWeekOffset * 7)
+    const selectedDate = new Date(weekStart)
+    selectedDate.setDate(selectedDate.getDate() + ((scheduleWeekday + 6) % 7))
+    const isScheduleToday = selectedDate.toDateString() === new Date().toDateString()
+    const restMessage = getWorkoutRestMessage({
+      selectedWeekday: scheduleWeekday,
+      isToday: isScheduleToday,
+      nextName: nextScheduledDay ? nextScheduledDay.day.focus || workout.title || 'Treino' : '',
+      nextWeekday: nextScheduledDay?.weekday,
+    })
     return (
-      <section className={'mobile-workout-student-experience-v2 mobile-workout-design-v24 mobile-workout-overview-v24 student-workout-build30-experience student-workout-build30-overview ' + (compact ? 'is-compact' : '')} data-preview={preview ? 'true' : 'false'} data-preview-screen={preview ? previewModeStage : undefined} aria-busy={syncState === 'loading'}>
+      <section className={'mobile-workout-student-experience-v2 mobile-workout-design-v24 mobile-workout-overview-v24 student-workout-figma-screen student-workout-schedule student-workout-build30-experience student-workout-build30-overview ' + (compact ? 'is-compact' : '')} data-preview={preview ? 'true' : 'false'} data-preview-screen={preview ? previewModeStage : undefined} aria-busy={syncState === 'loading'}>
         {sessionSyncFeedback}
         <header className="mobile-workout-student-experience-head-v2 mobile-workout-overview-heading-v24">
+          <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name="dumbbell" className="h-5 w-5" /></span>
           <div>
             <p>Programa atual</p>
             <h3>{workout.title || 'Treinos'}</h3>
             <span>{(workout.focus || student?.goal || 'Plano personalizado') + (workout.level ? ' · ' + workout.level : '')}</span>
           </div>
-          <strong>{formatCount(days.length, 'dia')}</strong>
         </header>
-
-        <div className="mobile-workout-program-card-v4 mobile-workout-program-card-v24">
-          <div><span>Objetivo</span><strong>{workout.focus || student?.goal || 'Personalizado'}</strong></div>
-          {workout.level || student?.level ? <div><span>Nível</span><strong>{workout.level || student?.level}</strong></div> : null}
-          {workout.frequency ? <div><span>Frequência</span><strong>{workout.frequency}</strong></div> : null}
-        </div>
 
         {!preview && onOpenProgress ? <button type="button" className="student-workout-open-progress-v13" aria-label="Minha evolução" onClick={onOpenProgress}><NavIcon name="chart" className="h-5 w-5" /><span><strong>Minha evolução</strong><small>Cargas, repetições e recordes dos exercícios</small></span><NavIcon name="chevronRight" className="h-4 w-4" /></button> : null}
 
+        <div className="student-workout-week-heading">
+          <button type="button" aria-label="Semana anterior" onClick={() => setScheduleWeekOffset(offset => offset - 1)}><NavIcon name="chevronRight" className="student-workout-chevron-left h-5 w-5" /></button>
+          <strong>Semana</strong>
+          <button type="button" aria-label="Próxima semana" onClick={() => setScheduleWeekOffset(offset => offset + 1)}><NavIcon name="chevronRight" className="h-5 w-5" /></button>
+        </div>
+        <nav className="student-workout-week" aria-label="Calendário de treinos">
+          {[1, 2, 3, 4, 5, 6, 0].map((weekday, offset) => {
+            const date = new Date(weekStart)
+            date.setDate(date.getDate() + offset)
+            const count = scheduledDays.filter(entry => entry.weekday === weekday).length
+            return <button type="button" key={weekday} aria-pressed={scheduleWeekday === weekday} onClick={() => setScheduleWeekday(weekday)}>
+              <span>{['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][weekday]}</span>
+              <strong>{date.getDate()}</strong><i aria-label={count ? `${count} treino(s)` : 'Sem treino'} className={count ? 'has-workout' : ''} />
+            </button>
+          })}
+        </nav>
         <div id="student-workout-day-selector" className="mobile-workout-day-list-v4 mobile-workout-day-list-v24">
-          {days.map((day, index) => {
+          {selectedDays.length === 0 ? <div className="mobile-workout-rest-day-v3 student-workout-rest-card" role="status">
+            <span aria-hidden="true">☾</span>
+            <div><strong>{restMessage.title}</strong>
+              <p>{restMessage.description}</p>
+            </div>
+          </div> : null}
+          {[...selectedDays, ...undatedDays].map(({ day, index }) => {
             const dayExercises = getWorkoutExercisesArray(day.exercises)
             const lastLog = getWorkoutDayLastLog(workoutLogs, workout?.id, dayExercises)
+            const inProgress = scheduleWeekOffset === 0 && index === activeDayIndex && hasPersistedSessionProgress && !completedLog
+            const completed = Boolean(scheduleWeekOffset === 0 && completedLog && index === activeDayIndex)
+            const cardioOnly = dayExercises.length > 0 && dayExercises.every(isCardioExercise)
             return (
               <article key={day.id || day.day + '-' + index} className="mobile-workout-day-card-v4 mobile-workout-day-card-v24">
-                <div>
-                  <span>{'Dia ' + (index + 1)}</span>
-                  <h4>{day.day || 'Treino'}</h4>
-                  <p>{day.focus || workout.focus || 'Treino personalizado'}</p>
-                  <small>{lastLog ? 'Concluído anteriormente' : 'Ainda não realizado'} · {formatCount(dayExercises.length, 'exercício')}</small>
+                <div className="student-workout-schedule-card-head">
+                  <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name={cardioOnly ? 'activity' : 'dumbbell'} className="h-5 w-5" /></span>
+                  <div>
+                  {getWorkoutWeekdayIndex(day.day) < 0 ? <span>Sem dia definido</span> : null}
+                  <h4>{getWorkoutWeekdayIndex(day.day) >= 0 ? day.focus || workout.title || day.day : day.day || 'Treino'}</h4>
+                  {completed || inProgress ? <strong className="student-workout-schedule-status">{completed ? 'Concluído' : 'Em andamento'}</strong> : null}
+                  {lastLog || completed ? <small>{completed ? 'Sessão registrada · ' : 'Concluído anteriormente · '}{formatCount(dayExercises.length, cardioOnly ? 'atividade' : 'exercício')}</small> : null}
+                  </div>
                 </div>
                 <div className="mobile-workout-day-card-actions-v4">
-                  <button type="button" disabled={syncState === 'loading'} onClick={() => {
-                    if (completedLog && index === activeDayIndex && !preview) {
+                  <button type="button" disabled={syncState === 'loading' || scheduleWeekOffset !== 0} onClick={() => {
+                    if (completed && !preview) {
                       setShowCompletedOverview(false)
                       scrollWorkoutToTop()
                     } else {
                       selectDay(index)
                     }
-                  }}>{completedLog && index === activeDayIndex ? 'Ver resumo' : 'Abrir treino'}</button>
+                  }}>{completed ? 'Ver resumo' : inProgress ? 'Continuar treino' : scheduleWeekOffset !== 0 ? 'Treino previsto' : 'Iniciar treino'}</button>
                 </div>
               </article>
             )
@@ -17425,6 +17472,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <span><strong>{showWorkoutOverview ? 'Treino em andamento' : 'Seu treino'}</strong><small>{showWorkoutOverview ? 'RETOMAR SESSÃO' : 'TREINO DO DIA'}</small></span>
         </header>
         <section className="student-workout-day-accordion" aria-label="Dias disponíveis neste plano">
+          {!preview ? <button type="button" className="student-workout-schedule-back" onClick={() => setShowWorkoutSchedule(true)}>Ver calendário de treinos</button> : null}
           <button type="button" className="student-workout-day-accordion__toggle" aria-expanded={dayPickerOpen} aria-controls="student-workout-day-options" onClick={() => setDayPickerOpen((open) => !open)}>
             <span><small>DIAS DE TREINO · {days.length}{isTodayWorkoutDay ? ' · HOJE' : ''}</small><strong>{activeDay?.day || 'Dia ' + (safeDayIndex + 1)}</strong><span>{activeDay?.focus || workout.focus || 'Foco do treino'}</span></span>
             <span className="student-workout-day-accordion__icon" aria-hidden="true"><NavIcon name={dayPickerOpen ? 'chevronUp' : 'chevronDown'} className="h-4 w-4" /></span>
