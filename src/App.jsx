@@ -18571,7 +18571,7 @@ function NutritionForm({ students = [], selectedStudent, anamneses = [], questio
                     {mealIndex + 1}
                   </span>
                   <div>
-                    <p className="text-sm font-black text-white">Refeição {mealIndex + 1}</p>
+                    <p className="text-sm font-black text-white">{meal.name || `Refeição ${mealIndex + 1}`}</p>
                     <p className="text-xs font-bold text-zinc-500">{meal.items.length} alimento(s) neste horário</p>
                   </div>
                 </div>
@@ -18594,25 +18594,15 @@ function NutritionForm({ students = [], selectedStudent, anamneses = [], questio
                 <MacroSummaryGrid totals={mealTotals} compact />
               </div>
 
-              <div className="mt-4 space-y-3">
-                {meal.items.map((item, itemIndex) => {
-                  const itemTotals = calculateFoodItemMacros(item)
-
-                  return (
-                    <NutritionFoodItem
-                      key={item.id}
-                      item={item}
-                      totals={itemTotals}
-                      onChange={(nextItem) => replaceMealItem(meal.id, item.id, nextItem)}
-                      onRemove={() => removeMealItem(meal.id, item.id)}
-                      favoriteFoodNames={favoriteFoodNames}
-                      recentFoodNames={recentFoodNames}
-                      onToggleFavorite={toggleFavoriteFood}
-                      onRememberRecent={rememberRecentFood}
-                    />
-                  )
-                })}
-              </div>
+              <NutritionMealWorkspace
+                meal={meal}
+                onChangeItem={(item, nextItem) => replaceMealItem(meal.id, item.id, nextItem)}
+                onRemoveItem={(item) => removeMealItem(meal.id, item.id)}
+                favoriteFoodNames={favoriteFoodNames}
+                recentFoodNames={recentFoodNames}
+                onToggleFavorite={toggleFavoriteFood}
+                onRememberRecent={rememberRecentFood}
+              />
 
               <button type="button" onClick={() => addMealItem(meal.id)} className="nutrition-inline-add-action mt-4 inline-flex items-center gap-2 rounded-xl border border-emerald-300/25 bg-emerald-300/10 px-4 py-3 text-sm font-black text-emerald-100 transition hover:bg-emerald-300/15">
                 <NavIcon name="plus" className="h-4 w-4" />
@@ -19950,37 +19940,91 @@ function NutritionPlanListLegacy({ plans, selectedStudent, onArchive }) {
   )
 }
 
-function NutritionSubstituteEditor({ item, suggestions, onChange }) {
-  const [open, setOpen] = useState(false)
+function NutritionMealWorkspace({ meal, onChangeItem, onRemoveItem, favoriteFoodNames, recentFoodNames, onToggleFavorite, onRememberRecent }) {
+  const [selectedId, setSelectedId] = useState('')
+  const selected = meal.items.find((item) => sameId(item.id, selectedId)) || meal.items[0]
+  return <div className="nutrition-meal-workspace">
+    <section className="nutrition-meal-foods-panel" aria-label="Alimentos da refeição">
+      <h4>Alimentos da refeição</h4>
+      <div className="nutrition-meal-food-list">{meal.items.map((item) => {
+        const active = selected && sameId(item.id, selected.id)
+        return <div key={item.id} className={`nutrition-meal-food-row ${active ? 'is-active' : ''}`}>
+          <button type="button" aria-pressed={Boolean(active)} onClick={() => setSelectedId(item.id)}>
+            <span><strong>{item.foodName || 'Alimento'}</strong><small>{Math.round(calculateFoodServingGrams(item) || 0)} g · {item.category || 'Alimento'}</small></span>
+            <NavIcon name="chevronRight" className="h-4 w-4" />
+          </button>
+        </div>
+      })}</div>
+      {selected ? <div className="nutrition-meal-food-detail">
+        <h5>Editar alimento</h5>
+        <NutritionFoodItem key={selected.id} item={selected} totals={calculateFoodItemMacros(selected)}
+          onChange={(next) => onChangeItem(selected, next)} onRemove={() => onRemoveItem(selected)}
+          favoriteFoodNames={favoriteFoodNames} recentFoodNames={recentFoodNames}
+          onToggleFavorite={onToggleFavorite} onRememberRecent={onRememberRecent} hideSubstitutions />
+      </div> : <p>Nenhum alimento nesta refeição.</p>}
+    </section>
+    <aside className="nutrition-meal-substitute-panel" aria-label="Painel de substituições">
+      <h4>Substituições</h4>
+      {selected ? <><p>{selected.foodName || 'Alimento'} · {Math.round(calculateFoodServingGrams(selected) || 0)} g</p>
+        <NutritionSubstituteEditor key={selected.id} item={selected} suggestions={getEquivalentSubstitutions(selected)} onChange={(next) => onChangeItem(selected, next)} initialOpen />
+      </> : <p>Adicione um alimento para definir alternativas.</p>}
+    </aside>
+  </div>
+}
+
+function NutritionSubstituteEditor({ item, suggestions, onChange, initialOpen = false }) {
+  const [open, setOpen] = useState(initialOpen)
   const [name, setName] = useState('')
   const [grams, setGrams] = useState('')
+  const [mode, setMode] = useState('suggestions')
+  const [editingIndex, setEditingIndex] = useState(null)
+  const [error, setError] = useState('')
   const options = Array.isArray(item.substitutes) ? item.substitutes : []
-  function addOption(option) {
-    const label = String(option.name || '').trim().slice(0, 120)
-    const amount = Number(option.grams)
-    if (!label || !Number.isFinite(amount) || amount <= 0 || options.length >= 10 || options.some((entry) => normalizeText(entry.name) === normalizeText(label))) return
-    onChange({ ...item, substitutes: [...options, { name: label, grams: amount }] })
+  function resetForm() {
     setName('')
     setGrams('')
+    setEditingIndex(null)
+    setError('')
+  }
+  function saveOption() {
+    const label = name.trim().slice(0, 120)
+    const amount = Number(grams)
+    if (!label || !Number.isFinite(amount) || amount <= 0) { setError('Informe o alimento e uma porção válida.'); return }
+    if (options.some((entry, index) => index !== editingIndex && normalizeText(entry.name) === normalizeText(label))) { setError('Esse alimento já foi adicionado.'); return }
+    if (editingIndex === null && options.length >= 10) { setError('Limite de 10 alternativas por alimento.'); return }
+    const next = [...options]
+    if (editingIndex === null) next.push({ name: label, grams: amount })
+    else next[editingIndex] = { name: label, grams: amount }
+    onChange({ ...item, substitutes: next })
+    resetForm()
+    setOpen(false)
   }
   return <div className="nutrition-substitute-editor">
-    <strong>Substituições liberadas ao aluno</strong>
-    <small>{options.length ? `${options.length} alternativa(s) cadastrada(s) para ${item.foodName}.` : `Nenhuma alternativa para ${item.foodName}.`}</small>
-    <div className="nutrition-substitute-options">{options.map((option, index) => <button key={`${option.name}-${index}`} type="button" onClick={() => onChange({ ...item, substitutes: options.filter((_, i) => i !== index) })} aria-label={`Remover ${option.name}`}>{option.name} · {option.grams} g ×</button>)}</div>
-    <button type="button" className="nutrition-substitute-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Fechar opções' : '+ Adicionar substituição'}</button>
+    <strong>Substituições de {item.foodName || 'este alimento'}</strong>
+    <small>Estas alternativas ficam visíveis ao aluno nesta refeição.</small>
+    <div className="nutrition-substitute-saved">{options.map((option, index) => <div key={`${option.name}-${index}`}>
+      <span><strong>{option.name}</strong><small>{option.grams} g</small></span>
+      <button type="button" onClick={() => { setName(option.name); setGrams(String(option.grams)); setEditingIndex(index); setMode('manual'); setError(''); setOpen(true) }} aria-label={`Editar ${option.name}`}>Editar</button>
+      <button type="button" onClick={() => { onChange({ ...item, substitutes: options.filter((_, i) => i !== index) }); resetForm(); setOpen(false) }} aria-label={`Remover ${option.name}`}>Remover</button>
+    </div>)}</div>
+    <button type="button" className="nutrition-substitute-toggle" aria-expanded={open} onClick={() => { resetForm(); setOpen(!open) }}>{open ? 'Cancelar' : '+ Adicionar substituição'}</button>
     {open ? <>
-    <small>Escolha uma sugestão ou informe outro alimento e a porção em gramas.</small>
-    <div className="nutrition-substitute-options">{suggestions.map((option) => <button key={option.name} type="button" onClick={() => addOption(option)} disabled={options.length >= 10 || options.some((entry) => normalizeText(entry.name) === normalizeText(option.name))}>+ {option.name} · {option.grams} g</button>)}</div>
-    <div className="nutrition-substitute-inputs">
-      <input aria-label="Nome da substituição" placeholder="Outro alimento" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
-      <input aria-label="Porção em gramas" type="number" min="1" placeholder="Gramas" value={grams} onChange={(event) => setGrams(event.target.value)} />
-      <button type="button" disabled={!name.trim() || !(Number(grams) > 0) || options.length >= 10} onClick={() => addOption({ name, grams })}>Adicionar</button>
+    <div className="nutrition-substitute-options" role="group" aria-label="Tipo de inclusão">
+      <button type="button" aria-pressed={mode === 'suggestions'} onClick={() => { setMode('suggestions'); resetForm() }}>Sugestões</button>
+      <button type="button" aria-pressed={mode === 'manual'} onClick={() => { setMode('manual'); resetForm() }}>Inserir manualmente</button>
     </div>
+    {mode === 'suggestions' ? <div className="nutrition-substitute-options">{suggestions.length ? suggestions.map((option) => <button key={option.name} type="button" aria-pressed={name === option.name} onClick={() => { setName(option.name); setGrams(String(option.grams)); setError('') }}>{option.name} · {option.grams} g</button>) : <small>Sem sugestões. Use a opção manual.</small>}</div> : null}
+    <div className="nutrition-substitute-inputs">
+      <label>Alimento<input placeholder="Ex.: tapioca" value={name} maxLength={120} onChange={(event) => { setName(event.target.value); setMode('manual') }} /></label>
+      <label>Porção (g)<input type="number" min="1" step="any" placeholder="Ex.: 60" value={grams} onChange={(event) => setGrams(event.target.value)} /></label>
+      <button type="button" onClick={saveOption}>{editingIndex === null ? 'Adicionar alternativa' : 'Salvar alteração'}</button>
+    </div>
+    {error ? <small role="alert">{error}</small> : null}
     </> : null}
   </div>
 }
 
-function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames = [], recentFoodNames = [], onToggleFavorite, onRememberRecent }) {
+function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames = [], recentFoodNames = [], onToggleFavorite, onRememberRecent, hideSubstitutions = false }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [searchEdited, setSearchEdited] = useState(false)
   const recognition = recognizeFood(item.foodName)
@@ -20233,6 +20277,7 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
           </button>
         ) : null}
       </div>
+      {!hideSubstitutions ? <>
       <NutritionSubstituteEditor item={item} suggestions={substitutions} onChange={onChange} />
       <div className="nutrition-substitution-card mt-3 rounded-md border border-emerald-300/20 bg-emerald-400/[0.06] p-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -20267,6 +20312,7 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
           <p className="mt-2 text-xs leading-5 text-zinc-500">Digite um alimento e quantidade para o app sugerir substituições.</p>
         )}
       </div>
+      </> : null}
     </div>
   )
 }

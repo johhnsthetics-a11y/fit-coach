@@ -21961,6 +21961,29 @@ html[data-theme="dark"] body { background: #05070d; }
 .nutrition-substitute-editor { padding: .8rem; border: 1px solid var(--diet-line, rgba(100, 140, 130, .3)); border-radius: .8rem; }
 .nutrition-substitute-options, .nutrition-substitute-inputs { display: flex; gap: .4rem; flex-wrap: wrap; }
 .nutrition-substitute-toggle { min-height: 44px; justify-self: start; padding: .5rem .8rem; border: 1px solid rgba(0, 143, 122, .45); border-radius: .75rem; color: inherit; font-weight: 700; }
+.nutrition-meal-card:has(.nutrition-meal-workspace) { container-type: inline-size; }
+.nutrition-meal-workspace { display: grid; gap: 1rem; margin-top: 1rem; align-items: start; }
+.nutrition-meal-foods-panel, .nutrition-meal-substitute-panel { min-width: 0; display: grid; gap: .8rem; padding: 1rem; border: 1px solid rgba(100, 140, 130, .28); border-radius: 1rem; }
+.nutrition-meal-foods-panel h4, .nutrition-meal-substitute-panel h4 { font-size: 1.05rem; font-weight: 750; }
+.nutrition-meal-food-list, .nutrition-meal-food-detail { display: grid; gap: .5rem; }
+.nutrition-meal-food-detail h5 { font-size: .9rem; font-weight: 700; }
+.nutrition-meal-food-row > button { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 52px; padding: .65rem .8rem; text-align: left; border: 1px solid rgba(100, 140, 130, .25); border-radius: .7rem; }
+.nutrition-meal-food-row.is-active > button { border-color: #008f7a; background: rgba(0, 143, 122, .11); }
+.nutrition-meal-food-row small { display: block; opacity: .75; }
+.nutrition-meal-substitute-panel .nutrition-substitute-editor { margin-top: 0; border: 0; padding: 0; }
+.nutrition-meal-substitute-panel .nutrition-substitute-inputs { display: grid; grid-template-columns: 1fr; }
+@container (min-width: 760px) {
+  .nutrition-meal-workspace { grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr); }
+}
+.nutrition-substitute-saved { display: grid; gap: .4rem; }
+.nutrition-substitute-saved > div { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; padding: .5rem; border: 1px solid rgba(100, 140, 130, .3); border-radius: .7rem; }
+.nutrition-substitute-saved > div > span { flex: 1 1 8rem; }
+.nutrition-substitute-saved small, .nutrition-substitute-inputs label { display: block; }
+.nutrition-substitute-saved button { min-height: 44px; padding: .35rem .6rem; }
+.nutrition-substitute-inputs { align-items: end; }
+.nutrition-substitute-inputs label { flex: 1 1 8rem; font-size: .85rem; font-weight: 700; }
+.nutrition-substitute-inputs input { display: block; width: 100%; min-height: 44px; margin-top: .25rem; }
+.nutrition-substitute-options > button[aria-pressed="true"] { border-color: #008f7a; background: rgba(0, 143, 122, .14); }
 .nutrition-substitute-inputs input { min-width: 0; flex: 1 1 7rem; border: 1px solid rgba(100, 140, 130, .4); border-radius: .6rem; padding: .5rem; background: transparent; color: inherit; }
 .nutrition-substitute-options > button:disabled, .nutrition-substitute-inputs > button:disabled { opacity: .55; cursor: not-allowed; }
 
