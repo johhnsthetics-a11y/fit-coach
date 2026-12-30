@@ -313,7 +313,7 @@ export const communityApi = {
     await communityDelete(`community_members?community_id=eq.${encodeURIComponent(id)}&student_id=eq.${encodeURIComponent(studentId)}`)
   },
   async posts(id, offset = 0) {
-    const rows = await request(`community_posts?select=*,community_likes(user_id),community_comments(count),preview:community_comments(id,body,author_id,author_label,created_at)&preview.order=created_at.desc&preview.limit=1&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
+    const rows = await request(`community_posts?select=*,community_collaborators(user_id,status),community_likes(user_id),community_comments(count),preview:community_comments(id,body,author_id,author_label,created_at)&preview.order=created_at.desc&preview.limit=1&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
     const posts = await Promise.all(rows.slice(0, 10).map(async row => ({
       ...row,
       imageUrl: row.image_path ? await communityPhotoUrl(row.image_path).catch(() => '') : '',
@@ -348,7 +348,16 @@ export const communityApi = {
     }
     if (uploaded && previousPath && previousPath !== path) await removeCommunityPhoto(previousPath).catch(() => {})
   },
-  async publish(id, body, photo) {
+  async participants(id) {
+    return communityWrite('rpc/community_participants', { p_community: id })
+  },
+  async collaborationInbox(id) {
+    return communityWrite('rpc/community_collab_inbox', { p_community: id })
+  },
+  async respondCollaboration(postId, accept) {
+    return communityWrite('rpc/community_collab_respond', { p_post: postId, p_accept: accept })
+  },
+  async publish(id, body, photo, invitees = [], mentions = []) {
     const actor = communityActorId()
     if (!actor) throw new Error('Entre na sua conta para publicar.')
     let path = null
@@ -364,7 +373,11 @@ export const communityApi = {
       if (!response.ok) throw serviceError(response.status, await response.text())
     }
     try {
-      await communityWrite('community_posts', { community_id: id, body: body.trim(), image_path: path })
+      if (invitees.length) {
+        await communityWrite('rpc/community_publish_collab', { p_community: id, p_body: body.trim(), p_image: path, p_invitees: invitees, p_mentions: mentions })
+      } else {
+        await communityWrite('community_posts', { community_id: id, body: body.trim(), image_path: path, mentioned_user_ids: mentions })
+      }
     } catch (error) {
       if (path) await removeCommunityPhoto(path).catch(() => {})
       throw error
@@ -381,8 +394,8 @@ export const communityApi = {
   async socialComments(postId) {
     return request(`community_comments?select=*,community_comment_likes(user_id)&post_id=eq.${encodeURIComponent(postId)}&order=created_at.asc&limit=500`)
   },
-  async comment(postId, body, parentId = null) {
-    await communityWrite('community_comments', { post_id: postId, body: body.trim(), parent_id: parentId })
+  async comment(postId, body, parentId = null, mentions = []) {
+    await communityWrite('community_comments', { post_id: postId, body: body.trim(), parent_id: parentId, mentioned_user_ids: mentions })
   },
   async likeComment(id, liked) {
     if (liked) await communityDelete(`community_comment_likes?comment_id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(communityActorId())}`)

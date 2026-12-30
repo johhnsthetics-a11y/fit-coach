@@ -27,6 +27,7 @@ import './workout-experience.css'
 import './student-workspace-responsive.css'
 import './sales-appstore-header.css'
 import './sales-iphone-showcase.css'
+import './mobile-input-zoom.css'
 
 const RECOVERY_KEY = 'coachfitpro-error-recovery-stage'
 function recoverFromUnexpectedError(error, source) {

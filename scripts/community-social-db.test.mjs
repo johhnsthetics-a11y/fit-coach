@@ -31,7 +31,7 @@ try {
     insert into public.students(id,coach_id,auth_user_id,name,avatar_path) values ('${studentId}', '${coach}', '${student}', 'Ana', null),
       ('${otherId}', '${outsider}', null, 'Outro', null);
   `)
-  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql']) {
+  for (const file of ['20261223183000_private_professional_community.sql', '20261229120000_community_branding.sql', '20261229150000_community_social_redesign.sql', '20261229160000_community_comment_deletion_safety.sql', '20261229170000_student_activity_gamification.sql', '20261229180000_scope_activity_ranking_queries.sql', '20261230120000_community_collaborations.sql']) {
     await db.exec(await readFile(new URL('../SUPABASE/migrations/' + file, import.meta.url), 'utf8'))
   }
   async function actor(id) {
@@ -42,6 +42,24 @@ try {
   await actor(coach)
   const community = (await db.query("insert into public.professional_communities(name) values ('Equipe') returning id")).rows[0].id
   await db.query('insert into public.community_members(community_id,student_id) values ($1,$2)', [community, studentId])
+  await assert.rejects(db.query('insert into public.community_posts(community_id,body,mentioned_user_ids) values ($1,$2,$3)',
+    [community, 'Menção inválida', [outsider]]))
+  const tagged = (await db.query('insert into public.community_posts(community_id,body,mentioned_user_ids) values ($1,$2,$3) returning id',
+    [community, '@Ana', [student]])).rows[0].id
+  await assert.rejects(db.query('insert into public.community_comments(post_id,body,mentioned_user_ids) values ($1,$2,$3)',
+    [tagged, 'Menção inválida', [outsider]]))
+  const collab = (await db.query('select public.community_publish_collab($1,$2,$3,$4) as id',
+    [community, 'Foto da turma', community + '/' + coach + '/photo.jpg', [student]])).rows[0].id
+  await assert.rejects(db.query('select public.community_collab_respond($1,true)', [collab]))
+  await actor(student)
+  assert.equal((await db.query('select * from public.community_collab_inbox($1)', [community])).rows.length, 1)
+  await db.query('select public.community_collab_respond($1,true)', [collab])
+  assert.equal((await db.query('select status from public.community_collaborators where post_id=$1', [collab])).rows[0].status, 'accepted')
+  await assert.rejects(db.query('select public.community_collab_respond($1,true)', [collab]))
+  await actor(outsider)
+  await assert.rejects(db.query('select public.community_publish_collab($1,$2,$3,$4)',
+    [community, 'Inválido', community + '/' + outsider + '/photo.jpg', [student]]))
+  await actor(coach)
   await db.exec('reset role')
   await db.query("insert into public.workout_logs(student_id,workout_id,title,completed_at) select $1,null,'Treino ' || n,now() - n * interval '1 minute' from generate_series(1,3) n", [studentId])
   await db.query("insert into public.nutrition_questionnaire_assignments values ($1,'Respondido',now(),'{\"questionnaireType\":\"nutrition\"}')", [studentId])

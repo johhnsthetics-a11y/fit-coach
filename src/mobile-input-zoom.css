@@ -1,0 +1,15 @@
+/* WebKit zooms focused fields below 16px. Keep text legible without disabling pinch zoom. */
+@supports (-webkit-touch-callout: none) {
+  @media (any-pointer: coarse) {
+    html body :is(
+      input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']):not([type='button']):not([type='submit']):not([type='reset']):not([type='image']),
+      textarea, select, [contenteditable='true']
+    ) {
+      font-size: max(16px, 1em) !important;
+    }
+
+    html body :is(input, textarea, select, [contenteditable='true']):focus {
+      font-size: max(16px, 1em) !important;
+    }
+  }
+}

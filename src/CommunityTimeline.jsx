@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { communityApi as api } from './supabaseApi'
 import { communityInitials, groupComments, rankingLevel, relativeTime } from './communitySocial'
+import { MentionInput, MentionText } from './CommunityMentions'
 import './community-timeline.css'
 
 function Icon({ name, filled = false }) {
@@ -74,14 +75,23 @@ export function SocialRanking({ entries, selfId, onClose }) {
   </section>
 }
 
-function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) {
+function CommentsSheet({ postId, communityId, actor, avatars, onClose, onChanged, onError }) {
   const dialog = useRef(null)
   const touch = useRef(0)
   const [items, setItems] = useState(null)
   const [body, setBody] = useState('')
+  const [mentions, setMentions] = useState([])
+  const [participants, setParticipants] = useState([])
   const [reply, setReply] = useState(null)
   const [busy, setBusy] = useState(false)
   const reload = async () => setItems(await api.socialComments(postId))
+  useEffect(() => {
+    let active = true
+    if (communityId) void api.participants(communityId).then(rows => {
+      if (active) setParticipants(rows.filter(row => row.user_id !== actor).map(row => ({ ...row, name: avatars?.get(row.user_id)?.name || row.name })))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [communityId, actor, avatars])
   useEffect(() => {
     dialog.current?.showModal()
     void reload().catch(error => { onError(error.message); setItems([]) })
@@ -125,7 +135,7 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     const liked = (item.community_comment_likes || []).some(like => like.user_id === actor)
     return <div className={`social-comment ${nested ? 'is-reply' : ''}`} key={item.id}>
       <SocialAvatar name={avatars?.get(item.author_id)?.name || item.author_label} photo={avatars?.get(item.author_id)?.url} />
-      <div><strong>{avatars?.get(item.author_id)?.name || item.author_label}</strong> <small>{relativeTime(item.created_at)}</small><p>{item.body}</p>
+      <div><strong>{avatars?.get(item.author_id)?.name || item.author_label}</strong> <small>{relativeTime(item.created_at)}</small><p><MentionText text={item.body} ids={item.mentioned_user_ids} avatars={avatars} /></p>
         <div className="social-comment-tools"><button type="button" onClick={() => setReply({ id: nested ? item.parent_id : item.id, name: item.author_label })}>Responder</button>
           {item.author_id === actor && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Excluir este comentário?')) void run(() => api.deleteComment(item.id)) }}>Excluir</button>}</div></div>
       <button className={`social-like ${liked ? 'liked' : ''}`} type="button" aria-label="Curtir comentário" aria-pressed={liked} disabled={busy} onClick={() => void run(() => api.likeComment(item.id, liked))}><Icon name="heart" filled={liked} />{item.community_comment_likes?.length || ''}</button>
@@ -135,9 +145,9 @@ function CommentsSheet({ postId, actor, avatars, onClose, onChanged, onError }) 
     <div className="social-sheet-handle" onTouchStart={event => { touch.current = event.touches[0].clientY }} onTouchEnd={event => { if (event.changedTouches[0].clientY - touch.current > 60) onClose() }} />
     <header><h3>Comentários</h3><button type="button" aria-label="Fechar" onClick={onClose}><Icon name="close" /></button></header>
     <div className="social-sheet-list">{items === null ? <p>Carregando…</p> : !items.length ? <p className="social-muted">Seja a primeira pessoa a comentar.</p> : groupComments(items).map(item => <div key={item.id}>{row(item)}{item.replies.map(r => row(r, true))}</div>)}</div>
-    <form onSubmit={event => { event.preventDefault(); if (body.trim()) void run(async () => { await api.comment(postId, body, reply?.id); setBody(''); setReply(null) }, true) }}>
+    <form onSubmit={event => { event.preventDefault(); if (body.trim()) void run(async () => { await api.comment(postId, body, reply?.id, mentions); setBody(''); setMentions([]); setReply(null) }, true) }}>
       {reply && <div className="social-replying">Respondendo a {reply.name} <button type="button" onClick={() => setReply(null)}>Cancelar</button></div>}
-      <div><SocialAvatar name="Você" /><input type="text" inputMode="text" enterKeyHint="send" aria-label="Adicionar comentário" placeholder="Adicione um comentário…" maxLength={1000} value={body} onChange={event => setBody(event.target.value)} /><button disabled={busy || !body.trim()}>Publicar</button></div>
+      <div><SocialAvatar name="Você" /><MentionInput type="text" inputMode="text" enterKeyHint="send" aria-label="Adicionar comentário" placeholder="Comente ou use @ para marcar…" maxLength={1000} value={body} onChange={setBody} ids={mentions} onIdsChange={setMentions} participants={participants} avatars={avatars} /><button disabled={busy || !body.trim()}>Publicar</button></div>
     </form>
   </dialog>
 }
@@ -147,6 +157,7 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(null)
   const preview = post.preview?.[0] || null
+  const collaborators = (post.community_collaborators || []).filter(item => item.status === 'accepted')
   const [busy, setBusy] = useState(false)
   const liked = (post.community_likes || []).some(item => item.user_id === actor)
   const count = post.community_comments?.[0]?.count || 0
@@ -157,7 +168,7 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
   }
   const like = () => { if (!liked) void run(() => api.like(post.id, false)) }
   return <article className="social-post">
-    <header><SocialAvatar name={post.author_label} photo={post.avatar_url} /><div><strong>{post.author_label}</strong><small>{relativeTime(post.created_at)}{post.pinned_at ? ' · Fixado' : ''}{post.hidden_at ? ' · Oculto' : ''}</small></div>
+    <header><SocialAvatar name={post.author_label} photo={post.avatar_url} /><div><strong>{post.author_label}{collaborators.map(item => ` e ${avatars?.get(item.user_id)?.name || 'Colaborador'}`).join('')}</strong><small>{relativeTime(post.created_at)}{collaborators.length ? ' · Colaboração' : ''}{post.pinned_at ? ' · Fixado' : ''}{post.hidden_at ? ' · Oculto' : ''}</small></div>
       <details className="social-menu"><summary aria-label="Opções da publicação"><Icon name="more" /></summary><div onClick={event => { event.currentTarget.parentElement.open = false }}>
         {owner ? <><button type="button" onClick={() => void run(() => api.moderate(post.id, post.pinned_at ? 'unpin' : 'pin'))}>{post.pinned_at ? 'Desafixar' : 'Fixar no topo'}</button>
           <button type="button" onClick={() => void run(() => api.moderate(post.id, post.hidden_at ? 'show' : 'hide'))}>{post.hidden_at ? 'Mostrar publicação' : 'Ocultar publicação'}</button>
@@ -165,13 +176,13 @@ export function SocialPost({ post, actor, owner, avatars, onChanged, onError }) 
         {post.author_id !== actor && <><button type="button" onClick={() => setReport('')}>Denunciar</button><button type="button" onClick={() => { if (window.confirm('Bloquear participante?')) void run(() => owner ? api.moderate(post.id, 'block') : api.block(post.author_id)) }}>Bloquear participante</button></>}
         {post.author_id === actor && <button type="button" onClick={() => { if (window.confirm('Excluir publicação?')) void run(() => api.deletePost(post)) }}>Excluir</button>}
       </div></details></header>
-    <p>{post.body}</p>
+    <p><MentionText text={post.body} ids={post.mentioned_user_ids} avatars={avatars} /></p>
     {post.image_path && <PostPhoto post={post} onLike={like} />}
     <div className="social-reactions"><button type="button" className={`social-like ${liked ? 'liked' : ''}`} aria-label="Curtir publicação" aria-pressed={liked} disabled={busy} onClick={() => void run(() => api.like(post.id, liked))}><Icon name="heart" filled={liked} /> {post.community_likes?.length || 0}</button>
       <button type="button" onClick={() => setSheet(true)} aria-label="Abrir comentários"><Icon name="comment" /> {count}</button></div>
     {preview && count > 0 && <p className="social-preview"><strong>{avatars?.get(preview.author_id)?.name || preview.author_label}</strong> {preview.body}</p>}
     {count > 0 && <button type="button" className="social-text-button" onClick={() => setSheet(true)}>Ver os {count} comentários</button>}
-    {sheet && <CommentsSheet postId={post.id} actor={actor} avatars={avatars} onClose={() => setSheet(false)} onChanged={onChanged} onError={onError} />}
+    {sheet && <CommentsSheet postId={post.id} communityId={post.community_id} actor={actor} avatars={avatars} onClose={() => setSheet(false)} onChanged={onChanged} onError={onError} />}
     {reports !== null && <section className="community-inline-form"><strong>Denúncias da publicação</strong>
       {reports.length ? reports.map((item, index) => <p key={index}>{item.reason}</p>) : <p>Nenhuma denúncia recebida.</p>}
       <button type="button" onClick={() => setReports(null)}>Fechar denúncias</button></section>}

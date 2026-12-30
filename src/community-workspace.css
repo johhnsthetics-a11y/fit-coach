@@ -177,6 +177,25 @@
 .community-add-photo { display: flex; justify-content: space-between; align-items: center; border: 1px solid var(--community-border); border-radius: 8px; padding: 0.6rem; }
 .community-add-photo label { position: relative; display: grid; place-items: center; width: 38px; height: 38px; color: var(--community-accent); cursor: pointer; }
 .community-add-photo input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.community-collab-picker { display: grid; gap: 6px; min-width: 0; border: 1px solid var(--community-border); border-radius: 12px; padding: 12px; }
+.community-collab-picker legend { font-weight: 750; padding: 0 4px; }
+.community-collab-picker small { color: var(--community-muted); }
+.community-collab-picker label { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 8px; }
+.community-collab-picker input { accent-color: var(--community-accent); }
+.community-mention-field { position: relative; min-width: 0; }
+.community-mention-options {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 5; max-height: 200px; overflow: auto;
+  border: 1px solid var(--community-border); border-radius: 12px; background: var(--community-surface);
+  box-shadow: 0 8px 24px #0003; padding: 4px;
+}
+.community-workspace .community-mention-options button {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; border: 0; text-align: left;
+}
+.community-mention-avatar { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--community-border); }
+.community-mention-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.community-mention { color: var(--community-accent); }
+.community-workspace .social-sheet .community-mention-field { flex: 1; }
+.community-workspace .social-sheet .community-mention-options { top: auto; bottom: 100%; }
 .community-workspace .community-primary { background: var(--community-accent); color: #08231d; border: 0; font-size: 0.95rem; }
 @container (max-width: 760px) {
   .community-content { grid-template-columns: minmax(0, 1fr); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { communityApi as api, loadCoachAvatarState } from './supabaseApi'
 import { SocialPost, SocialRanking, StoryStrip } from './CommunityTimeline'
+import { MentionInput } from './CommunityMentions'
 import './community-workspace.css'
 
 function contrastText(hex) {
@@ -72,7 +73,7 @@ function CommunityIcon({ name }) {
 }
 
 
-function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose, onSubmit, onError }) {
+function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose, onSubmit, onError, participants, invitees, setInvitees, mentions, setMentions, avatars }) {
   const dialog = useRef(null)
   const [preview, setPreview] = useState('')
   useEffect(() => {
@@ -97,9 +98,19 @@ function PublishDialog({ body, setBody, photo, setPhoto, fileRef, busy, onClose,
     <form onSubmit={onSubmit}>
       <header><h3>Criar publicação</h3><button type="button" className="community-icon-button" aria-label="Fechar" disabled={busy} onClick={onClose}><CommunityIcon name="close" /></button></header>
       <div className="community-publisher-identity"><span className="community-avatar">P</span><span><strong>Nova publicação</strong><small><CommunityIcon name="lock" /> Comunidade privada</small></span></div>
-      <label className="community-body-label"><span className="sr-only">Mensagem</span><textarea autoFocus required maxLength={2000} placeholder="Compartilhe uma novidade com o grupo…" value={body} onChange={event => setBody(event.target.value)} /></label>
+      <div className="community-body-label"><MentionInput multiline autoFocus required aria-label="Mensagem" maxLength={2000} placeholder="Compartilhe uma novidade com o grupo… Use @ para marcar." value={body} onChange={setBody} ids={mentions} onIdsChange={setMentions} participants={participants} avatars={avatars} /></div>
       {preview && <div className="community-preview"><img src={preview} alt="Prévia da foto" /><button type="button" aria-label="Remover foto" onClick={() => { setPhoto(null); if (fileRef.current) fileRef.current.value = '' }}><CommunityIcon name="close" /></button></div>}
       <div className="community-add-photo"><strong>Adicionar à publicação</strong><label title="Adicionar foto"><CommunityIcon name="image" /><span className="sr-only">Adicionar foto</span><input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePhoto} /></label></div>
+      {photo && participants.length > 0 && <fieldset className="community-collab-picker">
+        <legend>Convidar para colaboração</legend>
+        <small>Os nomes aparecem juntos depois que cada pessoa aceitar.</small>
+        {participants.map(person => <label key={person.user_id}>
+          <span>{person.name}</span>
+          <input type="checkbox" checked={invitees.includes(person.user_id)}
+            disabled={!invitees.includes(person.user_id) && invitees.length >= 5}
+            onChange={event => setInvitees(current => event.target.checked ? [...current, person.user_id] : current.filter(id => id !== person.user_id))} />
+        </label>)}
+      </fieldset>}
       <button className="community-primary" disabled={busy || !body.trim()}>{busy ? 'Publicando…' : 'Publicar'}</button>
     </form>
   </dialog>
@@ -116,6 +127,10 @@ export default function CommunityWorkspace({ professional = false, students = []
   const [name, setName] = useState('')
   const [body, setBody] = useState('')
   const [photo, setPhoto] = useState(null)
+  const [participants, setParticipants] = useState([])
+  const [invitees, setInvitees] = useState([])
+  const [mentions, setMentions] = useState([])
+  const [collabInbox, setCollabInbox] = useState([])
   const [composerOpen, setComposerOpen] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -137,6 +152,24 @@ export default function CommunityWorkspace({ professional = false, students = []
   const loadedCount = useRef(10)
   const current = communities.find(item => item.id === selected)
   const owner = professional && current?.owner_id === actor
+  useEffect(() => {
+    if (!selected) return undefined
+    let active = true
+    const load = () => {
+      void api.collaborationInbox(selected).then(rows => { if (active) setCollabInbox(rows) }).catch(() => {})
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => { active = false; window.removeEventListener('focus', load) }
+  }, [selected])
+  useEffect(() => {
+    if (!selected || !composerOpen) return undefined
+    let active = true
+    void api.participants(selected).then(rows => {
+      if (active) setParticipants(rows.filter(row => row.user_id !== actor).map(row => ({ ...row, name: avatars.get(row.user_id)?.name || row.name })))
+    }).catch(() => { if (active) setParticipants([]) })
+    return () => { active = false }
+  }, [selected, composerOpen, actor, avatars])
   const handlePostChanged = async (activityChanged = false) => {
     if (activityChanged) {
       if (onActivityChanged) void onActivityChanged().catch(() => {})
@@ -243,6 +276,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     api.subscribe(selected, () => {
       clearTimeout(timer)
       timer = setTimeout(refresh, 500)
+      void api.collaborationInbox(selected).then(rows => { if (active) setCollabInbox(rows) }).catch(() => {})
     }).then(stop => { if (active) unsubscribe = stop; else stop() }).catch(() => {})
     window.addEventListener('focus', refresh)
     return () => {
@@ -271,8 +305,8 @@ export default function CommunityWorkspace({ professional = false, students = []
     event.preventDefault()
     if (!body.trim()) return
     await run(async () => {
-      await api.publish(selected, body, photo)
-      setBody(''); setPhoto(null); setComposerOpen(false); if (fileRef.current) fileRef.current.value = ''
+      await api.publish(selected, body, photo, photo ? invitees : [], mentions)
+      setBody(''); setPhoto(null); setInvitees([]); setMentions([]); setComposerOpen(false); if (fileRef.current) fileRef.current.value = ''
       await handlePostChanged(true); setNotice('Publicação enviada.')
     })
   }
@@ -354,7 +388,18 @@ export default function CommunityWorkspace({ professional = false, students = []
           <div><span className="community-avatar" aria-hidden="true">{owner ? 'P' : 'V'}</span><button type="button" onClick={() => setComposerOpen(true)}>Como foi o treino hoje?</button></div>
           <button type="button" className="community-photo-launch" aria-label="Criar publicação com foto" onClick={() => setComposerOpen(true)}><CommunityIcon name="image" /></button>
         </div>
-        {composerOpen && <PublishDialog body={body} setBody={setBody} photo={photo} setPhoto={setPhoto} fileRef={fileRef} busy={busy} onClose={() => setComposerOpen(false)} onSubmit={publish} onError={setError} />}
+        {collabInbox.length > 0 && <section className="community-compose">
+          <h3>Convites para colaboração</h3>
+          {collabInbox.map(item => <div key={item.post_id}>
+            <p>{item.author_label} convidou você para uma foto: {item.body}</p>
+            {[[true, 'Aceitar'], [false, 'Recusar']].map(([accept, label]) => <button key={label} type="button" disabled={busy} onClick={() => run(async () => {
+              await api.respondCollaboration(item.post_id, accept)
+              setCollabInbox(rows => rows.filter(row => row.post_id !== item.post_id))
+              await handlePostChanged()
+            })}>{label}</button>)}
+          </div>)}
+        </section>}
+        {composerOpen && <PublishDialog body={body} setBody={setBody} photo={photo} setPhoto={value => { setPhoto(value); if (!value) setInvitees([]) }} fileRef={fileRef} busy={busy} participants={participants} avatars={avatars} invitees={invitees} setInvitees={setInvitees} mentions={mentions} setMentions={setMentions} onClose={() => setComposerOpen(false)} onSubmit={publish} onError={setError} />}
         <div className="community-content" onTouchStart={event => { pullStart.current = window.scrollY <= 0 ? event.touches[0].clientY : null }} onTouchEnd={event => {
           if (pullStart.current !== null && event.changedTouches[0].clientY - pullStart.current > 90) { void refreshFeed().catch(e => setError(errorText(e))); void refreshRanking().catch(() => {}) }
           pullStart.current = null
