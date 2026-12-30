@@ -96,6 +96,7 @@ test('treino encerrado cria notificação durável só quando a preferência do 
       $$;
     `)
     await db.exec(migration)
+    await db.exec(await readFile(new URL('../SUPABASE/migrations/20270106160000_restore_workout_completion_message.sql', import.meta.url), 'utf8'))
     await db.query('update public.students set notify_coach_on_workout_finish = false where id = $1', [studentB])
 
     await db.exec(`
