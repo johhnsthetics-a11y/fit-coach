@@ -42,6 +42,9 @@ export function buildNutritionPlanNotesWithMetadata(notes = '', meals = [], opti
         customMeasureGrams: item?.customMeasureGrams,
         mode: item?.mode,
         customMacros: item?.customMacros,
+        substitutes: (Array.isArray(item?.substitutes) ? item.substitutes : [])
+          .filter((option) => String(option?.name || '').trim() && Number(option?.grams) > 0)
+          .slice(0, 10).map((option) => ({ name: String(option.name).trim().slice(0, 120), grams: Number(option.grams) })),
       })),
     })),
   }

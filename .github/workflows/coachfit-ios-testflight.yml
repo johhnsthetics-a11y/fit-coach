@@ -37,12 +37,12 @@ on:
         description: "Versao iOS (ex.: 1.0 ou 1.1)"
         type: string
         required: true
-        default: "1.1.4"
+        default: "1.1.5"
       build_number:
         description: "Build INEDITO para esta versao (ex.: 71)"
         type: string
         required: true
-        default: "86"
+        default: "87"
 
 permissions:
   contents: read
@@ -59,8 +59,8 @@ jobs:
     env:
       APP_ID: br.com.coachfitpro.ios
       REST_EXTENSION_ID: br.com.coachfitpro.ios.restactivity
-      IOS_VERSION: ${{ inputs.version || '1.1.4' }}
-      IOS_BUILD: ${{ inputs.build_number || '86' }}
+      IOS_VERSION: ${{ inputs.version || '1.1.5' }}
+      IOS_BUILD: ${{ inputs.build_number || '87' }}
 
     steps:
       - name: Checkout

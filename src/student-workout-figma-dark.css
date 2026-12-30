@@ -280,6 +280,19 @@
 .student-workout-figma-complete-chip { padding: 7px 11px; }
 .student-workout-figma-record-card,
 .student-workout-figma-summary-card { display: grid; gap: 0; border: 1px solid var(--sw-line); border-radius: 18px; background: var(--sw-panel); padding: 15px; }
+.student-workout-summary-highlight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--sw-accent) 40%, var(--sw-line));
+  border-radius: 18px;
+  background: var(--sw-accent-soft);
+  color: var(--sw-text);
+}
+.student-workout-summary-highlight > svg { flex: none; color: var(--sw-accent); }
+.student-workout-summary-highlight strong, .student-workout-summary-highlight small { display: block; }
+.student-workout-summary-highlight small { margin-top: 3px; color: var(--sw-muted); overflow-wrap: anywhere; }
 .student-workout-figma-record-card > header { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 6px; }
 .student-workout-figma-record-card > header strong { color: var(--sw-text); font-size: 13px; }
 .student-workout-figma-record-card > header span { color: var(--sw-muted); font-size: 10px; }

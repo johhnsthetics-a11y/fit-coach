@@ -16067,6 +16067,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const [sessionNotes, setSessionNotes] = useState(initialExecution?.sessionNotes || '')
   const [completionToken, setCompletionToken] = useState(initialExecution?.completionToken || createWorkoutCompletionToken)
   const [completedLog, setCompletedLog] = useState(initialExecution?.completedLog || null)
+  const [showCompletedOverview, setShowCompletedOverview] = useState(Boolean(initialExecution?.completedLog))
   const [restRemaining, setRestRemaining] = useState(initialRestSnapshot?.remainingSeconds || 0)
   const [restPaused, setRestPaused] = useState(Boolean(initialRestSnapshot?.paused))
   const [restEndAtMs, setRestEndAtMs] = useState(initialRestSnapshot?.paused ? 0 : (initialRestSnapshot?.endAtMs || 0))
@@ -16308,6 +16309,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     setSessionNotes(saved?.sessionNotes || '')
     setCompletionToken(saved?.completionToken || createWorkoutCompletionToken())
     setCompletedLog(saved?.completedLog || null)
+    setShowCompletedOverview(Boolean(saved?.completedLog))
     setMessage(saved?.completedLog ? (saved.completedLog.endedEarly ? 'Treino encerrado. Seu progresso foi mantido.' : 'Treino já concluído. O XP foi registrado uma única vez.') : '')
     setError('')
     if (preview || !onLoadWorkoutSession || !workout?.id) {
@@ -16335,6 +16337,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           setSessionNotes(merged.sessionNotes)
           setCompletionToken(merged.completionToken)
           setCompletedLog(merged.completedLog)
+          setShowCompletedOverview(Boolean(merged.completedLog))
           onSessionHydrated?.(merged)
         } else if (executionChanged) {
           onSessionHydrated?.({ durationSeconds: 0, timerStartedAt: '' })
@@ -16901,6 +16904,8 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   }
 
   function selectDay(nextDayIndex) {
+    if (completedLog && nextDayIndex !== activeDayIndex && !preview) startNewWorkoutSession()
+    setShowCompletedOverview(false)
     if (nextDayIndex !== activeDayIndex) {
       if (!preview) onSelectDay?.(nextDayIndex)
       if (typeof window !== 'undefined' && window.innerWidth <= 767) window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -17051,6 +17056,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
       const previousXp = buildStudentRewardStats(rewardInput).xp
       const xpAwarded = Math.max(0, buildStudentRewardStats({ ...rewardInput, workoutLogs: [...workoutLogs, savedLog] }).xp - previousXp)
       clearRestTimer()
+      setShowCompletedOverview(false)
       setCompletedLog({ ...savedLog, durationSeconds: payload.durationSeconds, xpAwarded })
       if (!preview && timerStartedAt && onToggleTimer) onToggleTimer()
       if (preview) onPreviewStageChange?.('summary')
@@ -17086,6 +17092,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         savedLog = { id: completionToken, completedAt: new Date().toISOString(), endedEarly: true }
       }
       clearRestTimer()
+      setShowCompletedOverview(false)
       setCompletedLog({ ...savedLog, endedEarly: true, durationSeconds: payload.durationSeconds })
       setEndConfirmOpen(false)
       if (!preview && timerStartedAt && onToggleTimer) onToggleTimer()
@@ -17100,6 +17107,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   }
 
   function startNewWorkoutSession() {
+    setShowCompletedOverview(false)
     setActiveDayIndex(preview ? 0 : -1)
     if (preview) onPreviewStageChange?.('overview')
     else onSelectDay?.(-1, { reset: true })
@@ -17199,9 +17207,24 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     </div>
   ), document.body)
 
-  const showSummary = preview ? previewModeStage === 'summary' : Boolean(completedLog && daySelected)
+  const showSummary = preview ? previewModeStage === 'summary' : Boolean(completedLog && daySelected && !showCompletedOverview)
   const summaryLog = completedLog || (preview ? { id: 'preview-summary', endedEarly: false, durationSeconds: null, xpAwarded: null } : null)
   const summaryIsIllustrative = preview && !completedLog
+  const summaryRecords = completedLog && !completedLog.endedEarly ? exercises.flatMap((item, index) => {
+    if (isCardioExercise(item)) return []
+    const currentLoad = Math.max(0, ...Object.entries(setLogs || {})
+      .filter(([key, value]) => key.startsWith(`${safeDayIndex}-${index}-`) && value?.completed)
+      .map(([, value]) => getWorkoutSetNumeric(value.load)))
+    if (!currentLoad) return []
+    const completionTime = new Date(completedLog.completedAt || completedLog.createdAt || Date.now()).getTime()
+    const previousLoads = (workoutLogs || [])
+      .filter((log) => String(log.studentId) === String(student?.id) && !log.endedEarly && String(log.id) !== String(completedLog.id))
+      .filter((log) => new Date(log.completedAt || log.createdAt || 0).getTime() < completionTime)
+      .flatMap((log) => parseWorkoutExerciseHistory(log.notes, log.completedAt || log.createdAt))
+      .filter((entry) => entry.kind === 'strength' && entry.key === normalizeText(item.name))
+      .map((entry) => entry.bestLoad).filter((load) => load > 0)
+    return previousLoads.length && currentLoad > Math.max(...previousLoads) ? [{ name: item.name, load: currentLoad }] : []
+  }) : []
 
   const previewRestStage = preview && previewModeStage === 'rest'
   const displayedRestSeconds = previewRestStage && restRemaining === 0 && !previewRestStartedRef.current ? 48 : restRemaining
@@ -17291,6 +17314,12 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           <h3>{summaryLog?.endedEarly ? 'Sessão encerrada' : 'Treino concluído!'}</h3>
           <p>{preview ? 'Você cuidou de você hoje.' : completedLog?.endedEarly ? 'Seu progresso desta sessão foi salvo.' : 'Você cuidou de você hoje.'}</p>
         </div>
+        {!preview && !summaryLog?.endedEarly && Number(summaryLog?.xpAwarded) > 0 ? (
+          <div className="student-workout-summary-highlight" role="status">
+            <NavIcon name="star" className="h-5 w-5" />
+            <span><strong>+{summaryLog.xpAwarded} XP</strong><small>Registrado no seu progresso uma única vez</small></span>
+          </div>
+        ) : null}
         <section className="student-workout-figma-summary-card" aria-label="Indicadores da sessão">
           <p>{workoutScreenTitle}</p>
           <div className="student-workout-figma-summary-metrics">
@@ -17300,6 +17329,10 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           </div>
           <div className="student-workout-figma-summary-progress"><span>{summaryIsIllustrative ? 'Plano previsto' : `${completedExercises} de ${exercises.length} exercícios concluídos`}</span><strong>{summaryIsIllustrative ? `${dayTotalSets} séries` : `${dayCompletedSets}/${dayTotalSets} séries`}</strong><div role="progressbar" aria-label="Progresso da sessão" aria-valuemin="0" aria-valuemax={dayTotalSets} aria-valuenow={summaryIsIllustrative ? 0 : dayCompletedSets}><span style={{ width: `${summaryIsIllustrative ? 0 : dayTotalSets ? dayCompletedSets / dayTotalSets * 100 : 0}%` }} /></div></div>
         </section>
+        {summaryRecords.length ? <div className="student-workout-summary-highlight">
+          <NavIcon name="trophy" className="h-5 w-5" />
+          <span><strong>Recorde pessoal de carga</strong><small>{summaryRecords.map((record) => `${record.name} · ${record.load.toLocaleString('pt-BR')} kg`).join(' / ')}</small></span>
+        </div> : null}
         <div className="student-workout-figma-records">
           <strong>TUDO REGISTRADO</strong>
           {exercises.map((item, index) => {
@@ -17312,7 +17345,11 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         {!summaryLog?.endedEarly ? <WorkoutCompletionRating key={summaryLog.id} log={summaryLog} onSubmit={preview ? undefined : submitWorkoutRating} preview={preview} /> : null}
         {message ? <p className="student-workout-figma-summary-message" role="status">{message}</p> : null}
         <div className="student-workout-figma-bottom-actions">
-          <button type="button" className="student-workout-figma-primary" onClick={startNewWorkoutSession}>Concluir e voltar aos treinos <span aria-hidden="true"><NavIcon name="check" className="h-5 w-5" /></span></button>
+          <button type="button" className="student-workout-figma-primary" onClick={() => {
+            if (preview) { startNewWorkoutSession(); return }
+            setShowCompletedOverview(true)
+            scrollWorkoutToTop()
+          }}>Concluir e voltar aos treinos <span aria-hidden="true"><NavIcon name="check" className="h-5 w-5" /></span></button>
           {!preview && onOpenProgress ? <button type="button" className="student-workout-figma-link" onClick={onOpenProgress}>Ver detalhes da sessão</button> : null}
         </div>
         {xpCelebrationOverlay}
@@ -17320,7 +17357,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     )
   }
 
-  if (!daySelected) {
+  if (!daySelected || (showCompletedOverview && completedLog && !preview)) {
     return (
       <section className={'mobile-workout-student-experience-v2 mobile-workout-design-v24 mobile-workout-overview-v24 student-workout-build30-experience student-workout-build30-overview ' + (compact ? 'is-compact' : '')} data-preview={preview ? 'true' : 'false'} data-preview-screen={preview ? previewModeStage : undefined} aria-busy={syncState === 'loading'}>
         {sessionSyncFeedback}
@@ -17354,7 +17391,14 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   <small>{lastLog ? 'Concluído anteriormente' : 'Ainda não realizado'} · {formatCount(dayExercises.length, 'exercício')}</small>
                 </div>
                 <div className="mobile-workout-day-card-actions-v4">
-                  <button type="button" disabled={syncState === 'loading'} onClick={() => selectDay(index)}>Abrir treino</button>
+                  <button type="button" disabled={syncState === 'loading'} onClick={() => {
+                    if (completedLog && index === activeDayIndex && !preview) {
+                      setShowCompletedOverview(false)
+                      scrollWorkoutToTop()
+                    } else {
+                      selectDay(index)
+                    }
+                  }}>{completedLog && index === activeDayIndex ? 'Ver resumo' : 'Abrir treino'}</button>
                 </div>
               </article>
             )
@@ -17673,6 +17717,7 @@ function createNutritionMealItem(item = {}) {
     customMeasureGrams,
     mode: item.mode || (recognized ? 'database' : 'database'),
     customMacros: item.customMacros,
+    substitutes: Array.isArray(item.substitutes) ? item.substitutes : [],
   }
 }
 
@@ -17742,6 +17787,7 @@ export function getNutritionMealDisplayItems(meal = {}) {
         category: item.category || 'Alimento',
         amount,
         amountMissing,
+        substitutes: Array.isArray(item.substitutes) ? item.substitutes : [],
       }
     })
 }
@@ -18802,6 +18848,7 @@ function NutritionFormLegacy({ students = [], selectedStudent, onSaveNutritionPl
         return {
           name: meal.name,
           time: meal.time,
+          items: meal.items.map((item) => ({ ...item })),
           foods: meal.items
             .filter((item) => item.foodName && Number(item.grams) > 0)
             .map((item) => {
@@ -18826,7 +18873,7 @@ function NutritionFormLegacy({ students = [], selectedStudent, onSaveNutritionPl
         title: form.get('title')?.toString() || 'Plano alimentar',
         calories: `${Math.round(planTotals.calories)} kcal`,
         protein: `${roundMacro(planTotals.protein)} g`,
-        notes: form.get('notes')?.toString() || '',
+        notes: buildNutritionPlanNotesWithMetadata(form.get('notes')?.toString() || '', filledMeals, { getServingGrams: calculateFoodServingGrams }),
         meals: filledMeals,
       })
       setMessage('Dieta salva com macros calculados automaticamente.')
@@ -19164,6 +19211,23 @@ function readDietCompletedMeals(key) {
   } catch { return [] }
 }
 
+function StudentMealSubstitutions({ items }) {
+  const [open, setOpen] = useState(false)
+  const available = items.filter((item) => item.substitutes?.length)
+  if (!available.length) return null
+  return <div className="student-meal-substitutions">
+    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <NavIcon name="refresh" className="h-4 w-4" /> Ver substituições <NavIcon name={open ? 'chevronUp' : 'chevronDown'} className="h-4 w-4" />
+    </button>
+    {open ? <div className="student-meal-substitutions-list">
+      <small>Alternativas autorizadas pelo seu profissional</small>
+      {available.map((item) => <div key={item.id}><strong>Para substituir {item.name}</strong>
+        {item.substitutes.map((option, index) => <span key={`${option.name}-${index}`}>{option.name} · {option.grams} g</span>)}
+      </div>)}
+    </div> : null}
+  </div>
+}
+
 function StudentDietExperience({ plan, student, professional = {}, showHeading = true, waterMl = 0, waterGoalMl = 2500, onAddWater, onOpenWater, previewMode = false, showPdfAction = true }) {
   const meals = Array.isArray(plan?.meals) ? plan.meals : []
   const [todayKey, setTodayKey] = useState(() => toLocalDateKey(new Date()))
@@ -19306,6 +19370,7 @@ function StudentDietExperience({ plan, student, professional = {}, showHeading =
                     <strong>O que você vai comer</strong>
                     {getNutritionMealDisplayItems(meal).map((item) => <div key={item.id}><NavIcon name="check" className="h-3.5 w-3.5" /><span>{item.name}</span><small>{item.amount}</small></div>)}
                   </div>
+                  <StudentMealSubstitutions items={getNutritionMealDisplayItems(meal)} />
                   <button type="button" className="student-diet-complete-v1" onClick={() => toggleMeal(meal)}><NavIcon name={done ? 'check' : 'checkCircle'} className="h-4 w-4" />{done ? 'Refeição concluída' : 'Marcar como concluída'}</button>
               </div>
             </article>
@@ -19885,6 +19950,36 @@ function NutritionPlanListLegacy({ plans, selectedStudent, onArchive }) {
   )
 }
 
+function NutritionSubstituteEditor({ item, suggestions, onChange }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [grams, setGrams] = useState('')
+  const options = Array.isArray(item.substitutes) ? item.substitutes : []
+  function addOption(option) {
+    const label = String(option.name || '').trim().slice(0, 120)
+    const amount = Number(option.grams)
+    if (!label || !Number.isFinite(amount) || amount <= 0 || options.length >= 10 || options.some((entry) => normalizeText(entry.name) === normalizeText(label))) return
+    onChange({ ...item, substitutes: [...options, { name: label, grams: amount }] })
+    setName('')
+    setGrams('')
+  }
+  return <div className="nutrition-substitute-editor">
+    <strong>Substituições liberadas ao aluno</strong>
+    <small>{options.length ? `${options.length} alternativa(s) cadastrada(s) para ${item.foodName}.` : `Nenhuma alternativa para ${item.foodName}.`}</small>
+    <div className="nutrition-substitute-options">{options.map((option, index) => <button key={`${option.name}-${index}`} type="button" onClick={() => onChange({ ...item, substitutes: options.filter((_, i) => i !== index) })} aria-label={`Remover ${option.name}`}>{option.name} · {option.grams} g ×</button>)}</div>
+    <button type="button" className="nutrition-substitute-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Fechar opções' : '+ Adicionar substituição'}</button>
+    {open ? <>
+    <small>Escolha uma sugestão ou informe outro alimento e a porção em gramas.</small>
+    <div className="nutrition-substitute-options">{suggestions.map((option) => <button key={option.name} type="button" onClick={() => addOption(option)} disabled={options.length >= 10 || options.some((entry) => normalizeText(entry.name) === normalizeText(option.name))}>+ {option.name} · {option.grams} g</button>)}</div>
+    <div className="nutrition-substitute-inputs">
+      <input aria-label="Nome da substituição" placeholder="Outro alimento" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} />
+      <input aria-label="Porção em gramas" type="number" min="1" placeholder="Gramas" value={grams} onChange={(event) => setGrams(event.target.value)} />
+      <button type="button" disabled={!name.trim() || !(Number(grams) > 0) || options.length >= 10} onClick={() => addOption({ name, grams })}>Adicionar</button>
+    </div>
+    </> : null}
+  </div>
+}
+
 function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames = [], recentFoodNames = [], onToggleFavorite, onRememberRecent }) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
   const [searchEdited, setSearchEdited] = useState(false)
@@ -19924,6 +20019,7 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
     onChange({
       ...item,
       foodName: value,
+      substitutes: normalizeText(value) === normalizeText(item.foodName) ? item.substitutes : [],
       category: recognized?.category ?? estimate?.category ?? item.category,
       grams: calculateFoodServingGrams({ ...item, foodName: value, category: recognized?.category ?? estimate?.category ?? item.category }),
       mode: recognized ? 'database' : 'estimated',
@@ -19936,6 +20032,7 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
     onChange({
       ...item,
       foodName: food.name,
+      substitutes: normalizeText(food.name) === normalizeText(item.foodName) ? item.substitutes : [],
       category: food.category,
       grams: calculateFoodServingGrams({ ...item, foodName: food.name, category: food.category }),
       mode: 'database',
@@ -20136,10 +20233,11 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
           </button>
         ) : null}
       </div>
+      <NutritionSubstituteEditor item={item} suggestions={substitutions} onChange={onChange} />
       <div className="nutrition-substitution-card mt-3 rounded-md border border-emerald-300/20 bg-emerald-400/[0.06] p-3">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-200">Substituições equivalentes</p>
-          <span className="text-[11px] font-bold text-zinc-500">mantendo o plano próximo dos mesmos macros</span>
+          <p className="text-xs font-black uppercase tracking-[0.12em] text-emerald-200">Trocar alimento principal</p>
+          <span className="text-[11px] font-bold text-zinc-500">Altera o alimento prescrito</span>
         </div>
         {substitutions.length ? (
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -20150,6 +20248,7 @@ function NutritionFoodItem({ item, totals, onChange, onRemove, favoriteFoodNames
                 onClick={() => onChange({
                   ...item,
                   foodName: option.name,
+                  substitutes: [],
                   category: option.category,
                   grams: option.grams,
                   mode: 'database',
@@ -20569,6 +20668,7 @@ function StudentPortalPreview({
             </div>
             <div className={`mobile-workout-student-preview-device student-mobile-shell student-workout-build30-device app-theme-${theme}`}>
               <StudentWorkoutExecution
+                key={`${student.id}:${selectedStudentWorkout?.id || 'none'}`}
                 student={student}
                 workout={studentWorkouts[0]}
                 workoutLogs={studentWorkoutLogs}
@@ -22304,7 +22404,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
                 onRateWorkout={onRateWorkout}
                 onXpCelebrationStart={() => {
                   previousRewardRef.current = { studentId: student?.id, xp: rewardTotal }
-                  setXpGain(0)
+                  setXpGain(null)
                 }}
                 onLoadWorkoutSession={onLoadWorkoutSession}
                 onSaveWorkoutSession={onSaveWorkoutSession}
@@ -22424,7 +22524,7 @@ export function StudentMobileApp({ student, checkins, workouts, nutritionPlans, 
   return (
     <div className={`app-shell student-mobile-shell ${activeTab === 'mensagens' ? 'student-chat-active' : ''} ${activeTab === 'treino' ? 'student-workout-active' : ''} student-theme-sync-v1 fit-gradient-bg app-theme-${theme} min-h-screen w-full max-w-full text-zinc-100`} data-theme={theme} data-build={COACH_FIT_PRO_BUILD_MARKER} style={mergeThemeStyle(appAdminSettings, theme)}>
       <StudentEntranceLaunch />
-      {xpGain && activeTab !== 'treino' && <div key={xpGain.key} className="student-xp-gain" role="status" aria-live="polite"><i aria-hidden="true"><NavIcon name="star" className="h-5 w-5" /></i><strong>+{xpGain.amount} XP</strong><span>Progresso registrado</span></div>}
+      {xpGain && activeTab !== 'treino' ? <div key={xpGain.key} className="student-xp-gain" role="status" aria-live="polite"><i aria-hidden="true"><NavIcon name="star" className="h-5 w-5" /></i><strong>+{xpGain.amount} XP</strong><span>Progresso registrado</span></div> : null}
       {waterGoalCelebration && activeTab !== 'agua' ? (
         <div className="student-water-goal-overlay" role="status" aria-live="polite" onClick={() => setWaterGoalCelebration(false)}>
           <div className="student-water-goal-card">
@@ -28821,6 +28921,7 @@ function NavIcon({ name, className = '' }) {
     mic: <><rect x="9" y="2" width="6" height="12" rx="3" /><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" /></>,
     send: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
     search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5" /><path d="M5.6 9a7 7 0 0 1 12-2L20 12M4 12l2.4 5a7 7 0 0 0 12-2" /></>,
     menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,
     close: <><path d="M6 6l12 12M18 6 6 18" /></>,
     moreHorizontal: <><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></>,
