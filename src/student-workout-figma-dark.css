@@ -61,7 +61,8 @@
 .student-workout-rest-card p { color: var(--sw-muted); }
 .student-workout-schedule .mobile-workout-overview-heading-v24 {
   display: flex !important;
-  align-items: center;
+  min-height: 0;
+  align-items: center !important;
   gap: 12px;
   border: 1px solid var(--sw-line) !important;
   border-radius: 18px !important;
@@ -79,6 +80,14 @@
   color: var(--sw-accent);
 }
 .student-workout-schedule .mobile-workout-overview-heading-v24 > .student-workout-schedule-card-icon { order: 1; margin-left: auto; }
+.student-workout-schedule .mobile-workout-overview-heading-v24 h3 {
+  font-size: 18px !important;
+  line-height: 1.25 !important;
+}
+.student-workout-schedule .mobile-workout-day-list-v24 {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+}
 .student-workout-schedule .mobile-workout-day-card-v24 {
   display: grid !important;
   min-height: 0;
