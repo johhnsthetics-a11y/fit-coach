@@ -251,6 +251,7 @@ export default function CommunityWorkspace({ professional = false, students = []
     let timer
     let refreshing = false
     let queued = false
+    let inboxChanged = false
     const refresh = () => {
       if (!active || document.visibilityState === 'hidden') return
       if (refreshing) { queued = true; return }
@@ -273,10 +274,16 @@ export default function CommunityWorkspace({ professional = false, students = []
     const avatarTimer = window.setInterval(loadAvatars, 240000)
     window.addEventListener('focus', loadAvatars)
     if (owner) void refreshMembers().catch(e => { if (active) setError(errorText(e)) })
-    api.subscribe(selected, () => {
+    api.subscribe(selected, event => {
+      inboxChanged ||= event?.eventType === 'INSERT'
       clearTimeout(timer)
-      timer = setTimeout(refresh, 500)
-      void api.collaborationInbox(selected).then(rows => { if (active) setCollabInbox(rows) }).catch(() => {})
+      timer = setTimeout(() => {
+        refresh()
+        if (inboxChanged) {
+          inboxChanged = false
+          void api.collaborationInbox(selected).then(rows => { if (active) setCollabInbox(rows) }).catch(() => {})
+        }
+      }, 1500)
     }).then(stop => { if (active) unsubscribe = stop; else stop() }).catch(() => {})
     window.addEventListener('focus', refresh)
     return () => {

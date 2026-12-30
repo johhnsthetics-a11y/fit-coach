@@ -21,6 +21,7 @@ export const NUTRITION_RLS_MIGRATION_FILE = '20260909_fix_nutrition_rls_policies
 
 let sessionToken = ''
 const communityPhotoCache = new Map()
+const communityParticipantsCache = new Map()
 let sessionRevision = 0
 let cachedSessionRefresh = null
 const avatarUrlCache = new Map()
@@ -49,6 +50,7 @@ export function setSupabaseSession(token) {
     sessionRevision += 1
     messageAttachmentUrlCache.clear()
     communityPhotoCache.clear()
+    communityParticipantsCache.clear()
     exerciseLibraryCache = null
     if (cachedSessionRefresh?.accessToken !== token) cachedSessionRefresh = null
   }
@@ -308,9 +310,11 @@ export const communityApi = {
   async addMembers(id, studentIds) {
     if (!studentIds.length) return
     await communityWrite('community_members', studentIds.map(student_id => ({ community_id: id, student_id })))
+    communityParticipantsCache.delete(id)
   },
   async removeMember(id, studentId) {
     await communityDelete(`community_members?community_id=eq.${encodeURIComponent(id)}&student_id=eq.${encodeURIComponent(studentId)}`)
+    communityParticipantsCache.delete(id)
   },
   async posts(id, offset = 0) {
     const rows = await request(`community_posts?select=*,community_collaborators(user_id,status),community_likes(user_id),community_comments(count),preview:community_comments(id,body,author_id,author_label,created_at)&preview.order=created_at.desc&preview.limit=1&community_id=eq.${encodeURIComponent(id)}&order=pinned_at.desc.nullslast,created_at.desc,id.desc&limit=11&offset=${offset}`)
@@ -349,7 +353,16 @@ export const communityApi = {
     if (uploaded && previousPath && previousPath !== path) await removeCommunityPhoto(previousPath).catch(() => {})
   },
   async participants(id) {
-    return communityWrite('rpc/community_participants', { p_community: id })
+    const cached = communityParticipantsCache.get(id)
+    if (cached && cached.revision === sessionRevision && cached.expiresAt > Date.now()) return cached.promise
+    const entry = { revision: sessionRevision, expiresAt: Date.now() + 30000 }
+    entry.promise = communityWrite('rpc/community_participants', { p_community: id }).catch(error => {
+      if (communityParticipantsCache.get(id) === entry) communityParticipantsCache.delete(id)
+      throw error
+    })
+    if (communityParticipantsCache.size >= 20) communityParticipantsCache.delete(communityParticipantsCache.keys().next().value)
+    communityParticipantsCache.set(id, entry)
+    return entry.promise
   },
   async collaborationInbox(id) {
     return communityWrite('rpc/community_collab_inbox', { p_community: id })
