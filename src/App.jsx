@@ -17379,14 +17379,11 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
     const scheduledDays = days.map((day, index) => ({ day, index, weekday: getWorkoutWeekdayIndex(day.day) }))
     const undatedDays = scheduledDays.filter(entry => entry.weekday < 0)
     const selectedDays = scheduledDays.filter(entry => entry.weekday === scheduleWeekday)
-    const nextScheduledDay = Array.from({ length: 7 }, (_, offset) => (scheduleWeekday + offset + 1) % 7)
-      .flatMap(weekday => scheduledDays.filter(entry => entry.weekday === weekday))[0]
     const weekStart = new Date()
     weekStart.setHours(12, 0, 0, 0)
     weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7) + scheduleWeekOffset * 7)
     const selectedDate = new Date(weekStart)
     selectedDate.setDate(selectedDate.getDate() + ((scheduleWeekday + 6) % 7))
-    const isScheduleToday = selectedDate.toDateString() === new Date().toDateString()
     return (
       <section className={'mobile-workout-student-experience-v2 mobile-workout-design-v24 mobile-workout-overview-v24 student-workout-figma-screen student-workout-schedule student-workout-build30-experience student-workout-build30-overview ' + (compact ? 'is-compact' : '')} data-preview={preview ? 'true' : 'false'} data-preview-screen={preview ? previewModeStage : undefined} aria-busy={syncState === 'loading'}>
         {sessionSyncFeedback}
@@ -17407,7 +17404,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
             date.setDate(date.getDate() + offset)
             const count = scheduledDays.filter(entry => entry.weekday === weekday).length
             const dayEntries = scheduledDays.filter(entry => entry.weekday === weekday)
-            const allCompleted = count > 0 && dayEntries.every(({ day }) => {
+            const hasCompleted = count > 0 && dayEntries.some(({ day }) => {
               const exercises = getWorkoutExercisesArray(day.exercises)
               const log = getWorkoutDayLastLog(workoutLogs, workout?.id, exercises)
               const names = exercises.map(item => normalizeText(item.name || '')).filter(Boolean)
@@ -17420,18 +17417,16 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
             })
             return <button type="button" key={weekday} className={scheduleWeekday === weekday ? 'bg-emerald-workout-selected' : ''} aria-pressed={scheduleWeekday === weekday} onClick={() => setScheduleWeekday(weekday)}>
               <span>{['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][weekday]}</span>
-              <strong>{date.getDate()}</strong>{allCompleted ? <small aria-label="Concluído">✓</small> : <i aria-label={count ? `${count} treino(s)` : 'Sem treino'} className={count ? 'has-workout' : ''} />}
+              <strong>{date.getDate()}</strong>{hasCompleted ? <small aria-label="Treino concluído">✓</small> : <i aria-label={count ? `${count} treino(s)` : 'Sem treino'} className={count ? 'has-workout' : ''} />}
             </button>
           })}
         </nav>
         <div id="student-workout-day-selector" className="mobile-workout-day-list-v4 mobile-workout-day-list-v24">
           {selectedDays.length === 0 ? <div className="mobile-workout-rest-day-v3 student-workout-rest-card" role="status">
             <span aria-hidden="true"><NavIcon name="moon" className="h-6 w-6" /></span>
-            <div><small>Dia de descanso</small><strong>{isScheduleToday ? 'Hoje o único peso é o do travesseiro.' : 'Dia do travesseiro: sem treino por aqui.'}</strong>
-              <p>{nextScheduledDay ? `Recarregue as energias: seu próximo treino é ${nextScheduledDay.day.focus || workout.title || 'Treino'}, ${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][nextScheduledDay.weekday]}.` : 'Recarregue as energias.'}</p>
-            </div>
+            <div><strong>Dia de descanso</strong></div>
           </div> : null}
-          {[...selectedDays, ...undatedDays].map(({ day, index }, position) => {
+          {[...selectedDays, ...(selectedDays.length || !scheduledDays.some(entry => entry.weekday >= 0) ? undatedDays : [])].map(({ day, index }, position) => {
             const dayExercises = getWorkoutExercisesArray(day.exercises)
             const candidateLog = getWorkoutDayLastLog(workoutLogs, workout?.id, dayExercises)
             const logNotes = normalizeText(candidateLog?.notes || '')

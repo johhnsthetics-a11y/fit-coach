@@ -127,10 +127,10 @@ test('Offline HTML and assets read only the current build cache, never global le
 })
 
 
-test('workflow manual mantém upload explícito e usa build iOS 90 como default', () => {
+test('workflow manual mantém upload explícito e usa build iOS 91 como default', () => {
   const workflow = read('.github/workflows/coachfit-ios-testflight.yml')
   assert.match(workflow, /operation:[\s\S]*?default: verify[\s\S]*?options:[\s\S]*?- verify[\s\S]*?- testflight/)
-  assert.match(workflow, /build_number:[\s\S]*?default: "90"/)
-  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '90' \}\}/)
+  assert.match(workflow, /build_number:[\s\S]*?default: "91"/)
+  assert.match(workflow, /IOS_BUILD: \$\{\{ inputs\.build_number \|\| '91' \}\}/)
   assert.match(workflow, /IOS_BUILD >= 71/)
 })

@@ -148,6 +148,41 @@
 .coach-workout-week-preview strong { min-width: 85px; }
 .coach-workout-week-preview button { min-height: 44px; padding: 6px 10px; border: 1px solid var(--brand-primary-border); border-radius: 10px; }
 .coach-workout-week-preview button[aria-pressed="true"] { border-color: var(--brand-primary-active); color: var(--brand-primary-active); }
+
+@media (max-width: 600px) {
+  .student-mobile-shell .student-workout-schedule .student-workout-week {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: clamp(3px, 1vw, 6px) !important;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 5px;
+  }
+  .student-mobile-shell .student-workout-schedule .student-workout-week > button {
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: center;
+    align-items: center;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 48px;
+    padding: 5px 0 !important;
+    gap: 2px;
+    border-radius: 10px;
+    box-sizing: border-box;
+  }
+  .student-mobile-shell .student-workout-schedule .student-workout-week > button > span {
+    display: block;
+    white-space: nowrap;
+    font-size: 10px;
+    line-height: 1.2;
+  }
+  .student-mobile-shell .student-workout-schedule .student-workout-week > button > strong {
+    font-size: 16px;
+    line-height: 1.2;
+  }
+}
 .student-workout-schedule .mobile-workout-day-card-actions-v4 button {
   display: grid;
   grid-template-columns: 16px 1fr 16px;
