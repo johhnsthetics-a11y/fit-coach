@@ -71,12 +71,12 @@
 }
 .student-workout-schedule .student-workout-schedule-card-icon {
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   flex: none;
   place-items: center;
   border-radius: 12px;
-  background: var(--sw-accent-soft);
+  background: color-mix(in srgb, var(--sw-accent) 17%, var(--sw-panel));
   color: var(--sw-accent);
 }
 .student-workout-schedule .mobile-workout-overview-heading-v24 > .student-workout-schedule-card-icon { order: 1; margin-left: auto; }
@@ -93,6 +93,9 @@
   min-height: 0;
   grid-template-columns: 1fr;
   gap: 12px !important;
+  border-color: color-mix(in srgb, var(--sw-accent) 25%, var(--sw-line)) !important;
+  background: linear-gradient(135deg, var(--sw-accent-soft), transparent 75%), var(--sw-panel) !important;
+  box-shadow: none;
 }
 .student-workout-schedule .student-workout-schedule-card-head {
   display: flex;
@@ -100,13 +103,18 @@
   gap: 12px;
 }
 .student-workout-schedule .student-workout-schedule-card-head > div > span {
-  color: var(--sw-accent);
+  color: var(--sw-muted);
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
 }
+.student-workout-schedule .student-workout-schedule-card-head > div { min-width: 0; }
+.student-workout-schedule .mobile-workout-day-card-v24 h4 { margin-top: 2px !important; font-size: 17px !important; line-height: 1.25; }
+.student-workout-schedule .mobile-workout-day-card-v24 small { margin-top: 5px !important; font-size: 12px !important; }
 .student-workout-schedule-status {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin-top: 5px;
   border-radius: 999px;
   background: var(--sw-accent-soft);
@@ -114,12 +122,44 @@
   color: var(--sw-accent);
   font-size: 12px;
 }
+.student-workout-schedule-history {
+  display: grid;
+  gap: 6px;
+  border-top: 1px solid var(--sw-line);
+  padding-top: 10px;
+  color: var(--sw-text);
+}
+.student-workout-schedule-history p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .student-workout-schedule .mobile-workout-day-card-actions-v4 button {
+  display: grid;
+  grid-template-columns: 16px 1fr 16px;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   background: var(--sw-accent-strong) !important;
   color: #071c18 !important;
   -webkit-text-fill-color: #071c18 !important;
 }
+.student-workout-schedule .mobile-workout-day-card-actions-v4 button > span { grid-column: 2; }
+.student-workout-schedule .mobile-workout-day-card-actions-v4 button > svg { grid-column: 3; }
+.student-workout-schedule .student-workout-rest-card > div { display: grid; gap: 4px; }
+.student-workout-schedule .student-workout-rest-card small { color: var(--sw-muted); font-size: 11px; }
+.student-workout-schedule .student-workout-rest-card > span { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 12px; }
+.student-workout-schedule .student-workout-week button {
+  border-color: var(--sw-line) !important;
+}
+.student-workout-schedule .student-workout-week button[aria-pressed="false"] {
+  background: var(--sw-panel) !important;
+  color: var(--sw-muted) !important;
+}
+.student-workout-schedule .student-workout-week button[aria-pressed="false"] :is(span, strong) {
+  color: var(--sw-text) !important;
+}
+.student-workout-schedule .student-workout-week button[aria-pressed="true"] {
+  background: var(--sw-accent-strong) !important;
+  border-color: var(--sw-accent-strong) !important;
+}
+.student-workout-schedule .student-workout-week button[aria-pressed="true"] :is(span, strong) { color: var(--sw-bg) !important; }
 .student-workout-figma-screen {
   --sw-bg: #0d1918;
   --sw-panel: #142522;

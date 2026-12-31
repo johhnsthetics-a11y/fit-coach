@@ -16071,6 +16071,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
   const [showWorkoutSchedule, setShowWorkoutSchedule] = useState(!preview && (!initialExecution || Boolean(initialExecution.completedLog)))
   const [scheduleWeekday, setScheduleWeekday] = useState(() => new Date().getDay())
   const [scheduleWeekOffset, setScheduleWeekOffset] = useState(0)
+  const [scheduleHistoryKey, setScheduleHistoryKey] = useState('')
   const [restRemaining, setRestRemaining] = useState(initialRestSnapshot?.remainingSeconds || 0)
   const [restPaused, setRestPaused] = useState(Boolean(initialRestSnapshot?.paused))
   const [restEndAtMs, setRestEndAtMs] = useState(initialRestSnapshot?.paused ? 0 : (initialRestSnapshot?.endAtMs || 0))
@@ -17395,7 +17396,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           </div>
         </header>
 
-        {!preview && onOpenProgress ? <button type="button" className="student-workout-open-progress-v13" aria-label="Minha evolução" onClick={onOpenProgress}><NavIcon name="chart" className="h-5 w-5" /><span><strong>Minha evolução</strong><small>Cargas, repetições e recordes dos exercícios</small></span><NavIcon name="chevronRight" className="h-4 w-4" /></button> : null}
+        {!preview && onOpenProgress ? <button type="button" className="student-workout-open-progress-v13" aria-label="Minha evolução" onClick={onOpenProgress}><NavIcon name="chart" className="h-5 w-5" /><span><strong>Minha evolução</strong></span><NavIcon name="chevronRight" className="h-4 w-4" /></button> : null}
 
         <div className="student-workout-week-heading">
           <button type="button" aria-label="Semana anterior" onClick={() => setScheduleWeekOffset(offset => offset - 1)}><NavIcon name="chevronRight" className="student-workout-chevron-left h-5 w-5" /></button>
@@ -17415,38 +17416,57 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
         </nav>
         <div id="student-workout-day-selector" className="mobile-workout-day-list-v4 mobile-workout-day-list-v24">
           {selectedDays.length === 0 ? <div className="mobile-workout-rest-day-v3 student-workout-rest-card" role="status">
-            <span aria-hidden="true">☾</span>
-            <div><strong>{restMessage.title}</strong>
+            <span aria-hidden="true"><NavIcon name="moon" className="h-6 w-6" /></span>
+            <div><small>Dia de descanso</small><strong>{restMessage.title}</strong>
               <p>{restMessage.description}</p>
             </div>
           </div> : null}
-          {[...selectedDays, ...undatedDays].map(({ day, index }) => {
+          {[...selectedDays, ...undatedDays].map(({ day, index }, position) => {
             const dayExercises = getWorkoutExercisesArray(day.exercises)
-            const lastLog = getWorkoutDayLastLog(workoutLogs, workout?.id, dayExercises)
+            const candidateLog = getWorkoutDayLastLog(workoutLogs, workout?.id, dayExercises)
+            const logNotes = normalizeText(candidateLog?.notes || '')
+            const matchesLog = (candidateDay) => {
+              const names = getWorkoutExercisesArray(candidateDay.exercises).map(item => normalizeText(item.name || '')).filter(Boolean)
+              return names.length > 0 && names.every(name => logNotes.includes(name))
+            }
+            const lastLog = candidateLog && matchesLog(day) && days.filter(matchesLog).length === 1 ? candidateLog : null
             const inProgress = scheduleWeekOffset === 0 && index === activeDayIndex && hasPersistedSessionProgress && !completedLog
             const completed = Boolean(scheduleWeekOffset === 0 && completedLog && index === activeDayIndex)
+            const loggedAt = lastLog?.completedAt || lastLog?.createdAt
+            const loggedDate = loggedAt ? new Date(loggedAt) : null
+            const previouslyCompleted = Boolean(loggedDate && loggedDate.toDateString() === selectedDate.toDateString() && !inProgress && !completed)
+            const historyKey = previouslyCompleted ? `${selectedDate.toDateString()}-${index}` : ''
             const cardioOnly = dayExercises.length > 0 && dayExercises.every(isCardioExercise)
             return (
               <article key={day.id || day.day + '-' + index} className="mobile-workout-day-card-v4 mobile-workout-day-card-v24">
                 <div className="student-workout-schedule-card-head">
-                  <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name={cardioOnly ? 'activity' : 'dumbbell'} className="h-5 w-5" /></span>
+                  <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name={completed || previouslyCompleted ? 'check' : cardioOnly ? 'activity' : 'dumbbell'} className="h-5 w-5" /></span>
                   <div>
-                  {getWorkoutWeekdayIndex(day.day) < 0 ? <span>Sem dia definido</span> : null}
+                  <span>{getWorkoutWeekdayIndex(day.day) < 0 ? 'Sem dia definido' : `Treino ${position + 1} de ${selectedDays.length}`}</span>
                   <h4>{getWorkoutWeekdayIndex(day.day) >= 0 ? day.focus || workout.title || day.day : day.day || 'Treino'}</h4>
-                  {completed || inProgress ? <strong className="student-workout-schedule-status">{completed ? 'Concluído' : 'Em andamento'}</strong> : null}
-                  {lastLog || completed ? <small>{completed ? 'Sessão registrada · ' : 'Concluído anteriormente · '}{formatCount(dayExercises.length, cardioOnly ? 'atividade' : 'exercício')}</small> : null}
+                  {completed || previouslyCompleted || inProgress ? <strong className="student-workout-schedule-status"><NavIcon name={completed || previouslyCompleted ? 'check' : 'clock'} className="h-3 w-3" />{completed ? 'Concluído' : previouslyCompleted ? 'Concluído anteriormente' : 'Em andamento'}</strong> : null}
+                  <small>{formatCount(dayExercises.length, cardioOnly ? 'atividade' : 'exercício')}{completed || previouslyCompleted ? ' · Sessão registrada' : ''}</small>
                   </div>
                 </div>
                 <div className="mobile-workout-day-card-actions-v4">
-                  <button type="button" disabled={syncState === 'loading' || scheduleWeekOffset !== 0} onClick={() => {
+                  <button type="button" disabled={syncState === 'loading' || (scheduleWeekOffset !== 0 && !previouslyCompleted)} aria-expanded={previouslyCompleted ? scheduleHistoryKey === historyKey : undefined} onClick={() => {
+                    if (previouslyCompleted) {
+                      setScheduleHistoryKey(current => current === historyKey ? '' : historyKey)
+                      return
+                    }
                     if (completed && !preview) {
                       setShowCompletedOverview(false)
                       scrollWorkoutToTop()
                     } else {
                       selectDay(index)
                     }
-                  }}>{completed ? 'Ver resumo' : inProgress ? 'Continuar treino' : scheduleWeekOffset !== 0 ? 'Treino previsto' : 'Iniciar treino'}</button>
+                  }}><span>{previouslyCompleted && scheduleHistoryKey === historyKey ? 'Fechar resumo' : completed || previouslyCompleted ? 'Ver resumo' : inProgress ? 'Continuar treino' : scheduleWeekOffset !== 0 ? 'Treino previsto' : 'Iniciar treino'}</span><NavIcon name="chevronRight" className="h-4 w-4" /></button>
                 </div>
+                {previouslyCompleted && scheduleHistoryKey === historyKey ? <div className="student-workout-schedule-history">
+                  <strong>Resumo da sessão</strong>
+                  {Number(lastLog.durationSeconds) > 0 ? <small>Duração: {formatWorkoutTimer(lastLog.durationSeconds)}</small> : null}
+                  <p>{lastLog.notes || 'Sessão concluída e registrada.'}</p>
+                </div> : null}
               </article>
             )
           })}
