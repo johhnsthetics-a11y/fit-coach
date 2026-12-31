@@ -20,6 +20,36 @@ export function getWorkoutWeekdayIndex(label) {
   return matches.length === 1 ? matches[0] : -1
 }
 
+// Match a completed session to its prescribed day, not the weekday it was performed.
+export function findCompletedWorkoutDayLog(logs, workout, days, dayIndex, weekStart) {
+  const start = new Date(weekStart)
+  start.setHours(0, 0, 0, 0)
+  const end = new Date(start)
+  end.setDate(end.getDate() + 7)
+  const normalize = value => normalizeWeekdayLabel(value)
+  const candidates = (Array.isArray(logs) ? logs : []).filter(log => {
+    if (!log || log.endedEarly || String(log.workoutId || '') !== String(workout?.id || '')) return false
+    const date = new Date(log.completedAt || log.createdAt || '')
+    return date >= start && date < end
+  }).sort((a, b) => new Date(b.completedAt || b.createdAt) - new Date(a.completedAt || a.createdAt))
+  return candidates.find(log => {
+    const title = String(log.title || '')
+    const suffix = title.includes(' · ') ? normalize(title.split(' · ').at(-1)) : ''
+    if (suffix) {
+      const matching = days.map((day, index) => ({ day, index })).filter(({ day }) =>
+        [day.day, day.focus].some(label => label && normalize(label) === suffix))
+      return matching.length === 1 && matching[0].index === dayIndex
+    }
+    const notes = normalize(log.notes)
+    const matching = days.map((day, index) => ({ day, index })).filter(({ day }) => {
+      const exercises = Array.isArray(day.exercises) ? day.exercises : []
+      const names = exercises.map(item => normalize(item.name)).filter(Boolean)
+      return names.length > 0 && names.every(name => notes.includes(name))
+    })
+    return matching.length === 1 && matching[0].index === dayIndex
+  }) || null
+}
+
 export function getWorkoutRestMessage({ date = new Date(), selectedWeekday, isToday = selectedWeekday === date.getDay(), nextName, nextWeekday } = {}) {
   const today = date.getDay()
   const week = Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() - ((today + 6) % 7)) / 604800000)

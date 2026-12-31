@@ -4,7 +4,18 @@ import { readFile } from 'node:fs/promises'
 import React from 'react'
 import { renderToString } from 'react-dom/server'
 import { createServer } from 'vite'
-import { findWorkoutDayIndexForDate, getLocalWeekdayIndex, getWorkoutWeekdayIndex, getWorkoutRestMessage } from '../src/workoutDaySelection.js'
+import { findWorkoutDayIndexForDate, findCompletedWorkoutDayLog, getLocalWeekdayIndex, getWorkoutWeekdayIndex, getWorkoutRestMessage } from '../src/workoutDaySelection.js'
+
+test('conclusão permanece no dia prescrito ao alternar treinos na mesma semana', () => {
+  const days = [{ day: 'Segunda-feira', exercises: [{ name: 'Supino' }] }, { day: 'Quarta-feira', exercises: [{ name: 'Remada' }] }]
+  const workout = { id: 'w1' }
+  const logs = [{ workoutId: 'w1', title: 'Plano · Quarta-feira', completedAt: '2026-12-28T15:00:00Z' }]
+  const week = new Date(2026, 11, 28)
+  assert.equal(findCompletedWorkoutDayLog(logs, workout, days, 1, week), logs[0])
+  assert.equal(findCompletedWorkoutDayLog(logs, workout, days, 0, week), null)
+  assert.equal(findCompletedWorkoutDayLog(logs, workout, days, 1, new Date(2027, 0, 4)), null)
+  assert.equal(findCompletedWorkoutDayLog([{ ...logs[0], endedEarly: true }], workout, days, 1, week), null)
+})
 
 test('mensagens de descanso variam por semana e preservam o próximo treino real', () => {
   const date = new Date(2026, 11, 30, 12)

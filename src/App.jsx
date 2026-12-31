@@ -43,7 +43,7 @@ import { filterStudents } from './studentDirectory'
 import { findStudentImportDuplicate } from './studentImport'
 import { getCheckinScheduleStatus, normalizeCheckinScheduleDate, shouldNotifyCheckinSchedule } from './checkinSchedule'
 import { loadStudentPortalWithRetry, requireStudentBootstrapForSession } from './studentFirstPassword'
-import { findWorkoutDayIndexForDate, getWorkoutWeekdayIndex, getWorkoutRestMessage } from './workoutDaySelection'
+import { findWorkoutDayIndexForDate, findCompletedWorkoutDayLog, getWorkoutWeekdayIndex, getWorkoutRestMessage } from './workoutDaySelection'
 import {
   QUESTIONNAIRE_TYPES,
   buildAnamnesisCustomAnswers,
@@ -17404,17 +17404,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
             date.setDate(date.getDate() + offset)
             const count = scheduledDays.filter(entry => entry.weekday === weekday).length
             const dayEntries = scheduledDays.filter(entry => entry.weekday === weekday)
-            const hasCompleted = count > 0 && dayEntries.some(({ day }) => {
-              const exercises = getWorkoutExercisesArray(day.exercises)
-              const log = getWorkoutDayLastLog(workoutLogs, workout?.id, exercises)
-              const names = exercises.map(item => normalizeText(item.name || '')).filter(Boolean)
-              const logDate = log?.completedAt && new Date(log.completedAt)
-              const matches = candidate => {
-                const candidateNames = getWorkoutExercisesArray(candidate.exercises).map(item => normalizeText(item.name || '')).filter(Boolean)
-                return candidateNames.length > 0 && candidateNames.every(name => normalizeText(log?.notes || '').includes(name))
-              }
-              return Boolean(logDate && logDate.toDateString() === date.toDateString() && names.length && matches(day) && days.filter(matches).length === 1)
-            })
+            const hasCompleted = count > 0 && dayEntries.some(({ index }) => Boolean(findCompletedWorkoutDayLog(workoutLogs, workout, days, index, weekStart)))
             return <button type="button" key={weekday} className={scheduleWeekday === weekday ? 'bg-emerald-workout-selected' : ''} aria-pressed={scheduleWeekday === weekday} onClick={() => setScheduleWeekday(weekday)}>
               <span>{['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][weekday]}</span>
               <strong>{date.getDate()}</strong>{hasCompleted ? <small aria-label="Treino concluído">✓</small> : <i aria-label={count ? `${count} treino(s)` : 'Sem treino'} className={count ? 'has-workout' : ''} />}
@@ -17428,18 +17418,10 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
           </div> : null}
           {[...selectedDays, ...(selectedDays.length || !scheduledDays.some(entry => entry.weekday >= 0) ? undatedDays : [])].map(({ day, index }, position) => {
             const dayExercises = getWorkoutExercisesArray(day.exercises)
-            const candidateLog = getWorkoutDayLastLog(workoutLogs, workout?.id, dayExercises)
-            const logNotes = normalizeText(candidateLog?.notes || '')
-            const matchesLog = (candidateDay) => {
-              const names = getWorkoutExercisesArray(candidateDay.exercises).map(item => normalizeText(item.name || '')).filter(Boolean)
-              return names.length > 0 && names.every(name => logNotes.includes(name))
-            }
-            const lastLog = candidateLog && matchesLog(day) && days.filter(matchesLog).length === 1 ? candidateLog : null
+            const lastLog = findCompletedWorkoutDayLog(workoutLogs, workout, days, index, weekStart)
             const inProgress = scheduleWeekOffset === 0 && index === activeDayIndex && hasPersistedSessionProgress && !completedLog
             const completed = Boolean(scheduleWeekOffset === 0 && completedLog && index === activeDayIndex)
-            const loggedAt = lastLog?.completedAt || lastLog?.createdAt
-            const loggedDate = loggedAt ? new Date(loggedAt) : null
-            const previouslyCompleted = Boolean(loggedDate && loggedDate.toDateString() === selectedDate.toDateString() && !inProgress && !completed)
+            const previouslyCompleted = Boolean(lastLog && !inProgress && !completed)
             const historyKey = previouslyCompleted ? `${selectedDate.toDateString()}-${index}` : ''
             const cardioOnly = dayExercises.length > 0 && dayExercises.every(isCardioExercise)
             return (
