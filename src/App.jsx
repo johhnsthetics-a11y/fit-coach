@@ -17442,11 +17442,11 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
               {position === selectedDays.length && undatedDays.length > 0 ? <h4>Outros treinos</h4> : null}
               <article className="mobile-workout-day-card-v4 mobile-workout-day-card-v24">
                 <div className="student-workout-schedule-card-head">
-                  <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name={completed || previouslyCompleted ? 'check' : cardioOnly ? 'activity' : 'dumbbell'} className="h-5 w-5" /></span>
+                  <span className="student-workout-schedule-card-icon" aria-hidden="true"><NavIcon name={completed && completedLog?.endedEarly ? 'clock' : completed || previouslyCompleted ? 'check' : cardioOnly ? 'activity' : 'dumbbell'} className="h-5 w-5" /></span>
                   <div>
                   <span>{getWorkoutWeekdayIndex(day.day) < 0 ? 'Sem dia definido' : `Treino ${position + 1} de ${selectedDays.length}`}</span>
                   <h4>{getWorkoutWeekdayIndex(day.day) >= 0 ? day.focus || workout.title || day.day : day.day || 'Treino'}</h4>
-                  {completed || previouslyCompleted || inProgress ? <strong className="student-workout-schedule-status"><NavIcon name={completed || previouslyCompleted ? 'check' : 'clock'} className="h-3 w-3" />{completed ? 'Concluído' : previouslyCompleted ? 'Concluído anteriormente' : 'Em andamento'}</strong> : null}
+                  {completed || previouslyCompleted || inProgress ? <strong className="student-workout-schedule-status"><NavIcon name={completed && completedLog?.endedEarly ? 'clock' : completed || previouslyCompleted ? 'check' : 'clock'} className="h-3 w-3" />{completed ? (completedLog?.endedEarly ? 'Encerrado antes do fim' : 'Concluído') : previouslyCompleted ? 'Concluído anteriormente' : 'Em andamento'}</strong> : null}
                   <small>{formatCount(dayExercises.length, cardioOnly ? 'atividade' : 'exercício')}{completed || previouslyCompleted ? ' · Sessão registrada' : ''}</small>
                   </div>
                 </div>
