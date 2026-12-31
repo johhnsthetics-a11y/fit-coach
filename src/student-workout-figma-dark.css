@@ -672,16 +672,39 @@
 /* A execução continua respeitando o tema selecionado no restante do app. */
 .student-mobile-shell.app-theme-light .mobile-workout-student-experience-v2:not(.is-compact).student-workout-figma-screen {
   --sw-bg: #FFFFFF;
-  --sw-panel: #F5FAF9;
-  --sw-panel-strong: #F5FAF9;
-  --sw-line: rgba(66, 92, 88, .18);
+  --sw-panel: var(--surface-secondary, #F7FAF9);
+  --sw-panel-strong: color-mix(in srgb, var(--brand-primary) 9%, var(--sw-bg));
+  --sw-line: var(--brand-primary-border, rgba(66, 92, 88, .18));
   --sw-text: #0D2523;
   --sw-muted: #425C58;
-  --sw-accent: #087F72;
-  --sw-accent-strong: #087F72;
-  --sw-accent-soft: rgba(8, 127, 114, .10);
+  --sw-accent: var(--brand-primary-active, #007D6C);
+  --sw-accent-strong: var(--brand-primary-active, #007D6C);
+  --sw-accent-soft: var(--brand-primary-soft, rgba(0, 210, 178, .08));
   background: var(--sw-bg) !important;
   color: var(--sw-text) !important;
+}
+.student-mobile-shell.app-theme-light .student-workout-schedule .student-workout-week button[aria-pressed="true"] :is(span, strong) {
+  color: #FFFFFF !important;
+}
+.student-mobile-shell.app-theme-light .student-workout-schedule .mobile-workout-day-card-actions-v4 button {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+html body .student-mobile-shell.app-theme-light .student-workout-schedule .mobile-workout-day-card-actions-v4 button,
+html body .student-mobile-shell.app-theme-light .student-workout-schedule .student-workout-week button[aria-pressed="true"] {
+  background: var(--brand-primary-active, #007D6C) !important;
+  border-color: var(--brand-primary-active, #007D6C) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+.student-mobile-shell.app-theme-light .student-workout-schedule .student-workout-week button[aria-pressed="true"] :is(span, strong, small) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+}
+html body .student-mobile-shell.app-theme-light .student-workout-schedule .mobile-workout-day-card-actions-v4 button :is(span, svg),
+html body .student-mobile-shell.app-theme-light .student-workout-schedule .student-workout-week button[aria-pressed="true"] :is(span, strong, small) {
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
 }
 .student-mobile-shell.app-theme-light .student-workout-figma-screen .student-workout-figma-primary,
 .student-mobile-shell.app-theme-light .student-workout-figma-summary .student-workout-rating-stars button.is-selected,
@@ -695,8 +718,8 @@
 .student-mobile-shell.app-theme-light .mobile-workout-student-experience-v2 .student-workout-figma-primary,
 .student-mobile-shell.app-theme-light .student-workout-figma-summary .student-workout-rating-stars button.is-selected,
 .student-mobile-shell.app-theme-light .student-workout-figma-summary .student-workout-rating-submit {
-  border-color: #087F72 !important;
-  background: #087F72 !important;
+  border-color: var(--sw-accent-strong) !important;
+  background: var(--sw-accent-strong) !important;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
 }
@@ -705,8 +728,8 @@
 html body .student-mobile-shell.app-theme-light .mobile-workout-student-experience-v2:not(.is-compact).student-workout-figma-screen .student-workout-figma-primary,
 html body .student-mobile-shell.app-theme-light .mobile-workout-student-experience-v2:not(.is-compact).student-workout-figma-screen .student-workout-figma-summary .student-workout-rating-stars button.is-selected,
 html body .student-mobile-shell.app-theme-light .mobile-workout-student-experience-v2:not(.is-compact).student-workout-figma-screen .student-workout-figma-summary .student-workout-rating-submit {
-  border-color: #087F72 !important;
-  background: #087F72 !important;
+  border-color: var(--sw-accent-strong) !important;
+  background: var(--sw-accent-strong) !important;
   background-image: none !important;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
