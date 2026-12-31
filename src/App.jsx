@@ -12746,6 +12746,9 @@ function WorkoutPreviewStageTabs({ stage = 'overview', onChange }) {
 
 export function CoachWorkoutStudentPreview({ student, workout, dayIndex = 0, library = exerciseLibrary, theme = DEFAULT_UI_THEME }) {
   const [previewStage, setPreviewStage] = useState('overview')
+  const [previewDayIndex, setPreviewDayIndex] = useState(dayIndex)
+  const previewDays = useMemo(() => buildMobileWorkoutDays(workout || {}, library), [workout, library])
+  const weekdayLabels = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
   return (
     <aside className="mobile-workout-live-preview student-workout-build30-preview-shell" aria-label="Visão do aluno">
       <div className="mobile-workout-live-preview-heading">
@@ -12758,11 +12761,18 @@ export function CoachWorkoutStudentPreview({ student, workout, dayIndex = 0, lib
       <div className="mobile-workout-live-preview-body student-workout-build30-preview-body" role="region" aria-label="Simulação interativa do treino" tabIndex={0}>
         <div className="coach-workout-preview-flow-v25 student-workout-build30-preview-flow">
           <div><strong>Jornada do aluno</strong><span>Prévia ao vivo do treino selecionado</span></div>
+          <div className="coach-workout-week-preview" aria-label="Agenda semanal do aluno">
+            {[1, 2, 3, 4, 5, 6, 0].map(weekday => {
+              const entries = previewDays.map((day, index) => ({ day, index })).filter(({ day }) => getWorkoutWeekdayIndex(day.day) === weekday)
+              return <div key={weekday}><strong>{weekdayLabels[weekday]}</strong>{entries.length ? entries.map(({ day, index }) => <button type="button" key={day.id || index} aria-pressed={previewDayIndex === index} onClick={() => { setPreviewDayIndex(index); setPreviewStage('overview') }}>{day.focus || day.day}</button>) : <small>Sem treino</small>}</div>
+            })}
+            {previewDays.some(day => getWorkoutWeekdayIndex(day.day) < 0) ? <div><strong>Outros treinos</strong>{previewDays.map((day, index) => getWorkoutWeekdayIndex(day.day) < 0 ? <button type="button" key={day.id || index} aria-pressed={previewDayIndex === index} onClick={() => { setPreviewDayIndex(index); setPreviewStage('overview') }}>{day.focus || day.day}</button> : null)}</div> : null}
+          </div>
           <WorkoutPreviewStageTabs stage={previewStage} onChange={setPreviewStage} />
           <p>Visualização local: a sessão e a avaliação não são enviadas ao histórico.</p>
         </div>
         <div className={`mobile-workout-live-preview-device student-mobile-shell student-workout-build30-device app-theme-${theme}`}>
-          <StudentWorkoutExecution student={student} workout={workout} exerciseLibraryItems={library} preview dayIndex={dayIndex} previewStage={previewStage} onPreviewStageChange={setPreviewStage} uiTheme={theme} />
+          <StudentWorkoutExecution key={previewDayIndex} student={student} workout={workout} exerciseLibraryItems={library} preview dayIndex={previewDayIndex} previewStage={previewStage} onPreviewStageChange={setPreviewStage} uiTheme={theme} />
         </div>
       </div>
     </aside>
@@ -17448,6 +17458,10 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                   <h4>{getWorkoutWeekdayIndex(day.day) >= 0 ? day.focus || workout.title || day.day : day.day || 'Treino'}</h4>
                   {completed || previouslyCompleted || inProgress ? <strong className="student-workout-schedule-status"><NavIcon name={completed && completedLog?.endedEarly ? 'clock' : completed || previouslyCompleted ? 'check' : 'clock'} className="h-3 w-3" />{completed ? (completedLog?.endedEarly ? 'Encerrado antes do fim' : 'Concluído') : previouslyCompleted ? 'Concluído anteriormente' : 'Em andamento'}</strong> : null}
                   <small>{formatCount(dayExercises.length, cardioOnly ? 'atividade' : 'exercício')}{completed || previouslyCompleted ? ' · Sessão registrada' : ''}</small>
+                  {inProgress && exercises.length > 0 ? <div className="student-workout-schedule-progress">
+                    <small>{completedExercises} de {exercises.length} exercícios</small>
+                    <progress max={exercises.length} value={completedExercises} aria-label="Progresso do treino" />
+                  </div> : null}
                   </div>
                 </div>
                 <div className="mobile-workout-day-card-actions-v4">
@@ -17727,7 +17741,7 @@ export function StudentWorkoutExecution({ student, workout, workoutLogs = [], ex
                         <strong>{'Série ' + setItem.number}<WorkoutSetBadges exercise={exercise} setNumber={setItem.number} /></strong>
                         <span className={'mobile-workout-set-state-v29 ' + (setItem.completed ? 'is-complete' : isCurrent ? 'is-current' : 'is-pending')}>{setItem.completed ? 'Concluída' : isCurrent ? 'Série atual' : 'Pendente'}</span>
                         <small id={'workout-set-target-' + setItem.key}>{setItem.targetReps ? 'Meta prescrita: ' + setItem.targetReps + ' reps' : 'Sem meta prescrita'}</small>
-                        {previous ? <em>{'Último registro: ' + (previous.load || '0') + ' kg × ' + (previous.reps || '-') + ' reps'}</em> : null}
+                        {previous ? <em>{'Último registro: ' + (previous.load !== '' && previous.load != null ? previous.load + ' kg' : 'Carga não informada') + ' · ' + (previous.reps || '-') + ' reps'}</em> : null}
                       </div>
                       {isExpanded ? <div className="mobile-workout-set-fields-v12">
                         <label>Carga (kg)<input id={'workout-set-load-' + setItem.key} readOnly={setItem.completed} inputMode="decimal" enterKeyHint="next" value={setItem.load} onFocus={() => setEntryFieldFocused(true)} onBlur={() => setEntryFieldFocused(false)} onChange={(event) => updateSet(setItem, 'load', event.target.value)} placeholder={exercise?.load || 'kg'} /></label>
